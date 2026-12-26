@@ -199,6 +199,10 @@ struct ProjectSourcesView: View {
                 } else {Text("Waiting for GitHub…")}
                 Button("Cancel sign-in") { signIn("sign_out") }
             } else {
+                if items.contains(where: { $0.provider == "GitHub" }) {
+                    Text("Sign back in to GitHub to read the saved locations above.")
+                        .font(.callout).foregroundStyle(OutpacePalette.teal)
+                }
                 Text("GitHub CLI requests account permissions including private repositories, organizations and gists. You choose the project’s files separately.").font(.callout).foregroundStyle(.secondary)
                 HStack {
                     Button("Sign in with GitHub") { signIn("sign_in") }

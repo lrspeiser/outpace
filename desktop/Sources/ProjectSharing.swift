@@ -101,7 +101,7 @@ struct ProjectSharing: View {
                 Spacer()
                 Text(account).foregroundStyle(.secondary)
                 if signedIn {
-                    Button("Sign out") { connect("sign_out") }.disabled(!busy.isEmpty)
+                    Button("Sign out of GitHub") { connect("sign_out") }.disabled(!busy.isEmpty)
                 }
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }

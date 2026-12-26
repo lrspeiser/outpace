@@ -67,7 +67,9 @@ enum ChatDestination: String, CaseIterable {
         guard let value = json(record)["client"] as? String else { return nil }
         return value == "native" ? .codex : Self(rawValue: value)
     }
+    static var signedOut: Bool { json(record)["signed_out"] as? Bool == true }
     static var returning: Bool {
+        if signedOut { return false }
         // Never strand existing work behind setup after an upgrade. MCP startup alone
         // creates a directory, so directory existence is not a first-launch marker.
         if saved != nil { return true }
@@ -276,6 +278,7 @@ struct FirstRunScreen: View {
     var dismiss: (() -> Void)? = nil
     var initial: ChatDestination? = nil
     @StateObject var setup = FirstRunConnection()
+    private let resuming = ChatDestination.signedOut
     @State private var advanced = false
     private let accent = OutpacePalette.teal
 
@@ -288,8 +291,9 @@ struct FirstRunScreen: View {
                     Image(nsImage:NSApplication.shared.applicationIconImage)
                         .resizable().scaledToFit().frame(width:40,height:40)
                     VStack(alignment:.leading,spacing:2) {
-                        Text("Connect your AI to Outpace").font(.system(size:25,weight:.semibold))
-                        Text("Use your own account. No API key or Terminal needed.").foregroundStyle(.secondary)
+                        Text(resuming ? "Sign back in to Outpace" : "Connect your AI to Outpace").font(.system(size:25,weight:.semibold))
+                        Text(resuming ? "You’re signed out. Choose an AI account to reopen your projects on this Mac." :
+                            "Use your own account. No API key or Terminal needed.").foregroundStyle(.secondary)
                     }
                     Spacer()
                     if let dismiss { Button("Done",action:dismiss).keyboardShortcut(.cancelAction) }
@@ -400,7 +404,7 @@ struct FirstRunScreen: View {
                 }
             }
             Divider()
-            row(2,done:setup.ready,setup.ready ? "Signed in" : choice.signInTitle,
+            row(2,done:setup.ready,setup.ready ? "Signed in to " + choice.detail : choice.signInTitle,
                 setup.ready ? "Using the account in " + choice.detail + "." :
                     login ? "Finish sign-in in your browser, then return here." :
                     setup.state == "api" ? "Codex is using API billing. Switching changes the account used by Codex on this Mac." :
@@ -414,7 +418,7 @@ struct FirstRunScreen: View {
             Divider()
             row(3,done:false,"Verify Outpace chat",verify) {
                 if setup.checking { ProgressView().controlSize(.small) }
-                Button(setup.checking ? "Checking…" : "Check connection and start") {
+                Button(setup.checking ? "Checking…" : resuming ? "Check connection and sign in" : "Check connection and start") {
                     advanced = false
                     Task { await setup.checkNative() }
                 }.buttonStyle(.borderedProminent).controlSize(.large).tint(accent)

@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import io
+import json
 import os
 import re
 import stat
@@ -408,6 +409,11 @@ def zipped_step(value):
 
 
 def access(scope, query: SourceQuery):
+    # Independently launched MCP servers may outlive the desktop window.
+    # Recheck on every call so an old source id cannot keep reading files.
+    choice = outputs() / "desktop" / "agent-choice.json"
+    if choice.exists() and json.loads(choice.read_bytes()).get("signed_out") is True:
+        raise ValueError("Sign back in to Outpace to read connected project files.")
     if query.action == "list":
         return {"sources": connections(scope)}
     grant = grant_for(scope, query.source)

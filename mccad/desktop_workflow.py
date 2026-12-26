@@ -16,10 +16,40 @@ from .project_timeline import ProjectTimeline, project_timeline
 from .revisions import Materialize
 
 
+def desktop_sign_out():
+    """End Outpace's local session. No external client logout or revocation."""
+    import os
+
+    from grotto_sdk.crypto import save
+
+    from .api import outputs
+    from .sharing.network import GrottoRequest, grotto_project
+
+    # The optional direct chat pilot has an app-owned refresh token. External
+    # Codex, Claude and Gemini sessions belong to their respective clients.
+    if os.getenv("MCCAD_CHATGPT_LOCAL_PILOT") == "1":
+        from .chatgpt_account import AccountStore
+
+        store = AccountStore()
+        with store.locked():
+            (store.directory / "account.json").unlink(missing_ok=True)
+
+    account = grotto_project(GrottoRequest(action="sign_out", confirm=True))
+    if account.get("state") != "signed_out":
+        raise ValueError("Could not disconnect GitHub. Try signing out again.")
+    folder = outputs() / "desktop"
+    (folder / "connection-request.json").unlink(missing_ok=True)
+    # The same record is replaced only after a successful native setup check.
+    save(folder / "agent-choice.json", {"signed_out": True})
+    return {"signed_out": True}
+
+
 def main():
     request = json.load(sys.stdin)
     action = request.pop("action")
-    if action == "project_connections":
+    if action == "desktop_sign_out" and request.get("confirm") is True:
+        result = desktop_sign_out()
+    elif action == "project_connections":
         from .project_sources import configure
 
         result = configure(request, sys.argv[1] if len(sys.argv) == 2 else None)

@@ -12,6 +12,30 @@ import SwiftUI
     @Published var session: DesignSession? = ChatDestination.returning ? DesignSession() : nil
     @Published var offerSources = false
     var pendingFile: URL?
+    @Published private(set) var signingOut = false
+
+    func signOut() async throws {
+        guard let current = session, !signingOut else { return }
+        let placement = current.workspace.placementChat
+        guard !current.chat.running, current.chat.history.queue.isEmpty,
+              !placement.running, placement.history.queue.isEmpty else {
+            throw ReviewError.invalid("Wait for the current chat and queued messages to finish.")
+        }
+        guard current.chat.saveDraft(), placement.draft.isEmpty || placement.saveDraft() else {
+            throw ReviewError.invalid("Couldn’t save your draft. Check the project and try again.")
+        }
+        signingOut = true
+        defer { signingOut = false }
+        let data = try await DesktopWorkflowCommand.run(["action":"desktop_sign_out","confirm":true])
+        guard let result = try JSONSerialization.jsonObject(with:data) as? JSONObject,
+              result["signed_out"] as? Bool == true, ChatDestination.signedOut else {
+            throw ReviewError.invalid("Couldn’t confirm sign-out. Please try again.")
+        }
+        UserDefaults.standard.removeObject(forKey:ChatDestination.providerKey)
+        pendingFile = nil
+        offerSources = false
+        session = nil
+    }
 
     func start() {
         let next = DesignSession()
@@ -39,7 +63,9 @@ struct DesktopApp: App {
         Settings {
             TabView {
                 UpdateSettings(updates:updates).tabItem { Label("General",systemImage:"gearshape") }
-                if let current = launch.session {
+                AccountSettings(launch:launch)
+                    .tabItem { Label("Account",systemImage:"person.crop.circle") }
+                if let current = launch.session, !launch.signingOut {
                     ConnectionSettings(chat:current.chat)
                         .tabItem { Label("Connections",systemImage:"link") }
                 }
@@ -54,7 +80,8 @@ struct DesktopApp: App {
         Window("Outpace", id: "outpace") {
             Group {
                 if let current = launch.session {
-                    ReviewWindow(chat:current.chat,workspace:current.workspace)
+                    ReviewWindow(chat:current.chat,workspace:current.workspace,signOut:launch.signOut)
+                        .disabled(launch.signingOut)
                         .sheet(isPresented:$launch.offerSources) {
                             ConnectionSettings(chat:current.chat,close:{launch.offerSources=false},setup:true)
                         }
@@ -67,9 +94,41 @@ struct DesktopApp: App {
         }
         .defaultSize(width: 1360, height: 865)
         .commands {
+            CommandGroup(after:.appSettings) {
+                SessionAction(launch:launch)
+            }
             if let current = launch.session { WorkspaceCommands(workspace:current.workspace) }
             else { CommandGroup(replacing:.newItem) {} }
         }
+    }
+}
+
+struct SessionAction: View {
+    @ObservedObject var launch: DesktopLaunch
+    var closeSettings: (() -> Void)? = nil
+    @Environment(\.openWindow) private var open
+
+    var body: some View {
+        Button(launch.session == nil ? "Sign In…" : "Sign Out…") {
+            closeSettings?()
+            open(id:"outpace")
+            launch.session?.workspace.requestSignOut = true
+        }.disabled(launch.signingOut).accessibilityIdentifier("outpace-account-action")
+    }
+}
+
+struct AccountSettings: View {
+    @ObservedObject var launch: DesktopLaunch
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment:.leading, spacing:12) {
+            Text("Outpace on this Mac").font(.headline)
+            Text(launch.session == nil ? "Sign in to open your local projects." :
+                "Signing out keeps projects and chats on this Mac. Your AI apps keep their own sign-ins.")
+                .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            SessionAction(launch:launch,closeSettings:{ dismiss() })
+        }.padding(22).frame(width:420,alignment:.leading)
     }
 }
 

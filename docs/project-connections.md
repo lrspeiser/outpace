@@ -7,6 +7,16 @@ In Outpace 0.19.101 and later, **Connections** lets Outpace and its MCP clients 
 3. Approve **Connect read-only**. Try asking “What does the design brief say we still need to test?” or “Open the STEP assembly in this folder and check how the parts fit.” A successful read of a document does not establish that CAD was imported.
 4. Choose **Disconnect** to stop new reads. Existing messages, imported geometry and local copies remain. Project sharing does not copy access grants to another Mac.
 
+## Sign out and back in
+
+Starting with 0.19.103, choose **Outpace → Sign Out…** in the Mac menu bar, or open **Outpace → Settings → Account** and choose **Sign Out…**. Finish pending CAD changes and let any running chats finish first. Confirm to save your drafts and return to setup. Closing and reopening Outpace keeps you signed out.
+
+Choose an AI provider and select **Check connection and sign in** to reopen your local projects. Outpace uses the client already signed in on your Mac when available. Signing out of Outpace leaves your other apps signed in.
+
+- Outpace disconnects its GitHub account and turns off shared compute for this Mac. After reconnecting your AI, sign in to GitHub again under **Settings → Connections** to read the saved GitHub locations. To disconnect GitHub alone, choose **Projects → … → Share project… → Sign out of GitHub**.
+- Connected file reads through Outpace and its local MCP server pause until you sign back in. Existing copies, chat history and other local project data remain on disk. Sign-out does not uninstall external MCP clients or lock local files.
+- Your macOS account owns the workspace. A different AI login on the same Mac user account can reopen those projects. Use a separate macOS user account for an empty workspace. **Start Fresh…** moves projects to Trash.
+
 ## Continue an existing conversation
 
 When Outpace needs access, choose **Get project files** under the question. You can also say “try getting the files again.” Outpace can fill in a GitHub link you supplied earlier in this project. Check the location, sign in if needed and choose **Connect read-only and continue**. The request resumes in the same conversation. Cancel to keep the draft. A model cannot approve a location for you.

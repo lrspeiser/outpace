@@ -305,3 +305,46 @@ def test_measurements_require_connected_import_in_same_session(setup, tmp_path):
             await other.call_tool("geometry_measure", {"request": check})
 
     asyncio.run(exercise())
+
+
+def test_app_sign_out_preserves_workspace_and_pauses_live_connections(setup, tmp_path, monkeypatch):
+    from mcp.server.fastmcp.exceptions import ToolError
+
+    from grotto_sdk import auth, crypto
+    from mccad.desktop_workflow import desktop_sign_out
+    from mccad.sharing.github import auth_folder
+
+    scope, root = setup
+    folder = tmp_path / "workspace" / "desktop"
+    record = folder / "agent-choice.json"
+    crypto.save(record, {"client": "codex"})
+    crypto.save(folder / "connection-request.json", {"code": "stale"})
+    crypto.save(folder / "chat-history.json", {"draft": "keep my work"})
+    crypto.save(auth_folder() / "session.json", {"state": "signed_in", "attempt": "existing"})
+    path = root / "notes.md"
+    path.write_text("original")
+    key = connect(scope, path)
+    monkeypatch.setenv("MCCAD_CHATGPT_LOCAL_PILOT", "1")
+    monkeypatch.setenv("MCCAD_CHATGPT_ACCOUNT_DIR", str(tmp_path / "pilot"))
+    crypto.save(tmp_path / "pilot" / "account.json", {"test": True})
+    (tmp_path / "context.json").write_text(scope.model_dump_json())
+
+    async def check():
+        chat = profile(tmp_path)
+        query = {"request": {"action": "read", "source": key}}
+        assert (await chat.call_tool("project_sources", query))[1]["untrusted_text"] == "original"
+        assert desktop_sign_out() == {"signed_out": True}
+        assert auth.status(auth_folder())["state"] == "signed_out"
+        assert not (tmp_path / "pilot" / "account.json").exists()
+        assert json.loads(record.read_bytes()) == {"signed_out": True}
+        assert not (folder / "connection-request.json").exists()
+        assert json.loads((folder / "chat-history.json").read_bytes())["draft"] == "keep my work"
+        with pytest.raises(ToolError, match="Sign back in"):
+            await chat.call_tool("project_sources", query)
+        with pytest.raises(ValueError, match="Sign back in"):
+            ps.access(scope, ps.SourceQuery(action="list"))
+        crypto.save(record, {"client": "codex"})
+        assert (await chat.call_tool("project_sources", query))[1]["untrusted_text"] == "original"
+        assert auth.status(auth_folder())["state"] == "signed_out"
+
+    asyncio.run(check())

@@ -74,6 +74,7 @@ final class OutpaceWorkspace: StudioWorkspace {
     @Published var removal: TrashRemoval?
     @Published var showLibraries = false
     @Published var showSharing = false
+    @Published var requestSignOut = false
     var joinShared = false
     @Published var fileTrash = (try? FileTrash.read()) ?? FileTrash()
     // A nil destination is the conversation, never an invisible Files selection.
@@ -201,6 +202,8 @@ struct ReviewWindow: View {
     @StateObject private var state = ReviewState()
     @ObservedObject var chat: CADChatState
     @ObservedObject var workspace: OutpaceWorkspace
+    var signOut: (() async throws -> Void)? = nil
+    @State private var signOutError: String?
     @State private var nextSharedCheck = Date.distantPast
     @State private var syncingProject = false
     @State private var syncNotice = ""
@@ -339,6 +342,19 @@ struct ReviewWindow: View {
     @inline(never) private func viewportRegion() -> AnyView { AnyView(viewport) }
 
     var body: some View {
+        reviewContent
+            .alert("Sign out of Outpace?", isPresented:$workspace.requestSignOut) {
+                Button("Cancel",role:.cancel) {}
+                Button("Sign Out") { confirmSignOut() }
+            } message: {
+                Text("Your projects, chats and drafts stay on this Mac and reopen after sign-in. Outpace disconnects GitHub and pauses access to connected files. Your AI apps and GitHub CLI stay signed in.")
+            }
+            .alert("Couldn’t sign out",isPresented:Binding(get:{signOutError != nil},set:{if !$0 {signOutError=nil}})) {
+                Button("OK") { signOutError=nil }
+            } message: { Text(signOutError ?? "") }
+    }
+
+    private var reviewContent: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 sidebar
@@ -1675,6 +1691,11 @@ struct ReviewWindow: View {
             .accessibilityIdentifier("files-trash")
         Button("Start Fresh…") { requestFiles("start_fresh") }
             .disabled(!libraryReady || fileSnapshot.files.isEmpty).accessibilityIdentifier("start-fresh")
+        if signOut != nil {
+            Divider()
+            Button("Sign Out…", systemImage:"rectangle.portrait.and.arrow.right") { workspace.requestSignOut = true }
+                .accessibilityIdentifier("projects-sign-out")
+        }
         Divider()
         Button("Connections…", systemImage:"folder.badge.plus") { projectSources = true }
             .disabled(chat.noSelection || !chatWorkspace)
@@ -1693,6 +1714,23 @@ struct ReviewWindow: View {
             if workspace.page == .design {
                 Toggle("Follow agent", isOn: $state.followAgent)
             }
+        }
+    }
+
+    private func confirmSignOut() {
+        guard let signOut else { return }
+        guard !workspace.drawingMode, !state.delta.contains(where:{$0 != 0}) else {
+            signOutError = "Finish your sketch or pending move before signing out."
+            return
+        }
+        guard canChangeDesign, !workspace.isOpening, !syncingProject, !stepBusy,
+              !placementWorkflow.busy, !discovering, !comparing, !parts.loading else {
+            signOutError = "Wait for the current task to finish and try again."
+            return
+        }
+        Task { @MainActor in
+            do { try await signOut() }
+            catch { signOutError = error.localizedDescription }
         }
     }
 

@@ -53,7 +53,11 @@ final class ReviewState: ObservableObject {
     @Published private(set) var comparison: ViewerComparison?
     @Published private(set) var display: ModelDisplay = .solid
     @Published private(set) var assemblyColors: AssemblyColors = .contrast
-    @Published private(set) var scaleReference: ScaleReference = .hidden
+    @Published private(set) var scaleReference = UserDefaults.standard.string(forKey:"OutpaceScaleReference")
+        .flatMap(ScaleReference.init(rawValue:)) ?? .automatic
+    var shownScale:ScaleReference {
+        scaleReference.resolved(for:model,product:model?.combinedBounds(contents.product))
+    }
     @Published private(set) var cadEdges: [CADReviewEdge] = []
     @Published private(set) var pickedEdge: CADReviewEdge?
     @Published private(set) var edgeLoading = false
@@ -287,7 +291,7 @@ final class ReviewState: ObservableObject {
             }
             evidence = report
             applyAssemblyColors()
-            model?.setScaleReference(scaleReference)
+            model?.setScaleReference(shownScale,product:model?.combinedBounds(contents.product))
             if scaleReference != .hidden { resetCamera() }
             clearCADEdges()
             part = nil
@@ -420,7 +424,8 @@ final class ReviewState: ObservableObject {
             model = replacement
             alternateScene = file == active.viewer.lastPathComponent ? nil : file
             applyAssemblyColors()
-            replacement.setScaleReference(scaleReference)
+            replacement.setScaleReference(shownScale,product:model?.combinedBounds(contents.product))
+            if scaleReference != .hidden {resetCamera()}
             clearCADEdges()
             select(nil)
             hidden = []
@@ -745,7 +750,8 @@ final class ReviewState: ObservableObject {
 
     func setScaleReference(_ value: ScaleReference) {
         scaleReference = value
-        model?.setScaleReference(value)
+        UserDefaults.standard.set(value.rawValue,forKey:"OutpaceScaleReference")
+        model?.setScaleReference(shownScale,product:model?.combinedBounds(contents.product))
         resetCamera()
     }
 

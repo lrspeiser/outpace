@@ -285,6 +285,15 @@ actor GoalMCP {
     return result
   }
 
+  func environment(_ key: CADProjectKey, run:String) throws -> EnvironmentResult {
+    defer { close() }
+    try launch(["--mcp"])
+    let result = try call("project_environment_check", ["request": [
+      "project":key.project,"branch":key.branch,"run":run
+    ]])
+    return try JSONDecoder().decode(EnvironmentResult.self,from:JSONSerialization.data(withJSONObject:result))
+  }
+
   func approvedRun(_ key: CADProjectKey) throws -> String? {
     defer { close() }
     try launch(["--mcp"])

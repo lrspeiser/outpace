@@ -1,6 +1,7 @@
 // Exercise the native workflow with an isolated workspace, without opening a window on screen.
 import AppKit
 import SwiftUI
+import SceneKit
 
 @main @MainActor enum ConnectionsCheck {
     static func main() {
@@ -90,19 +91,89 @@ import SwiftUI
             let saved=try JSONDecoder().decode(CADChatHistory.self,from:Data(contentsOf:URL(fileURLWithPath:path)))
             let topic="checks"
             guard let evidence=CheckSession(saved,topic:topic,run:saved.viewedRun) else {throw CocoaError(.fileReadCorruptFile)}
-            let window=NSWindow(contentRect:NSRect(x:-4000,y:-4000,width:680,height:780),styleMask:[.borderless],backing:.buffered,defer:false)
+            var model:ReviewScene?
+            if let dir=ProcessInfo.processInfo.environment["OUTPACE_TEST_BUNDLES"],let run=saved.viewedRun {
+                let src=URL(fileURLWithPath:dir,isDirectory:true)
+                let folder=AppPaths.workspace.appendingPathComponent("v2")
+                try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+                let runs=Set(saved.messages.compactMap{$0.iteration?.id} + saved.options.map(\.id) + [run])
+                for path in try FileManager.default.contentsOfDirectory(at:src,includingPropertiesForKeys:nil) {
+                    let id=path.lastPathComponent
+                    guard id.wholeMatch(of:#/[a-f0-9]{32}/#) != nil else {continue}
+                    let manifest=json(path.appendingPathComponent("manifest.json"))
+                    guard manifest["project"] as? String == saved.project,
+                          runs.contains(id) || runs.contains(manifest["selected"] as? String ?? "") else {continue}
+                    let target=folder.appendingPathComponent(id)
+                    try FileManager.default.createDirectory(at:target,withIntermediateDirectories:true)
+                    for name in ["manifest.json","motion.json","motion-case.json","witness.svg","source.json","assembly.glb"] {
+                        let file=path.appendingPathComponent(name)
+                        if FileManager.default.fileExists(atPath:file.path) {
+                            try FileManager.default.copyItem(at:file,to:target.appendingPathComponent(name))
+                        }
+                    }
+                }
+                guard let item=ReviewItem.load(folder:folder.appendingPathComponent(run),sample:false) else {throw CocoaError(.fileReadCorruptFile)}
+                model=try ReviewScene(data:item.checkedViewer())
+                guard let record=MotionEvidence.load(evidence,root:folder),record.section != nil else {throw CocoaError(.fileReadCorruptFile)}
+                let recordings=MotionPlayback.choices(evidence,root:folder)
+                print("Replay choices",recordings.map(\.title))
+                if record.joint != nil {precondition(!recordings.isEmpty)}
+                print("Matching section",record.label,"location available",record.canLocate)
+            }
+            let window=NSWindow(contentRect:NSRect(x:-4000,y:-4000,width:680,height:900),styleMask:[.borderless],backing:.buffered,defer:false)
             window.appearance=NSAppearance(named:.darkAqua)
             let view=NSHostingView(rootView:VStack(spacing:0) {
                 CanvasTabs(model:"Shared CAD",topic:"Test results",detail:nil,current:.topic) {_ in}
-                CheckSessionView(session:evidence,title:saved.titleForChat(topic),open:{_ in})
+                CheckSessionView(session:evidence,title:saved.titleForChat(topic),model:model,open:{_ in})
             }.foregroundStyle(.white).background(OutpacePalette.surface).preferredColorScheme(.dark))
             window.contentView=view
             window.orderBack(nil)
-            try await Task.sleep(nanoseconds:600_000_000)
+            try await Task.sleep(nanoseconds:1_500_000_000)
             view.layoutSubtreeIfNeeded()
             guard let bitmap=view.bitmapImageRepForCachingDisplay(in:view.bounds) else {throw CocoaError(.fileWriteUnknown)}
             view.cacheDisplay(in:view.bounds,to:bitmap)
             try bitmap.representation(using:.png,properties:[:])!.write(to:dest.appendingPathComponent("tests.png"))
+            if let model,let run=saved.viewedRun {
+                let root=AppPaths.workspace.appendingPathComponent("v2")
+                let graph=ComponentGraph.load(run,root:root)!
+                let poses=EnvironmentPose.available(history:saved,run:run,root:root)
+                let item=ReviewItem.load(folder:root.appendingPathComponent(run),sample:false)!
+                let contents=SceneContents.load(item,names:model.names)
+                let groups=ComponentFamily.list(graph,model:model,contents:contents)
+                print("Components",groups.count,graph.product.count,"references",contents.external.count,"available poses",poses.map(\.title))
+                precondition(Set(groups.flatMap(\.members))==graph.product)
+                precondition(graph.product.isDisjoint(with:contents.external))
+                let original=model.names
+                let home=model.pose
+                func draw(_ scene:ReviewScene,_ name:String) throws {
+                    let renderer=SCNRenderer(device:MTLCreateSystemDefaultDevice(),options:nil)
+                    renderer.scene=scene.scene
+                    renderer.pointOfView=scene.camera
+                    let snap=renderer.snapshot(atTime:0,with:CGSize(width:780,height:608),antialiasingMode:.multisampling4X)
+                    let png=NSBitmapImageRep(data:snap.tiffRepresentation!)!.representation(using:.png,properties:[:])!
+                    try png.write(to:dest.appendingPathComponent(name+".png"))
+                }
+                let copy=ReviewScene(guide:model,parts:graph.product,separated:false,spread:1.65)!
+                copy.frameIllustration(focus:[],aspect:1.45)
+                copy.setAssemblyColors(nil,muted:false)
+                try draw(copy,"exploded")
+                if !graph.outside.isEmpty {
+                    precondition(!poses.isEmpty)
+                    let preview=EnvironmentPose.makeScene(model,contents)!
+                    try draw(preview,"environment")
+                }
+                for reference in ScaleReference.allCases {
+                    model.setScaleReference(reference,product:model.combinedBounds(contents.product))
+                    model.resetCamera(framing:model.framingBounds)
+                    precondition(model.names==original)
+                    if reference == .automatic { try draw(model,"size") }
+                }
+                model.setScaleReference(.hidden)
+                model.applyCamera(home)
+                precondition(model.framingBounds.hi==model.modelBounds.hi)
+                precondition(saved.titleForChat("parts")=="Component List")
+                precondition(saved.titleForChat("electrical")=="Sensors & wiring")
+            }
             print("Saved chat session rendered",evidence.cases.count,"checks. Has a measured interval",evidence.travel != nil)
         }
     }

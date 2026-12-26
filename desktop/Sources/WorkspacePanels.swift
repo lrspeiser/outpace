@@ -74,6 +74,8 @@ extension WorkspacePanel {
 
     var threadTitle: String {
         switch self {
+        case .parts: "Component List"
+        case .electrical: "Sensors & wiring"
         case .simulate: "Simulation"
         case .checks: "Testing"
         case .purchasing: "Order Parts"

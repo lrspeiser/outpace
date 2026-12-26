@@ -38,7 +38,18 @@ enum AssemblyColors: String, CaseIterable, Decodable {
 }
 
 enum ScaleReference: String, CaseIterable {
+    case automatic = "Automatic"
     case hidden = "Hide scale reference"
+    case quarter = "US quarter (24.26 mm)"
+    case mug = "Coffee mug (95 mm tall)"
+
+    func resolved(for model:ReviewScene?, product:Bounds?=nil) -> Self {
+        guard self == .automatic else {return self}
+        guard let model else {return .hidden}
+        let span=product.map {($0.hi-$0.lo).max()} ?? model.sizeMetres.max()
+        if span < 0.16 {return .quarter}
+        return span < 1 ? .mug:.person
+    }
     case card = "Reference card (86 × 54 mm)"
     case person = "Standing figure (1.75 m)"
 }

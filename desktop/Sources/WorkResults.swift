@@ -18,6 +18,7 @@ struct WorkResult: Codable, Equatable {
     var bedMode: String?
     var inspector: String?
     var comparison: ViewerComparisonReport?
+    var motionRun:String?
     var simulationRun:String?
     var wiringRun: String?
     var wiringSource: String?
@@ -117,6 +118,17 @@ struct ResultPage: View {
     let close: () -> Void
     private var data:WorkResult { link.result }
 
+    private func resultFields(_ fields:[WorkResult.Field]) -> some View {
+        ForEach(fields.indices,id:\.self) { i in
+            let field=fields[i]
+            Divider()
+            VStack(alignment:.leading,spacing:4) {
+                Text(field.label).font(.callout.weight(.semibold)).foregroundStyle(OutpacePalette.teal)
+                Text(field.value).fixedSize(horizontal:false,vertical:true)
+            }
+        }
+    }
+
     var body: some View {
         VStack(alignment:.leading,spacing:0) {
             HStack {
@@ -137,7 +149,7 @@ struct ResultPage: View {
                     }
                     if data.tool == "workspace" {
                         ResultText(text:data.summary).font(.system(size:14))
-                    } else if data.fields.first?.value != data.summary {
+                    } else {
                         Text(data.summary).font(.body).fixedSize(horizontal:false,vertical:true)
                     }
                     if let wires = data.schematic, !wires.isEmpty {
@@ -155,14 +167,10 @@ struct ResultPage: View {
                             .foregroundStyle(.secondary)
                     }
                     if data.limited { Text("Excerpt from a larger result").font(.callout).foregroundStyle(.secondary) }
-                    ForEach(data.fields.indices,id:\.self) { i in
-                        let field = data.fields[i]
-                        Divider()
-                        VStack(alignment:.leading,spacing:4) {
-                            Text(field.label).font(.callout.weight(.semibold)).foregroundStyle(OutpacePalette.teal)
-                            Text(field.value).fixedSize(horizontal:false,vertical:true)
-                        }
-                    }
+                    let fields=data.fields.filter { $0.value != data.summary && !$0.value.isEmpty }
+                    if fields.count>4 {
+                        DisclosureGroup("Technical details · \(fields.count) fields") { resultFields(fields) }
+                    } else { resultFields(fields) }
                 }.frame(maxWidth:.infinity,alignment:.leading).textSelection(.enabled).padding(22)
             }
             Divider()

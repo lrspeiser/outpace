@@ -209,7 +209,10 @@ struct ReviewItem: Identifiable, Equatable {
     }
 
     func checkedFile(_ file: URL) throws -> Data {
-        let manifest = json(folder.appendingPathComponent("manifest.json"))
+        try Self.checkedFile(file, manifest:json(folder.appendingPathComponent("manifest.json")))
+    }
+
+    static func checkedFile(_ file: URL, manifest: JSONObject) throws -> Data {
         let files = manifest["sha256"] as? [String: String]
         let values = try file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
         // Re-exported AP242 assemblies may exceed the preview budget. Keep the

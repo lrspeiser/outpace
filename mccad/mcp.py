@@ -1259,11 +1259,13 @@ server.tool()(project_share)
 if os.getenv("MCCAD_DESKTOP") == "1":
     from .chat_iterations import project_chat_preview
     from .desktop_bridge import desktop_context, desktop_present, viewer_measure_selection
+    from .environment_check import project_environment_check
     from .review_export import project_chat_artifact, project_chat_motion, project_review_export
 
     server.tool()(project_chat_preview)
     server.tool()(project_chat_artifact)
     server.tool()(project_chat_motion)
+    server.tool()(project_environment_check)
     server.tool()(project_review_export)
     server.tool()(desktop_context)
     server.tool()(desktop_present)

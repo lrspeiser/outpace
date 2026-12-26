@@ -99,7 +99,7 @@ PASSIVE = frozenset(
 )
 
 ADDITIONAL = {
-    "environment": "goal_define goal_decompose requirements_update",
+    "environment": "project_environment_check goal_define goal_decompose requirements_update",
     "options": """architecture_combine architecture_generate design_optimize decision_reconsider
         experiment_plan goal_layout robot_hybrid_study study_screen candidate_build system_model""",
     "simulate": """assembly_sweep bottleneck_find design_motion project_chat_motion enclosure_sweep flow_analyze goal_video
@@ -194,6 +194,9 @@ def publish(name, request, value):
         topic = "design"
     tool = "estimate_viewed_parts" if name == "project_parts" else name
     title = TITLES.get(tool, name.replace("_", " ").capitalize())
+    if name == "project_environment_check":
+        title = "Environment fit"
+        tool = "check_environment"
     if name == "project_chat_motion":
         from .review_export import motion_receipt
 

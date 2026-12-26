@@ -26,6 +26,7 @@ from .packages import save
 from .plan_usage import PlanMonitor, subscription_only
 
 AGENT_TOOLS = {
+    "check_environment": "Measuring how the product fits against its surroundings",
     "preview_sweep": "Checking the saved assembly throughout its motion",
     **design_team.TOOLS,
     "share_design_finding": "Showing a research finding",

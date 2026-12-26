@@ -868,17 +868,35 @@ def profile(path: Path):
         from .travel import Motion
 
         @server.tool()
-        def preview_sweep(run: str, motion: Motion) -> dict[str, object]:
-            """Verify a visible checkpoint or option by run ID on its signed STEP. Use a frame with slide or hinge. For a nested slide add secondary_frame and extra_travel_mm. Name only known plane or coaxial mates. A blocked witness is a sampled failure, not necessarily the earliest impact."""
+        def check_environment(run: str) -> dict[str, object]:
+            """Check one saved pose against named environment objects. Static STEP gaps and contacts only."""
+            from .chat_iterations import ChatPreview
+            from .environment_check import project_environment_check
+
+            return project_environment_check(
+                ChatPreview(project=context.project, branch=context.branch, run=run)
+            )
+
+        @server.tool()
+        def preview_sweep(
+            run: str,
+            motion: Motion,
+            setup: Annotated[str, Field(max_length=220)] = "",
+        ) -> dict[str, object]:
+            """Verify a visible checkpoint or option by run ID on its signed STEP. In setup, explain where this assembly is, what moves and why, and any deliberate fault or omitted parts. Use a frame with slide or hinge. For a nested slide add secondary_frame and extra_travel_mm. Name only known plane or coaxial mates. A blocked witness is a sampled failure, not necessarily the earliest impact."""
             from .review_export import PreviewMotion, motion_receipt, project_chat_motion
 
-            return motion_receipt(
+            result = motion_receipt(
                 project_chat_motion(
                     PreviewMotion(
                         project=context.project, branch=context.branch, run=run, motion=motion
                     )
                 )
             )
+
+            if setup.strip():
+                result["test_setup"] = setup.strip()
+            return result
 
         from .workshop import propose_equipment
 
@@ -962,7 +980,7 @@ def profile(path: Path):
             Use once per relevant topic. Supply the complete concise answer for that thread.
             Optionally name a new chat for the actual task in 2–4 words. Reuse existing topics.
             Include purpose, one plain sentence about the user's goal, the risk or tradeoff and why it matters.
-            Purchasing is shown as Order Parts. Environment contains reference geometry and fit checks.
+            Parts is shown as Component List, electrical as Sensors & wiring and purchasing as Order Parts. Environment contains reference geometry and fit checks.
             This only posts text. It never performs tests, places orders or changes the model.
             """
             target = TOPIC_IDS.get(topic, topic)

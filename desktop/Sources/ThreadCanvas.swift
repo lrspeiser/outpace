@@ -5,6 +5,9 @@ extension CADChatHistory {
     /// the work without implying that a check ran or a model was changed.
     func purposeForThread(_ id: String) -> String? {
         if let text = messages.last(where: {$0.topicID == id && $0.purpose?.isEmpty == false})?.purpose {
+            if id=="electrical" && !messages.contains(where:{$0.topicID==id && ($0.work?.wiringRun != nil || $0.work?.schematic != nil)}) {
+                return "This is a plan for what the product needs to sense or control. " + text
+            }
             return text
         }
         if let name = customName(id) {
@@ -16,6 +19,8 @@ extension CADChatHistory {
                 return "A coupon is a small test piece. We try faults on it to see what could jam or slip before building the full assembly."
             }
             return "Find out what could go wrong before building, what the model can rule out and what still needs a physical test."
+        case .simulate where messages.contains(where:{$0.topicID==id && $0.work?.isSweep==true}):
+            return "Check what moves in \(projectName) and what could get in its way. Each check uses a saved test position."
         case .simulate: return "Try the design under different conditions to see where it might fail and which changes are worth making."
         case .electrical: return "Follow the power and signals through the design and check where a connection could fail."
         case .assembly: return "Plan how the parts go together, which tools you need and what to check before moving on."
@@ -74,10 +79,13 @@ struct TravelFinding {
     let low: Double
     let high: Double
     let unit: String
-    let overlap: Bool
+    let volume:Double
+    var overlap:Bool { volume > 0 }
+    let motionID:String?
+    let setup:String?
     var pair:String { names.map { SceneContents.label($0) }.joined(separator:" and ") }
     init?(_ work:WorkResult) {
-        guard work.tool == "preview_sweep" else {return nil}
+        guard ["preview_sweep","project_chat_motion"].contains(work.tool) else {return nil}
         func field(_ key:String) -> String? { work.fields.first { $0.label == key }?.value }
         guard let a=field("Witness · Pair · 1"), let b=field("Witness · Pair · 2"),
               let stop=field("Witness · At").flatMap(Double.init), stop.isFinite, stop > 0,
@@ -85,7 +93,10 @@ struct TravelFinding {
               let pair=field("Witness · Pair first gap loss") else {return nil}
         let range=pair.split(separator:",").compactMap {Double($0.trimmingCharacters(in:.whitespaces))}
         guard range.count == 2, range[0] >= 0, range[1] > range[0], range[1] <= stop else {return nil}
-        overlap = (field("Witness · Overlap mm3").flatMap(Double.init) ?? 0) > 0
+        motionID=work.motionRun
+        setup=field("Test setup")
+        volume=field("Witness · Overlap mm3").flatMap(Double.init) ?? 0
+        guard volume.isFinite,volume>=0,a != b else {return nil}
         names=[a,b];at=stop;low=range[0];high=range[1];self.unit=unit
     }
     func value(_ n:Double) -> String { n.formatted(.number.precision(.fractionLength(0...5))) }
@@ -98,7 +109,12 @@ struct CheckSession {
     let cases: [CADChatMessage]
     let travel: TravelFinding?
     let topic: String
+    var sweeps:[CADChatMessage] {cases.filter{$0.work?.isSweep==true}}
     let purpose:String?
+    let key:CADProjectKey
+    let design:String
+    let run:String?
+    let previews:Set<String>
     init?(_ history:CADChatHistory, topic:String, run:String?) {
         guard topic=="checks" || topic=="simulate" else {return nil}
         let matching=history.messages.filter { $0.topicID==topic && ($0.cadRun == nil || $0.cadRun==run) }
@@ -106,6 +122,10 @@ struct CheckSession {
         let turn=last.postTurn ?? last.workTurn
         guard let turn else {return nil}
         self.topic=topic
+        design=history.projectName
+        key=history.key
+        self.run=run
+        previews=Set(history.messages.compactMap { $0.iteration?.id } + history.options.map(\.id) + [run].compactMap{$0})
         purpose=history.purposeForThread(topic)
         report=matching.last { $0.postTurn==turn }
         cases=history.messages.filter {
@@ -120,82 +140,43 @@ struct CheckSession {
 struct CheckSessionView: View {
     let session:CheckSession
     let title:String
+    var model:ReviewScene?=nil
     let open:(ResultLink)->Void
-
-    private func spacing(_ overlap:Bool) -> some View {
-        VStack(spacing:8) {
-            ZStack {
-                RoundedRectangle(cornerRadius:6).fill(OutpacePalette.teal.opacity(0.72))
-                    .frame(width:58,height:30).offset(x:overlap ? -18 : -36)
-                RoundedRectangle(cornerRadius:6).strokeBorder(overlap ? Color.orange : .white.opacity(0.8),lineWidth:2)
-                    .background(overlap ? Color.orange.opacity(0.2):Color.white.opacity(0.1),in:RoundedRectangle(cornerRadius:6))
-                    .frame(width:44,height:50).offset(x:overlap ? 21 : 36)
-                if overlap { Image(systemName:"xmark").bold().foregroundStyle(.white).offset(x:5) }
-                else { Image(systemName:"arrow.left.and.right").font(.caption).foregroundStyle(.white).offset(x:4) }
-            }
-            Text(overlap ? "Parts collide" : "Room to move").font(.caption.bold())
-        }.frame(maxWidth:.infinity)
-    }
-
-    private func plot(_ data:TravelFinding) -> some View {
-        VStack(alignment:.leading,spacing:10) {
-            Text(data.overlap ? "A possible jam" : "A tight spot").font(.headline).foregroundStyle(.orange)
-            Text(data.overlap ? "In this test, the two parts overlap. That could stop the mechanism before it finishes moving." : "In this test, the two parts get closer than the design allows.")
-                .fixedSize(horizontal:false,vertical:true)
-            if data.overlap {
-                HStack { spacing(false); spacing(true) }.padding(.top,6)
-                Text("Gap illustration · Shapes and distances are schematic").font(.caption)
-                    .foregroundStyle(.secondary).frame(maxWidth:.infinity)
-            }
-            Divider()
-            Text(data.pair).font(.body.bold())
-            Text("The orange band shows where the gap first becomes too small, between \(data.value(data.low)) and \(data.value(data.high)) \(data.unit) of travel.")
-                .fixedSize(horizontal:false,vertical:true)
-            GeometryReader { size in
-                let width=size.size.width
-                ZStack(alignment:.leading) {
-                    Capsule().fill(.white.opacity(0.14)).frame(height:7)
-                    RoundedRectangle(cornerRadius:3).fill(.orange)
-                        .frame(width:max(2,width*(data.high-data.low)/data.at),height:18)
-                        .offset(x:width*data.low/data.at)
-                }.frame(height:20)
-            }.frame(height:20)
-            HStack { Text("0"); Spacer(); Text("Checked at \(data.value(data.at)) \(data.unit)") }
-                .font(.caption).foregroundStyle(.secondary)
-        }.padding(16).background(.white.opacity(0.045),in:RoundedRectangle(cornerRadius:12))
-    }
 
     var body:some View {
         ScrollView {
             VStack(alignment:.leading,spacing:16) {
-                Text(title).font(.title2.bold())
-                if let purpose=session.purpose { Text(purpose).font(.title3).fixedSize(horizontal:false,vertical:true) }
-                if let travel=session.travel { plot(travel) }
+                VStack(alignment:.leading,spacing:5) {
+                    Text(session.design).font(.callout.bold()).foregroundStyle(OutpacePalette.teal)
+                    Text(title).font(.title2.bold())
+                }
+                if session.topic=="simulate" && !session.sweeps.isEmpty {
+                    MotionPlayerView(session:session,model:model).id(session.sweeps.map(\.id))
+                } else if let travel=session.travel {
+                    MotionWalkthrough(session:session,finding:travel,model:model)
+                        .id(session.cases.map { $0.id } + [session.run ?? ""])
+                }
                 if let report=session.report,let first=report.text.components(separatedBy:"\n\n").first {
-                    DisclosureGroup("Design notes") {
-                        Text(String(first).replacingOccurrences(of:"**",with:"")).fixedSize(horizontal:false,vertical:true).padding(.top,5)
+                    Text(String(first).replacingOccurrences(of:"**",with:"")).fixedSize(horizontal:false,vertical:true)
+                }
+                if session.travel==nil && session.sweeps.isEmpty,let purpose=session.purpose { Text(purpose) }
+                ForEach(session.cases.filter{$0.work?.isSweep != true}.reversed()) { row in
+                    if let result=row.work {
+                        VStack(alignment:.leading,spacing:6) {
+                            Text(result.title).font(.headline)
+                            Text(result.summary).fixedSize(horizontal:false,vertical:true)
+                            if result.fields.contains(where:{$0.value != result.summary}) {
+                                Button("View \(result.title.lowercased()) evidence"){open(ResultLink(row))}
+                            }
+                        }
                     }
                 }
-                Text("Inspect a check").font(.headline)
-                Text("These are software checks from one session. Some use earlier previews or different positions. Physical tests are still needed.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-                ForEach(session.cases.reversed()) { row in
-                    if let result=row.work {
-                        Button {open(ResultLink(row))} label: {
-                            HStack(spacing:12) {
-                                Image(systemName:result.tool=="preview_sweep" ? "arrow.left.and.right":"checklist")
-                                    .foregroundStyle(OutpacePalette.teal)
-                                VStack(alignment:.leading,spacing:4) {
-                                    Text(result.title).font(.caption).foregroundStyle(.secondary)
-                                    Text(result.summary.replacingOccurrences(of:"at -0 mm",with:"at 0 mm")).multilineTextAlignment(.leading).lineLimit(3)
-                                        .fixedSize(horizontal:false,vertical:true)
-                                }
-                                Spacer()
-                                Image(systemName:"chevron.right")
-                            }.contentShape(Rectangle())
-                        }.buttonStyle(.plain)
-                        Divider()
-                    }
+                if !session.sweeps.isEmpty {
+                    Button {
+                        OutpaceClipboard.board.clearContents()
+                        OutpaceClipboard.board.setString(session.sweeps.compactMap{$0.work?.copyText}.joined(separator:"\n\n"),forType:.string)
+                    } label:{Label("Copy technical results (\(session.sweeps.count) checks)",systemImage:"doc.on.doc")}
+                        .buttonStyle(.plain).foregroundStyle(.secondary).font(.caption)
                 }
             }.textSelection(.enabled).padding(22).frame(maxWidth:740,alignment:.leading)
         }.frame(maxWidth:.infinity,maxHeight:.infinity).background(OutpacePalette.surface)

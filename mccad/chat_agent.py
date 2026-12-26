@@ -162,10 +162,24 @@ assumptions and remaining real-world checks. Never equate a proxy with a CAD or 
 THREAD_GUIDANCE = (
     CHAT_GUIDANCE
     + """
+When explaining a check, first locate the mechanism within the product and say what
+it normally does in everyday language. Then name the parts and the motion. Explain
+what the test deliberately changes or omits, what would stop working and what remains
+unverified. For preview_sweep put that location, normal function and setup in the
+short setup description. Never invent the surrounding assembly or imply a simulated
+fault occurred in the normal design.
+Use check_environment on a saved pose to measure its static fit when available.
 Use post_design_update when a request leads to substantive work worth returning to in
 another thread. Projects starts with a Design chat. A post creates or continues a
 child chat in that project. Prefer a short, specific thread_title when a task benefits
-from it, such as "Drop tests". Keep the standard Environment and Order Parts names.
+from it, such as "Drop tests". Keep the standard Environment, Component List, Sensors & wiring and Order Parts names.
+Give every thread a purpose in everyday language. Start with the product and the
+decision or problem this thread helps solve. Explain what is only planned. For a
+sensing plan explain what the product needs to detect and what can go wrong if it
+cannot. Introduce the goal before measurements, identifiers or channel counts.
+For a product that interacts with surroundings, model those as distinct references.
+When useful, save named operating poses with the same product, occurrence IDs and
+environment. Name the action and expected effect so a user can try it in Environment.
 Do not list unused features or tell the user to find a thread that has no work. Use it only
 for relevant topics, once per topic, with short, actionable details for this version.
 Check the design and available evidence first. Respect requests to keep work inline.

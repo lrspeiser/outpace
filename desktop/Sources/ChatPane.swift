@@ -163,13 +163,24 @@ struct CADChatPane: View {
         // before using the current workflow, never substitute a newer design.
         let latest = chat.history.messages.last(where:\.isComparison)?.id
         let document = workflow.key == chat.history.key ? workflow.document : nil
-        var result = thread.map { entry -> TranscriptEntry in
+        let entries=thread
+        let grouped=Dictionary(grouping:entries.compactMap { entry -> CADChatMessage? in
+            guard !fullThread,chat.topic=="simulate",case .local(let message)=entry,
+                  message.work?.isSweep==true,message.workTurn != nil else {return nil}
+            return message
+        }) {[$0.workTurn ?? "",$0.cadRun ?? ""]}
+        var result = entries.compactMap { entry -> TranscriptEntry? in
             switch entry {
             case .local(let message):
                 let label = fullThread ? chat.history.titleForChat(message.topicID) + "  ·  " : ""
                 let version = versionTag(message.cadRun).map { "  ·  " + $0 } ?? ""
                 // Project a post into its originating conversation at the same timestamp.
                 // Its destination and All messages still contain just the original.
+                if message.work?.isSweep==true,let turn=message.workTurn,let batch=grouped[[turn,message.cadRun ?? ""]] {
+                    guard batch.last?.id==message.id else {return nil}
+                    return TranscriptEntry(id:entry.id,author:"Outpace · Motion review"+version,
+                        text:WorkResult.sweepSummary(batch.compactMap(\.work)),literal:true)
+                }
                 if let work = message.work, work.simulationRun != nil {
                     let film = work.title == "Feeder comparison"
                     let action = work.title == "Power design" ? "Review power study" : work.title == "Brownout check" ? "Compare match voltages" :
@@ -706,8 +717,11 @@ struct CADChatPane: View {
             }.padding(.horizontal,16).frame(height:52)
             Divider()
             if !fullThread, let purpose=chat.history.purposeForThread(chat.topic) {
-                Text(purpose).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-                    .padding(.horizontal,16).padding(.vertical,8).textSelection(.enabled)
+                VStack(alignment:.leading,spacing:4) {
+                    Text("Why this matters").font(.caption.bold()).foregroundStyle(OutpacePalette.teal)
+                    Text(purpose).font(.callout).fixedSize(horizontal:false,vertical:true)
+                }.frame(maxWidth:.infinity,alignment:.leading)
+                    .padding(.horizontal,16).padding(.vertical,9).background(OutpacePalette.teal.opacity(0.06)).textSelection(.enabled)
                     .accessibilityIdentifier("chat-thread-purpose")
             }
             if !fullThread, let sceneControls { sceneControls.id(visibleRun) }

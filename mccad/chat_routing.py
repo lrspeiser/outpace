@@ -30,7 +30,7 @@ TOOL_GROUPS = {
     "assembly": "assembly_review assembly_review_status assembly_solve assembly_tree assembly_revision save_make_guide",
     "environment": """
         propose_design_goals read_project_workflow search_project_pdf update_design_brief
-        present_operating_context set_brief_checks robot_inputs
+        check_environment present_operating_context set_brief_checks robot_inputs
     """,
     "options": """
         decision_explain decision_reconsider design_optimize goal_layout joint_compare

@@ -98,6 +98,7 @@ four_bar_solve Linkage solution
 four_bar_travel Linkage travel
 motion_case_plan Motion setup
 motion_run Motion results
+check_environment Environment fit
 preview_sweep Motion check
 simulation_export Simulation export
 thermal_case_plan Thermal setup
@@ -375,7 +376,10 @@ def receipts(tool, value, *, destination=None, title=None):
         )
         if tool in ("inspect_design_goals", "assembly_verify"):
             summary = _goal_summary(item) or summary
+        # Keep a typed local evidence pointer out of the visible text fields.
+        motion = item.get("motion_run") if tool in {"preview_sweep", "project_chat_motion"} else None
         yield {
+            **({"motionRun": motion} if isinstance(motion, str) and re.fullmatch(r"[0-9a-f]{32}", motion) else {}),
             "tool": tool,
             "title": title,
             "topic": topic,

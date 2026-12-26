@@ -37,7 +37,7 @@ struct ProjectThreads: Equatable {
     }
 
     static func title(_ raw:String?, for topic:WorkspacePanel) -> String? {
-        guard let raw, ![.design,.files,.environment,.purchasing].contains(topic) else {return nil}
+        guard let raw, ![.design,.files,.environment,.purchasing,.electrical,.parts].contains(topic) else {return nil}
         let name=raw.split(whereSeparator:\.isWhitespace).joined(separator:" ")
         guard (2...40).contains(name.count), !name.contains("://"),
               name.unicodeScalars.allSatisfy({!CharacterSet.controlCharacters.contains($0)}),
@@ -107,6 +107,7 @@ struct WorkspaceRail: View {
     let snapshot:FileSnapshot
     let activity:[WorkflowActivityRow]
     let environment:Bool
+    let hasComponents:Bool
     let hasOptions:Bool
     let canChange:Bool
     let open:(LibraryEntry,WorkspacePanel,Bool,String?)->Void
@@ -151,6 +152,7 @@ struct WorkspaceRail: View {
         var threads=ProjectThreads(current.history)
         threads.include(activity)
         if environment {threads.include(.environment)}
+        if hasComponents {threads.include(.parts)}
         if hasOptions {threads.include(.options)}
         for section in WorkspacePanel.threads.dropFirst() where current.hasDraft(in:section) ||
             (current.running && current.turnTopic == section.id) {threads.include(section)}

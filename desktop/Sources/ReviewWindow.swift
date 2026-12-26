@@ -851,6 +851,7 @@ struct ReviewWindow: View {
               let item = state.active, item.projectID == chat.history.project,
               item.branch == chat.history.key.branch else { return nil }
         let environment = workspace.panel == .environment
+        if environment && workspace.canvasPage == .topic && canTryEnvironment {return nil}
         guard environment ? hasElements :
                 ((workspace.panel == .design || workspace.panel == nil) && (hasElements || state.contents.canGroup))
         else { return nil }
@@ -914,14 +915,22 @@ struct ReviewWindow: View {
         return CheckSession(chat.history,topic:chat.topic,run:state.active?.id)
     }
 
+    private var canTryEnvironment:Bool {
+        guard hasElements, state.proximity==nil, let run=state.active?.id,
+              chat.history.options.contains(where:{$0.id==run}) || chat.history.messages.contains(where:{$0.iteration?.id==run}) else {return false}
+        return state.contents.references.contains{$0.role != "keep_out"} && !state.contents.product.isEmpty
+    }
+
     private func separatePage(_ session:CheckSession?) -> String? {
         if session != nil {return chat.topic=="checks" ? "Test results" : "Motion checks"}
         if workspace.panel == .make && workspace.guideOpen && !workspace.details && guideItem != nil {return "Make"}
         if showsAssemblyBook {return "Assembly guide"}
         if workspace.panel == .simulate && !motionOptions.isEmpty {return "Motion"}
+        if workspace.panel == .environment && canTryEnvironment {return "Try positions"}
         if workspace.panel == .environment && (!hasElements || state.proximity != nil) {return "Environment"}
         if workspace.panel == .options && comparableStudy == nil {return "Options"}
         if workspace.panel == .parts && parts.showBed && parts.plan?.run == pricingRun && parts.plan != nil {return "Print bed"}
+        if workspace.panel == .parts && state.model != nil && !workspace.drawingMode && !workspace.details && state.comparison==nil {return "Component List"}
         if visibleStudy != nil && blockView == nil {return "Layouts"}
         return nil
     }
@@ -956,9 +965,17 @@ struct ReviewWindow: View {
             } else if page == .detail, let visual=workspace.enlargedVisual {
                 VisualCanvas(visual:visual,showOptions:showOptions,close:{workspace.enlargedVisual=nil})
             } else if page == .topic, let session {
-                CheckSessionView(session:session,title:chat.history.titleForChat(chat.topic),open:openWork)
+                CheckSessionView(session:session,title:chat.history.titleForChat(chat.topic),
+                                 model:shared ? state.model : nil,open:openWork)
                     .id(chat.topic + (state.active?.id ?? ""))
-            } else if page == .model && shared && separate != nil && session == nil {
+            } else if page == .topic,shared,let model=state.model,let run=state.active?.id,separate=="Component List" {
+                ComponentListView(model:model,contents:state.contents,run:run) { key in
+                    workspace.canvasPage = .model
+                    selectPartRow([key])
+                }.id(run)
+            } else if page == .topic,shared,let model=state.model,let run=state.active?.id,separate=="Try positions" {
+                EnvironmentTrials(model:model,contents:state.contents,history:chat.history,run:run).id(run)
+            } else if page == .model && shared && separate != nil && session == nil && separate != "Component List" && separate != "Try positions" {
                 geometryViewport.frame(maxWidth:.infinity,maxHeight:.infinity)
             } else {
                 topicCanvas
@@ -1777,7 +1794,9 @@ struct ReviewWindow: View {
                 WorkspaceRail(workspace:workspace,chat:chat,stepChat:workspace.placementChat,
                     snapshot:fileSnapshot,
                     activity:workspace.page == .assembly ? workspace.placementUpdates(workspace.assemblyID ?? "") : conversationActivity,
-                    environment:hasElements,hasOptions:chatWorkspace && workflow.key == chat.history.key && workflow.document.review != nil,
+                    environment:hasElements,hasComponents:chatWorkspace && state.active?.projectID==chat.history.project &&
+                        state.active?.branch==chat.history.key.branch && state.contents.product.count>1,
+                    hasOptions:chatWorkspace && workflow.key == chat.history.key && workflow.document.review != nil,
                     canChange:canSwitchProject,open:openThread,remove:{requestFiles("delete",$0)},
                     add:{addingDesign = .subsystem},expanded:$projectsExpanded)
             }
@@ -2411,6 +2430,33 @@ struct ReviewWindow: View {
 
     private var pageFocus:ChatFocus? {
         if let link=workspace.visibleResult { return ChatFocus(link.attention) }
+        if let session=checkSession,!session.sweeps.isEmpty {
+            if workspace.canvasPage == .model {
+                return ChatFocus("The shared design is open.","Return to saved tests") { workspace.canvasPage = .topic }
+            }
+            if session.topic=="checks" && chat.history.messages.contains(where:{$0.topicID=="simulate" && $0.work?.isSweep==true}) {
+                return ChatFocus("See which parts move and where they lose clearance.","Review motion") {
+                    workspace.navigate(.simulate)
+                }
+            }
+            if session.topic=="simulate" && session.travel != nil && chat.history.messages.contains(where:{$0.topicID=="checks" && $0.postTurn==session.sweeps.last?.workTurn}) {
+                return ChatFocus("See where the two parts sit in the complete design.","Locate parts in assembly") {
+                    workspace.navigate(.checks)
+                }
+            }
+        }
+        if workspace.canvasPage == .topic, !workspace.drawingMode {
+            if workspace.panel == .environment && canTryEnvironment {
+                return ChatFocus("Choose a position to measure contact or clearance. For a custom placement, switch to Shared CAD.","Place objects manually") {
+                    workspace.canvasPage = .model
+                }
+            }
+            if workspace.panel == .parts && !parts.showBed && state.model != nil {
+                return ChatFocus("Select a piece in the exploded view to inspect its size and choose a specific copy.","Show costs and materials") {
+                    workspace.canvasPage = .model
+                }
+            }
+        }
         if workspace.panel == .environment, hasElements, state.canArrange, !workspace.drawingMode {
             if state.proximity != nil {return ChatFocus("This is a placement preview. Check actual clearances separately.")}
             let references=state.contents.external
@@ -2490,6 +2536,7 @@ struct ReviewWindow: View {
             if line.occurrences.contains(state.part ?? "") { return ChatFocus(why) }
             return ChatFocus(why,"Locate part in CAD") {
                 workspace.navigate(topic)
+                workspace.canvasPage = .model
                 selectPartRow(line.occurrences)
             }
         }
@@ -3236,9 +3283,7 @@ struct ReviewWindow: View {
                     }.padding(12)
                     Spacer()
                     HStack {
-                        if state.scaleReference != .hidden {
-                            Text(state.scaleReference.rawValue).font(.caption)
-                        } else {
+                        if state.comparison != nil {
                             Label("Drag to orbit · Scroll to zoom", systemImage: "rotate.3d").font(.caption)
                         }
                         Spacer()
@@ -3251,6 +3296,21 @@ struct ReviewWindow: View {
                     Spacer()
                     cameraMenu
                 }.padding(.top, 12).padding(.trailing, 10)
+                if state.comparison == nil {
+                    VStack {
+                        Spacer()
+                        HStack(spacing:6) {
+                            Toggle("Scale",isOn:Binding(get:{state.scaleReference != .hidden},
+                                set:{state.setScaleReference($0 ? .automatic:.hidden)})).toggleStyle(.switch)
+                                .accessibilityIdentifier("show-scale")
+                            if state.scaleReference != .hidden {
+                                Menu(state.shownScale.rawValue) { scaleChoices }
+                                    .fixedSize().accessibilityIdentifier("scale-object")
+                            }
+                            Spacer()
+                        }.controlSize(.small).padding(10)
+                    }
+                }
             } else if chat.running && workspace.page == .design {
                 BuildingCanvas(concept:chat.buildingChoice ?? chosen, status:chat.progress.milestone ?? chat.status)
             } else {
@@ -3258,6 +3318,15 @@ struct ReviewWindow: View {
                     Image(systemName: "cube.transparent").font(.largeTitle)
                     Text(state.draftProject == nil ? "Open CAD or choose a design" : "Describe your design in CAD Chat")
                 }.foregroundStyle(.white.opacity(0.8)).frame(maxHeight: .infinity)
+            }
+        }
+    }
+
+    @ViewBuilder private var scaleChoices:some View {
+        ForEach(ScaleReference.allCases,id:\.self) { item in
+            Button { state.setScaleReference(item) } label: {
+                if state.scaleReference==item {Label(item.rawValue,systemImage:"checkmark")}
+                else {Text(item.rawValue)}
             }
         }
     }
@@ -3279,14 +3348,7 @@ struct ReviewWindow: View {
                     }
                 }
             }.disabled(state.comparison != nil || state.alternateScene != nil || state.structuralField != nil || state.thermalDisplayed)
-            Menu("Scale reference") {
-                ForEach(ScaleReference.allCases, id: \.self) { reference in
-                    Button { state.setScaleReference(reference) } label: {
-                        if state.scaleReference == reference { Label(reference.rawValue, systemImage: "checkmark") }
-                        else { Text(reference.rawValue) }
-                    }
-                }
-            }.disabled(state.comparison != nil)
+            Menu("Scale reference") { scaleChoices }.disabled(state.comparison != nil)
             Button("Fit models") { state.resetCamera() }
         } label: {
             Label("View", systemImage: "viewfinder")

@@ -296,6 +296,29 @@ final class ReviewScene {
         return result
     }
 
+    /// Animate a disposable scene between saved positions. The final mesh is
+    /// always the destination mesh. No interpolated position is measured.
+    func playArrival(from source:ReviewScene, duration:Double) {
+        let nodes=indexed.filter { source.indexed[$0.key] != nil }
+        let transforms=nodes.mapValues { $0.simdTransform }
+        SCNTransaction.begin()
+        SCNTransaction.disableActions=true
+        for (key,node) in nodes {
+            if let original=source.indexed[key] {
+                node.simdTransform=original.simdTransform
+                node.simdPosition=source.homes[key] ?? original.simdWorldPosition
+            }
+        }
+        SCNTransaction.commit()
+        SCNTransaction.flush()
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration=duration
+        for (key,node) in nodes {
+            if let target=transforms[key] {node.simdTransform=target}
+        }
+        SCNTransaction.commit()
+    }
+
     func applyMotion(_ frame: MotionReview.Frame) {
         previous = nil
         total = Bounds()
@@ -374,13 +397,18 @@ final class ReviewScene {
     }
 
     /// A second scene, sharing only immutable mesh data. Never feeds back into placement, picks or export.
-    init?(guide source: ReviewScene, parts: Set<String>, separated: Bool, accent: Set<String> = [], entry: GuideLayout.Face? = nil) {
+    init?(guide source: ReviewScene, parts: Set<String>, separated: Bool, accent: Set<String> = [], entry: GuideLayout.Face? = nil, spread:Float=0) {
         let keys = parts.sorted()
         guard !keys.isEmpty, keys.allSatisfy({source.indexed[$0] != nil}) else {return nil}
         var frames = [String:Bounds]()
         for key in keys { frames[key] = source.bounds[key] }
         let additions=separated ? GuideLayout.changes(frames,added:accent,entry:entry) : [:]
-        let presentation = GuideLayout.offsets(frames,separated:separated && (accent.isEmpty || entry == nil))
+        var presentation = GuideLayout.offsets(frames,separated:separated && (accent.isEmpty || entry == nil))
+        if spread>0, let whole=source.combinedBounds(parts) {
+            // Separate repeated stacks radially so dense assemblies stay recognizable.
+            let center=(whole.hi+whole.lo)/2
+            for (key,box) in frames {presentation[key]=((box.hi+box.lo)/2-center)*spread}
+        }
         for key in keys {
             guard let original=source.indexed[key], let geom=original.geometry,
                   let frame=frames[key], let offset=additions[key]?.offset ?? presentation[key] else {return nil}
@@ -593,14 +621,20 @@ final class ReviewScene {
         }
     }
 
-    func setScaleReference(_ reference: ScaleReference) {
+    func setScaleReference(_ reference: ScaleReference,product:Bounds?=nil) {
         scaleNode?.removeFromParentNode()
         scaleNode = nil
         scaleBounds = nil
-        guard reference != .hidden else { return }
-        let height: Float = reference == .card ? 0.054 : 1.75
-        let width: Float = reference == .card ? 0.086 : 0.51
-        let floor = total.lo.y
+        let reference=reference.resolved(for:self,product:product)
+        let width:Float, height:Float, halfDepth:Float
+        switch reference {
+        case .automatic,.hidden:return
+        case .quarter: (width,height,halfDepth)=(0.02426,0.02426,0.01213)
+        case .mug: (width,height,halfDepth)=(0.116,0.095,0.041)
+        case .card: (width,height,halfDepth)=(0.086,0.054,0.0005)
+        case .person: (width,height,halfDepth)=(0.51,1.75,0.105)
+        }
+        let floor = product?.lo.y ?? total.lo.y
         let gap = max(width * 0.22, sizeMetres.x * 0.12)
         let x = total.hi.x + gap + width / 2
         let z = (total.lo.z + total.hi.z) / 2
@@ -617,7 +651,39 @@ final class ReviewScene {
             node.categoryBitMask = 2
             group.addChildNode(node)
         }
-        if reference == .card {
+        if reference == .quarter {
+            // US Mint dimensions. The raised symbol is a scale cue.
+            material.transparency=1
+            material.diffuse.contents=NSColor(white:0.74,alpha:1)
+            let coin=SCNCylinder(radius:0.01213,height:0.00175)
+            coin.radialSegmentCount=80
+            add(coin,0,0.01213)
+            group.childNodes.last?.eulerAngles.x = .pi/2
+            let face=SCNText(string:"25¢",extrusionDepth:0.12)
+            face.font=NSFont.systemFont(ofSize:12,weight:.bold)
+            face.flatness=0.12
+            let (lo,hi)=face.boundingBox
+            let stamp=SCNNode(geometry:face)
+            stamp.categoryBitMask=2
+            stamp.simdScale=SIMD3(repeating:0.00058)
+            stamp.simdPosition=SIMD3(-Float(lo.x+hi.x)*0.00029,0.01213-Float(lo.y+hi.y)*0.00029,0.00088)
+            face.firstMaterial?.diffuse.contents=NSColor(white:0.25,alpha:1)
+            group.addChildNode(stamp)
+            group.eulerAngles.y = .pi/4
+        } else if reference == .mug {
+            material.transparency=1
+            add(SCNTube(innerRadius:0.037,outerRadius:0.041,height:0.095),-0.017,0.0475)
+            add(SCNCylinder(radius:0.041,height:0.006),-0.017,0.003)
+            let shape=NSBezierPath()
+            shape.move(to:NSPoint(x:0,y:0))
+            shape.curve(to:NSPoint(x:0,y:64),controlPoint1:NSPoint(x:47,y:0),controlPoint2:NSPoint(x:47,y:64))
+            shape.line(to:NSPoint(x:0,y:56))
+            shape.curve(to:NSPoint(x:0,y:8),controlPoint1:NSPoint(x:35,y:56),controlPoint2:NSPoint(x:35,y:8))
+            shape.close()
+            add(SCNShape(path:shape,extrusionDepth:12),0.022,0.017)
+            group.childNodes.last?.simdScale=SIMD3(repeating:0.001)
+            group.childNodes.last?.simdPosition.z = -0.006
+        } else if reference == .card {
             add(SCNBox(width: 0.086, height: 0.054, length: 0.001, chamferRadius: 0.0005), 0, 0.027)
         } else {
             add(SCNSphere(radius: 0.103), 0, 1.647)
@@ -628,7 +694,6 @@ final class ReviewScene {
             }
         }
         var bounds = Bounds()
-        let halfDepth: Float = reference == .card ? 0.0005 : 0.105
         bounds.include(SIMD3(x - width / 2, floor, z - halfDepth))
         bounds.include(SIMD3(x + width / 2, floor + height, z + halfDepth))
         scaleBounds = bounds

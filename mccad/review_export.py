@@ -272,5 +272,6 @@ def motion_receipt(result):
         "summary": summary,
         **{k: v for k, v in m.items() if k not in ("moving", "dynamics", "status")},
         "run": result["selected"],
+        "motion_run": result.get("run"),
         "revision": result["revision"],
     }

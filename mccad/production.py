@@ -19,6 +19,7 @@ SCOPE = (
 
 
 class ProductionRequest(BundleRef):
+    refresh: bool = False
     quantity: Literal[1, 100, 100000] | None = None
     occurrence: str | None = None
 
@@ -171,12 +172,18 @@ def routes(row, family, grams):
             needed = volume * row["quantity"]
             packs = max(minimum, (needed + pack - 1) // pack)
             ordered = ((packs + multiple - 1) // multiple) * multiple
+            unit = price
+            if key == "catalog" and price is not None and row.get("price_breaks"):
+                from .store_prices import price_at
+
+                unit = price_at(row, ordered)
             totals.append(
                 {
                     "volume": volume,
                     "required": needed,
                     "ordered": ordered * pack,
-                    "batch": fixed + ordered * price if price is not None else None,
+                    "batch": fixed + ordered * unit if unit is not None else None,
+                    **({"unit_minor": unit} if unit != price else {}),
                 }
             )
         out.append(
@@ -373,7 +380,7 @@ def production_plan(root, manifest, rows):
 
 def project_production(request):
     root, manifest, _, _ = verified_manifest(request.handle)
-    plan = production_plan(root, manifest, result_parts(root, manifest, False)["items"])
+    plan = production_plan(root, manifest, result_parts(root, manifest, request.refresh)["items"])
     return filter_plan(plan, request.occurrence, request.quantity)
 
 

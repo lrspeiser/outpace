@@ -20,6 +20,21 @@ struct ProjectEstimate: Decodable, Equatable {
         let observed_at: String?
         let available: Bool?
         let note: String?
+        var lookup_status:String?
+        struct Break:Decodable,Equatable {let minimum,unit_minor:Int}
+        var price_breaks:[Break]?
+        var minimum_packs:Int?
+        var pack_multiple:Int?
+        func purchase(_ builds:Int)->(packs:Int,price:Int)? {
+            guard let pack=units_per_pack,pack>0,let unit=unit_minor,available != false else {return nil}
+            let multiple=max(1,pack_multiple ?? 1)
+            let required=max(minimum_packs ?? 1,(quantity*builds+pack-1)/pack)
+            let packs=((required+multiple-1)/multiple)*multiple
+            let price=price_breaks?.last{$0.minimum<=packs}?.unit_minor ?? unit
+            guard !packs.multipliedReportingOverflow(by:price).overflow else {return nil}
+            return (packs,price)
+        }
+
 
         func money(_ amount: Int?) -> String? {
             guard let amount, let currency else { return nil }
@@ -91,27 +106,36 @@ final class ProjectPartsState: ObservableObject {
         }
         loading = true
         do {
-            let result = try await Task.detached {
-                let child = Process()
-                let input = Pipe()
-                let output = Pipe()
-                child.executableURL = executable
-                child.arguments = ["--workflow"]
-                child.standardInput = input
-                child.standardOutput = output
-                child.standardError = FileHandle.nullDevice
-                let request = try JSONSerialization.data(withJSONObject: ["action": "parts", "run": run])
-                try child.run()
-                try input.fileHandleForWriting.write(contentsOf: request)
-                try input.fileHandleForWriting.close()
-                let data = output.fileHandleForReading.readDataToEndOfFile()
-                child.waitUntilExit()
-                if let failure = (try? JSONSerialization.jsonObject(with: data) as? JSONObject)?["error"] as? String {
-                    throw ReviewError.invalid(failure)
+            // Show saved costs first. Only contact suppliers if this CAD has listings.
+            for live in (changed ? [false,true] : [true]) {
+                let result = try await Task.detached {
+                    let child = Process()
+                    let input = Pipe()
+                    let output = Pipe()
+                    child.executableURL = executable
+                    child.arguments = ["--workflow"]
+                    child.standardInput = input
+                    child.standardOutput = output
+                    child.standardError = FileHandle.nullDevice
+                    let request = try JSONSerialization.data(withJSONObject: ["action": "parts", "run": run, "refresh": live] as JSONObject)
+                    try child.run()
+                    try input.fileHandleForWriting.write(contentsOf: request)
+                    try input.fileHandleForWriting.close()
+                    let data = output.fileHandleForReading.readDataToEndOfFile()
+                    child.waitUntilExit()
+                    if let failure = (try? JSONSerialization.jsonObject(with: data) as? JSONObject)?["error"] as? String {
+                        throw ReviewError.invalid(failure)
+                    }
+                    return try JSONDecoder().decode(ProjectEstimate.self, from: data)
+                }.value
+                guard requestID == ticket else {return}
+                show(result)
+                if !live {
+                    let linked = (try? SupplierPreferences.links(run).isEmpty) == false
+                    if !linked && !result.items.contains(where:{$0.sku != nil}) {break}
+                    loading=true
                 }
-                return try JSONDecoder().decode(ProjectEstimate.self, from: data)
-            }.value
-            if requestID == ticket { show(result) }
+            }
         } catch {
             if requestID == ticket { self.error = error.localizedDescription }
         }

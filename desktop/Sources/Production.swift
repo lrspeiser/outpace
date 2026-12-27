@@ -4,6 +4,7 @@ struct ProductionPlan: Decodable, Equatable {
     struct Lot: Decodable, Equatable {
         let volume, required, ordered: Int
         let batch: Int?
+        var unit_minor:Int?
     }
     struct PieceCost: Decodable, Equatable {
         let material, allowance, labor, hourly: Int
@@ -273,11 +274,11 @@ struct ProductionView: View {
             } else if let piece = r.piece_cost, let minutes = p.minutes {
                 breakdown(piece,minutes:minutes,rate:p.rate,route:r,batch:lot.ordered)
             } else if r.price != nil {
-                Text("Cost includes \(lot.ordered.formatted()) ordered for \(lot.required.formatted()) needed · \(dollars(r.price)) / \(r.pack == 1 ? "piece" : "pack of \(r.pack)")")
+                Text("Cost includes \(lot.ordered.formatted()) ordered for \(lot.required.formatted()) needed · \(dollars(lot.unit_minor ?? r.price)) / \(r.pack == 1 ? "piece" : "pack of \(r.pack)")")
                 if r.id != "catalog" {
                     Text("Setup \(dollars(r.setup)) · Tool \(dollars(r.tooling)) · Freight \(dollars(r.freight)) · Min \(r.minimum.formatted())" + (r.days.map { " · ~\($0)d to start" } ?? ""))
                 } else {
-                    Text("Saved listing · \(r.basis) · reconfirm price, availability and fit")
+                    Text((r.basis == "vendor_storefront" ? "Supplier listing" : "Saved listing") + " · reconfirm price, availability and fit")
                 }
             } else {
                 Text("Excluded from subtotal until priced.").foregroundStyle(.orange)

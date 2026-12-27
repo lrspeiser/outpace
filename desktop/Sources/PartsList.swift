@@ -16,6 +16,14 @@ struct PartsList: View {
     private var filter:PartsLine.Filter { state.listFilter }
     private var search:String { state.listSearch }
     @State private var info = false
+    @State private var sources=SupplierPreferences.load()
+    @State private var choosing=false
+    @State private var link:PartsLine?
+    @State private var request:ProductionPlan.Part?
+    private func refresh(){
+        guard !imported else {return}
+        Task {guard state.estimate?.run == run else {return};await state.open(run)}
+    }
     @State private var receipt = ""
     @State private var saved:URL?
     @State private var error:String?
@@ -30,6 +38,8 @@ struct PartsList: View {
                     Text(title).font(.callout).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(title)
                 }
                 Spacer(minLength:4)
+                Button("Suppliers",systemImage:"storefront"){choosing=true}
+                    .popover(isPresented:$choosing){SupplierPicker(selection:$sources,apply:refresh)}
                 Button("Parts chat",systemImage:"bubble.left",action:chat)
                 Button("Back to design",systemImage:"cube",action:close).keyboardShortcut(.cancelAction)
             }
@@ -51,6 +61,16 @@ struct PartsList: View {
         }.padding(18).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
             .background(OutpacePalette.surface)
             .accessibilityIdentifier("parts-list")
+            .popover(item:$link){line in
+                LinkListing(preferences:sources,run:run,line:line) {
+                    for volume in plan?.totals.map(\.volume) ?? [] {
+                        state.quotes[volume]?[line.id]?["catalog"]=nil
+                        if state.overrides[volume]?[line.id]=="catalog" {state.overrides[volume]?[line.id]=nil}
+                    }
+                    refresh()
+                }
+            }
+            .popover(item:$request){part in QuoteRequest(preferences:sources,run:run,part:part,builds:n)}
             .alert("Couldn’t export parts",isPresented:Binding(get:{error != nil},set:{if !$0 {error=nil}})) {
                 Button("OK"){error=nil}
             } message:{ Text(error ?? "") }
@@ -92,6 +112,20 @@ struct PartsList: View {
                         }.padding().frame(width:360).textSelection(.enabled)
                     }
             }.font(.callout)
+            if !imported {
+                HStack {
+                    if state.loading {ProgressView("Checking supplier prices…").controlSize(.small)}
+                    else if let issue=state.error {Text(issue).foregroundStyle(.orange)}
+                    else {
+                        let checked=rows.filter{$0.item?.lookup_status=="live"}.count
+                        let failed=rows.filter{["unavailable","limit"].contains($0.item?.lookup_status ?? "")}.count
+                        Text(sources.stores.isEmpty ? "Supplier lookups are off." : checked==0 ? "Open a part and link a listing to check its price." : "\(checked) supplier listings checked")
+                        if failed>0 {Text("· \(failed) unavailable").foregroundStyle(.orange)}
+                    }
+                    Spacer()
+                    Button("Refresh prices",systemImage:"arrow.clockwise",action:refresh).disabled(state.loading)
+                }.font(.caption).foregroundStyle(.secondary)
+            }
             HStack(spacing:8) {
                 TextField("Find part, ID, material or SKU",text:$state.listSearch).textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("find-bom-part")
@@ -234,16 +268,29 @@ struct PartsList: View {
                     }
                 }
             }
+            HStack {
+                if !imported {
+                    Button(line.item?.sku==nil ? "Link listing" : "Change listing"){link=line}.disabled(state.loading)
+                }
+                if let part=line.part {Button("Custom quote…"){request=part}}
+                Spacer()
+            }
             if let item=line.item {
                 if let url=item.product_url,url.scheme=="https" { Link("Open supplier · "+line.supplier,destination:url) }
                 if let url=item.configure_url,url.scheme=="https" {Link("Configure order",destination:url)}
-                if let price=item.money(item.unit_minor) {
-                    Text("Saved supplier price · \(price) per pack of \(item.units_per_pack ?? 1)" +
+                if let price=item.money(item.purchase(n)?.price ?? item.unit_minor) {
+                    let source = item.lookup_status=="live" ? "Checked listing" : "Saved price"
+                    Text("\(source) · \(price) per pack of \(item.units_per_pack ?? 1)" +
                          (item.observed_at.map{" · "+String($0.prefix(10))} ?? "")).textSelection(.enabled)
                 }
+                if let breaks=item.price_breaks,breaks.count>1 {
+                    Text(breaks.map{String($0.minimum)+"+ at "+(item.money($0.unit_minor) ?? "—")}.joined(separator:"   ·   ")).foregroundStyle(OutpacePalette.teal)
+                }
+                if item.lookup_status=="limit" {Text("Lookup limit reached. Review this price separately.")}
+                if item.lookup_status=="off" {Text("Live lookup is off for this supplier.")}
                 if item.available == false {Text("Supplier marked this unavailable.").foregroundStyle(.orange)}
                 if let note=item.note {Text(note).textSelection(.enabled)}
-                if line.part == nil && n != 1 {Text("Recheck supplier pricing and pack sizes for this quantity.")}
+                if line.part == nil && n != 1 && item.lookup_status != "live" {Text("Recheck supplier pricing and pack sizes for this quantity.")}
             }
         }.font(.callout)
     }

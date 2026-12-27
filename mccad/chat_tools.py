@@ -1415,8 +1415,9 @@ def profile(path: Path):
         run: Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")] | None = None,
         quantity: Literal[1, 100, 100000] | None = None,
         occurrence: str | None = None,
+        refresh: bool | None = None,
     ) -> dict[str, object]:
-        """Refresh vendor pricing or use quantity and/or occurrence for offline make/buy scenarios. Batch amounts are illustrative USD cents, not quotes."""
+        """Check enabled supplier listings by SKU. Pass refresh=true with quantity or occurrence to compare current prices and estimates. No CAD uploads or orders."""
         from .project_parts import result_parts, stored_result
 
         target = run or context.viewed_run
@@ -1429,10 +1430,12 @@ def profile(path: Path):
         if quantity is not None or occurrence is not None:
             from .production import filter_plan, production_plan
 
+            if refresh:
+                result = result_parts(root, manifest, refresh=True)
             plan = production_plan(root, manifest, result["items"])
             result["scenarios"] = filter_plan(plan, occurrence, quantity)
             return result
-        return result_parts(root, manifest, refresh=True)
+        return result_parts(root, manifest, refresh=True) if refresh is not False else result
 
     @server.tool()
     def restore_revision(

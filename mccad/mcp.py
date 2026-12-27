@@ -408,13 +408,13 @@ async def slice_print_bed(request: PrintBedRequest) -> dict[str, object]:
 
 @server.tool(name="project_production")
 async def compare_production(request: ProductionRequest) -> dict[str, object]:
-    """Compare make and buy scenarios at 1, 100 and 100000 assemblies. Optional occurrence filters detail only. Totals cover CAD parts in USD cents, no quotes or writes."""
+    """Compare make and buy scenarios at 1, 100 and 100000 assemblies. Use refresh=true for enabled suppliers’ exact SKU prices and volume discounts. Totals cover CAD parts in USD cents. No uploads or orders."""
     return await asyncio.to_thread(project_production, request)
 
 
 @server.tool(name="project_parts")
 async def estimate_project_parts(request: ProjectPartsRequest) -> dict[str, object]:
-    """Read the parts and pack-price estimate for a specific CAD result. Refresh exact public vendor prices."""
+    """Read the parts and pack-price estimate for a specific CAD result. Refresh exact SKU prices from enabled suppliers. Prices are listings, not binding quotes."""
     return await asyncio.to_thread(project_parts, request)
 
 

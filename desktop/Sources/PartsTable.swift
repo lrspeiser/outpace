@@ -56,6 +56,7 @@ struct PartsLine: Identifiable {
             guard let route=method(state,volume) else {return nil}
             return state.batch(part,route,volume)
         }
+        if item?.lookup_status=="live",let buy=item?.purchase(volume) {return buy.packs*buy.price}
         return volume == 1 ? item?.total_minor : nil
     }
     @MainActor func matches(_ filter:Filter,_ state:ProjectPartsState) -> Bool {
@@ -125,7 +126,7 @@ enum PartsExport {
         var result = row(headings)
         for line in lines {
             let item = line.item
-            let volumes = compare && line.part != nil ? state.plan?.totals.map(\.volume) ?? [state.quantity] : [state.quantity]
+            let volumes = compare && (line.part != nil || item?.lookup_status == "live") ? state.plan?.totals.map(\.volume) ?? [state.quantity] : [state.quantity]
             var supplier:[String] = [item?.vendor ?? "",item?.sku ?? "",item?.product_url?.absoluteString ?? ""]
             supplier += [
                             item?.configure_url?.absoluteString ?? "",item?.units_per_pack.map(String.init) ?? ""]
@@ -135,6 +136,7 @@ enum PartsExport {
                             item?.available.map{ $0 ? "Yes" : "No" } ?? "",item?.note ?? "",line.occurrences.joined(separator:" | ")]
             for n in volumes {
                 let chosen = line.method(state,n)
+                if let buy=item?.purchase(n) { supplier[5]=money(buy.price) }
                 let routes = line.part?.routes ?? []
                 let options:[ProductionPlan.Route?] = compare && !routes.isEmpty ? routes.map{Optional($0)} : [chosen]
                 let prefix:[String] = [design,run,line.id,line.name,String(line.count),String(n),String(n * line.count),
@@ -147,11 +149,11 @@ enum PartsExport {
                         price = state.batch(part,option,n)
                         if let lot=option.lot(n), option.price != nil { ordered = String(lot.ordered) }
                         if state.quotes[n]?[line.id]?[option.id] != nil { basis="Entered cost" }
-                        else if price != nil { basis=option.id == "catalog" ? "Saved listing" : "Estimate" }
-                    } else if line.part == nil, n == 1, let total=item?.total_minor {
+                        else if price != nil { basis=option.id == "catalog" ? (item?.lookup_status=="live" ? "Supplier listing" : "Saved listing") : "Estimate" }
+                    } else if line.part == nil, let total=line.amount(state,n) {
                         price=total
-                        basis="Saved listing"
-                        if let packs=item?.ordered_units, let size=item?.units_per_pack { ordered=String(packs*size) }
+                        basis=item?.lookup_status=="live" ? "Supplier listing" : "Saved listing"
+                        if let buy=item?.purchase(n), let size=item?.units_per_pack { ordered=String(buy.packs*size) }
                     }
                     let selected = option.map { $0.id == chosen?.id ? "Yes" : "No" } ?? ""
                     let each = price.map { String(format:"%.4f",Double($0)/100/Double(max(1,line.count*n))) } ?? ""

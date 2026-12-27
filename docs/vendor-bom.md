@@ -10,6 +10,22 @@ Choose 1, 100 or 100,000 builds. **Needed** counts all the pieces for that batch
 
 Under **Export**, save the current parts list, a filtered list or a comparison of every option at each build quantity as CSV. You can also copy rows into a spreadsheet. The comparison repeats each part for each alternative, so filter to one quantity and the selected options before totaling costs. Blank prices are unknown. Choices and entered costs are temporary for this CAD version. Export them before switching versions or closing Outpace.
 
+## Check prices from your suppliers
+
+Open **Parts & cost → Suppliers** to choose stores on this Mac. Save & refresh checks the enabled sources. A match requires an exact part number at its assigned store. The same selection applies to chat and MCP. Switch off every store for saved prices only. A listing confirms neither fit nor stock at the quantity you need.
+
+- Adafruit publishes electronics prices and some quantity breaks. REV Robotics and WestCoast Products use exact product IDs.
+- AndyMark sheets and goBILDA fastener packs are limited to the supported Outpace catalog. Prices need a matching variant and pack size.
+- McMaster-Carr is off by default. The authorized integration needs a configured client certificate, token and currency.
+
+Opening CAD with assigned SKUs can request up to 48 distinct listings at the enabled stores. These lookups use product IDs or public product paths. No CAD, chat or project title goes to those stores. Saved supplier quotes take precedence over automatic price refreshes.
+
+For an unassigned component, select its row and use **Link listing**. The local link belongs to that CAD version. Choose **Change listing → Remove link** to restore the original sourcing entry. The price is for comparison. Confirm the purchase specification, quantity, shipping and taxes before ordering.
+
+For a custom part, choose **Custom quote**. Review the draft request and save the individual STEP, STL or DXF when available. Choose a shop, then decide which files to submit on its website. After receiving a quote, select a method and choose **Enter cost** for the full batch. Export your comparison to keep a record. The app does not submit designs or orders.
+
+For agents, `project_parts` resolves enabled listings by default. Use `project_production` with `refresh=true` to apply current prices and published tiers to cost comparisons. Use `refresh=false` to read the original project data offline.
+
 ## Prepare a vendor worksheet
 
 Outpace builds a rollup from the actual occurrences in an accepted native assembly or a checked STEP export. Make, buy and stockroom assignments stay tied to the part definitions. The vendor worksheet accounts for the batch size, on-hand pieces, pack size, minimum orders and pack multiples. It carries source dates, currency, stock and delivery information, and review flags. [Watch the fixture replay](../examples/milestones/29-vendor-bom.mp4) · [Download the STEP and purchasing files](../examples/sensor-fixture-purchasing.zip)

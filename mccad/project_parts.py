@@ -219,22 +219,13 @@ def result_parts(root, manifest, refresh):
     if manifest.get("swerve"):
         rows.extend(generated_purchases(root, manifest, members))
     if refresh:
-        live = live_prices(sorted({row["sku"] for row in rows if row.get("vendor") == "wcp"}))
-        for row in rows:
-            if row.get("vendor") == "wcp":
-                offer = live[row["sku"]]
-                if offer["basis"] == "vendor_storefront":
-                    row.update(offer)
-                elif row.get("unit_minor") is not None:
-                    row["note"] = (
-                        "Live lookup unavailable. Displaying the previous price observation."
-                    )
-                else:
-                    row.update(offer)
+        from .store_prices import refresh_rows
+
+        refresh_rows(rows, manifest["run"], live_prices)
     totals = defaultdict(int)
     for row in rows:
         unit, quantity = row.get("unit_minor"), row.get("ordered_units")
-        if unit is not None and quantity is not None:
+        if unit is not None and quantity is not None and row.get("available") is not False:
             row["total_minor"] = unit * quantity
             totals[row["currency"]] += row["total_minor"]
     return {

@@ -72,7 +72,7 @@ The agent can request access to read or change your designs. Review its tool req
 
 - **Bring an assembly.** Inspect an imported STEP, measure clearances and review [possible mechanisms](docs/mechanisms.md). [Watch a collision check](examples/milestones/54-fixture-study.mp4).
 - **Compare alternatives.** [Run a design study](docs/agent-studies.md) or [compare a prototype with measured motion](docs/prototype-studies.md). Check the assumptions and unresolved issues before building.
-- **Prepare to build.** Open [Parts & cost](docs/vendor-bom.md) under Design to compare making and buying, locate a part in CAD, or export your list and all alternatives. Review [tolerances](docs/tolerance.md) and [manufacturing packet](docs/shop-release.md). Verify tooling, materials and supplier information with your shop.
+- **Prepare to build.** Open [Parts & cost](docs/vendor-bom.md) under Design to compare making and buying. Check supplier listings, prepare a custom quote request or export your list and all alternatives. Review [tolerances](docs/tolerance.md) and [manufacturing packet](docs/shop-release.md). Verify tooling, materials and supplier information with your shop.
 - **Share a design.** In 0.19.106 and later, invite a teammate to [review chats, previews and unresolved checks](docs/distribution-sharing.md#share-an-editable-project-between-macs) before approving a design. You can also send a [portable CAD project](docs/portable-projects.md).
 
 [Mac guide](docs/mac-app.md) · [MCP tool reference](docs/mcp-hooks.md) · [Engineering walkthroughs](WALKTHROUGHS.md) · [Current limitations](docs/primary-cad-gaps.md)

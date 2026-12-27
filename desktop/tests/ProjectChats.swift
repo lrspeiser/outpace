@@ -333,6 +333,14 @@ enum ProjectChatsCheck {
         precondition(rows[0].matches("123") && rows[0].matches(.buy,state) && rows[0].amount(state,1)==278)
         precondition(rows[0].amount(state,100)==nil && rows[1].method(state,1)==nil)
         precondition(rows.filter{$0.matches(.open,state)}.count==2)
+        var current=supplier
+        current.lookup_status="live"
+        current.price_breaks=[.init(minimum:1,unit_minor:139),.init(minimum:100,unit_minor:110)]
+        precondition(current.purchase(100)?.packs==120 && current.purchase(100)?.price==110)
+        let defaults=SupplierPreferences()
+        precondition(defaults.stores.count==5 && !defaults.enabled.contains("mcmaster"))
+        precondition(QuoteRequest.files("../../outside","part:wheel").isEmpty)
+        precondition(QuoteRequest.files(String(repeating:"a",count:32),"part:../wheel").isEmpty)
         state.choose(imported.parts[0],100,"make",amount:12345)
         precondition(rows[1].amount(state,100)==12345 && rows[1].matches(.make,state))
         precondition(rows[1].method(state,1)==nil && rows[2].method(state,100)==nil)

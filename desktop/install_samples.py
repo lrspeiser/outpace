@@ -1,4 +1,4 @@
-"""Install the checked robot examples as read-only app resources."""
+"""Install the checked robot and lamp examples as read-only app resources."""
 
 import hashlib
 import json
@@ -28,6 +28,21 @@ SAMPLES = (
 
 
 def sample(repo, destination):
+    lamp = destination / "daylight"
+    lamp.mkdir(parents=True, exist_ok=True)
+    with ZipFile(repo / "website/assets/daylight-kit.zip") as archive:
+        for name in ("manifest.json", "assembly.step", "assembly.glb", "buy.csv", "make.csv"):
+            data = archive.read("Daylight/" + name)
+            if name == "manifest.json":
+                hashes = json.loads(data)["sha256"]
+            elif hashlib.sha256(data).hexdigest() != hashes[name]:
+                raise ValueError("Modified lamp sample " + name)
+            (lamp / name).write_bytes(data)
+    (lamp / "sample.json").write_text(
+        json.dumps(
+            {"title": "Daylight desk lamp", "subtitle": "5 V · 3D printing, light sensor and PCB"}
+        )
+    )
     for key, title, subtitle in SAMPLES:
         root = destination / key
         root.mkdir(parents=True, exist_ok=True)

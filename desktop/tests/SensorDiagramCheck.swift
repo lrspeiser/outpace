@@ -142,6 +142,12 @@ extension SensorDiagramCheck {
             q('[data-tab=board]').click();
             [...document.querySelectorAll('#net button')].find(b=>b.textContent==='LIGHT').click();
             if (!['J2.2','R1.1','U1.2'].every(p=>q('#route').textContent.includes(p))) return 'Sensor net';
+            q('[data-tab=build]').click();
+            if (!q('#physical canvas') || !q('#kit').onclick) return 'Missing build kit';
+            q('#assemble').click();
+            if (q('#spread').value !== '0') return 'Assembly';
+            q('#explode').click();
+            if (q('#spread').value !== '100') return 'Exploded view';
             return 'Passed';
         })()
         """)

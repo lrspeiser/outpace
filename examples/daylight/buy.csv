@@ -1,0 +1,21 @@
+Reference,Quantity,Manufacturer,Manufacturer part number,Specification,Supplier URL
+U1,1,Microchip,ATTINY85-20PU,"DIP-8, program before insertion",https://www.digikey.com/en/products/detail/microchip-technology/ATTINY85-20PU/735469
+U1 socket,1,Assmann,A 08-LC-TT,"7.62 mm rows, notch at pin 1",https://www.digikey.com/en/products/detail/assmann-wsw-components/A-08-LC-TT/821740
+R1 R3,2,Yageo,CFR-25JR-52-10K,"10 kΩ axial, 7.62 mm formed pitch",https://www.digikey.com/en/products/detail/yageo/CFR-25JR-52-10K/11998
+R2,1,Yageo,CFR-25JR-52-330R,"330 Ω axial, 7.62 mm formed pitch",https://www.digikey.com/en/products/detail/yageo/CFR-25JR-52-330R/18092379
+C1,1,KEMET,C315C104M5U5TA,"100 nF radial, 2.54 mm lead spacing",https://www.digikey.com/en/products/detail/kemet/C315C104M5U5TA/817927
+J1,1,Adafruit,4448,"USB-A power lead, insulate both data wires separately",https://www.adafruit.com/product/4448
+J2,1,Adafruit,161,"5 mm photocell, nominal 1–10 kΩ",https://www.adafruit.com/product/161
+J3,1,Adafruit,562,10 kΩ linear panel pot with nut and washer,https://www.adafruit.com/product/562
+J4,1,Adafruit,4440,"128x32 SSD1306 OLED, 0x3C with auto reset, use labeled pads",https://www.adafruit.com/product/4440
+J5,1,Adafruit,754,"5 mm white LED, use one of 25",https://www.adafruit.com/product/754
+Wire,1,Adafruit,2517,"26 AWG stranded, 7.6 m spool, identify both ends",https://www.adafruit.com/product/2517
+Fasteners,4,Generic,,M3 × 10 mm pan head thread forming for plastic,
+Feet,4,Generic,,10 mm adhesive rubber feet at least 4 mm high,
+Tie,1,Generic,,2.5 × 100 mm nylon cable tie,
+Insulation,1,Generic,,"2 mm and 3 mm heat shrink tubing, 0.3 m each",
+Adhesive,1,Generic,,Electronics-grade neutral cure silicone adhesive,
+Filament,1,Generic,,"PETG 1.75 mm, allow 250 g",
+Supply,1,Generic,,Regulated current-limited 5 V USB-A supply,
+Consumable,1,Generic,,Electronics solder and flux,
+Tool,1,SparkFun,PGM-11801,Reusable Tiny AVR Programmer or equivalent for ATtiny85,https://www.sparkfun.com/products/11801

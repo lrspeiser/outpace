@@ -1,6 +1,6 @@
 # Outpace walkthroughs by version
 
-[Start with the current setup guide](README.md). These examples document earlier builds. Menu names and available tools vary by version.
+[Rebuild the homepage videos](docs/homepage-videos.md) · [Start with the current setup guide](README.md). These examples document earlier builds. Menu names and available tools vary by version.
 
 [Watch a design go from blank project to STEP](examples/milestones/40-project-setup.mp4) · [Try a sample project](examples/sensor-fixture.mccad) · [Browse all examples](EXAMPLES.md)
 

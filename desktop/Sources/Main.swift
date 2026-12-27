@@ -94,7 +94,11 @@ struct DesktopApp: App {
                 SessionAction(launch:launch)
             }
             if let current = launch.session { WorkspaceCommands(workspace:current.workspace) }
-            else { CommandGroup(replacing:.newItem) {} }
+            else {
+                CommandGroup(replacing:.newItem) {
+                    Button("Auto-dimming Lamp Example…") { DaylightExample.show() }
+                }
+            }
         }
     }
 }
@@ -288,9 +292,19 @@ struct WorkspaceCommands: Commands {
         let files = try FileManager.default.contentsOfDirectory(at: AppPaths.samples,
             includingPropertiesForKeys: nil)
         let demos = files.compactMap { ReviewItem.load(folder: $0, sample: true) }
-        guard demos.count == 2 else { throw ReviewError.invalid("Expected two review samples.") }
+        guard demos.count == 3, demos.contains(where: { $0.id == "sample-daylight" }) else {
+            throw ReviewError.invalid("Expected two robot samples and the Daylight lamp.")
+        }
         for item in demos {
             let model = try ReviewScene(data: item.checkedViewer())
+            if item.id == "sample-daylight" {
+                guard model.names.contains("photocell"), model.names.contains("controller"), item.step != nil,
+                      Bundle.main.url(forResource:"Daylight-kit",withExtension:"zip") != nil else {
+                    throw ReviewError.invalid("Missing lamp model or build kit.")
+                }
+                print("Daylight · \(model.names.count) parts and build kit")
+                continue
+            }
             let report = ReviewEvidence(item)
             guard model.names.count == 212, model.names.contains("cargo_reference"),
                 !report.checks.isEmpty, !report.features.isEmpty, !report.purchase.isEmpty else {

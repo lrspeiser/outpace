@@ -5,3 +5,6 @@
 *.dxf binary
 *.csv -text whitespace=cr-at-eol
 *.pdf binary
+
+# Generated offline viewer. Edit examples/daylight and regenerate with package.py.
+website/assets/daylight.html -diff -text linguist-generated=true

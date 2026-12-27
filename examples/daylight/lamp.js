@@ -7,6 +7,9 @@ const pct=v=>Math.round(v*100)+'%';
 if(window.webkit?.messageHandlers?.saveDaylight) $('download').onclick=e=>{
   e.preventDefault(); window.webkit.messageHandlers.saveDaylight.postMessage('save');
 };
+if(window.webkit?.messageHandlers?.saveDaylight) $('kit').onclick=e=>{
+  e.preventDefault(); window.webkit.messageHandlers.saveDaylight.postMessage('kit');
+};
 let tab='lamp', chosen='All', front=true, back=true;
 let redraw=()=>{}, changeLight=()=>{};
 for(const b of all('[data-tab]')) b.onclick=()=>{
@@ -15,7 +18,7 @@ for(const b of all('[data-tab]')) b.onclick=()=>{
     press(n,n===b);
     $(n.dataset.tab).hidden=n!==b;
   }
-  redraw();
+  if(tab==='build') drawKit(); else redraw();
 };
 $('zoom').onclick=()=>document.querySelector('.sheet svg').style.width='185%';
 $('fit').onclick=()=>document.querySelector('.sheet svg').style.width='100%';
@@ -50,10 +53,11 @@ function paintPCB(){
 paintPCB();
 // A model of a high-side LDR and 10k resistor, not a calibrated lux meter.
 function sample(ambient,limit,auto){
-  const kohm=100*Math.pow(.01,ambient/100);
+  const kohm=10*Math.pow(.1,ambient/100);
   const adc=Math.round(1023*10/(10+kohm));
-  const scale=auto?1-.94*clamp((adc-180)/710,0,1):1;
-  const pwm=Math.round(255*limit/100*scale);
+  // Use the same rounding at half steps as firmware/control.h.
+  const offset=auto?clamp(adc-666,0,236):0;
+  const pwm=Math.floor((255*limit*(23600-94*offset)+1180000)/2360000);
   return {kohm,adc,pwm,ratio:pwm/255};
 }
 function update(){
@@ -205,4 +209,66 @@ function sceneView(){
 try {sceneView()} catch(error) {
   $('model').innerHTML='<p style="margin:90px 24px">3D needs WebGL 2. The schematic, board and controls are available.</p>';
   console.error(error);
+}
+
+// This compact reader is for the fixed, indexed, identity-pose Outpace GLB in the kit.
+// Reuse the very same vertices as the Mac sample, including the drilled laminate.
+let kitScene;
+function drawKit(){
+  if(!kitScene) {
+    try {kitScene=makeKitScene()} catch(error){
+      $('physical').textContent='WebGL 2 required. The build kit contains STEP and printable files.';
+      console.error(error);return;
+    }
+  }
+  kitScene.draw();
+}
+function makeKitScene(){
+  const T=THREE,host=$('physical'),scene=new T.Scene();
+  const renderer=new T.WebGLRenderer({alpha:true,antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));host.appendChild(renderer.domElement);
+  const camera=new T.PerspectiveCamera(32,1,1,3000),orbit=new T.OrbitControls(camera,renderer.domElement);
+  orbit.enablePan=false;orbit.minDistance=100;orbit.maxDistance=1300;
+  const bytes=Uint8Array.from(atob(buildMesh),c=>c.charCodeAt(0));
+  const end=20+new DataView(bytes.buffer).getUint32(12,true);
+  const doc=JSON.parse(new TextDecoder().decode(bytes.subarray(20,end)));
+  function buffer(id,Type,width){
+    const acc=doc.accessors[id],view=doc.bufferViews[acc.bufferView];
+    return new T.BufferAttribute(new Type(bytes.buffer,end+8+(view.byteOffset||0),acc.count*width),width);
+  }
+  const items={};
+  for (const node of doc.nodes.filter(n=>n.mesh!==undefined)){
+    const primitive=doc.meshes[node.mesh].primitives[0],key=node.name.split(' ')[0];
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',buffer(primitive.attributes.POSITION,Float32Array,3));
+    g.setIndex(buffer(primitive.indices,Uint32Array,1));g.computeVertexNormals();g.rotateX(-Math.PI/2);
+    const [r,gc,b]=doc.materials[primitive.material].pbrMetallicRoughness.baseColorFactor;
+    const m=new T.MeshStandardMaterial({color:new T.Color().setRGB(r,gc,b,T.SRGBColorSpace),roughness:.56,metalness:.18});
+    const mesh=new T.Mesh(g,m);scene.add(mesh);items[key]=mesh;
+  }
+  scene.add(new T.HemisphereLight(0xffffff,0x708ab0,1.6));
+  for(const [x,y,z,intensity,color] of [[110,200,110,2.25,0xfff2da],[-100,100,-190,2.7,0xc9ebff],[-50,-80,80,.65,0xbcd8ff]]){
+    const light=new T.DirectionalLight(color,intensity);light.position.set(x,y,z);scene.add(light);
+  }
+  const offsets={base:[0,-42,0],controller:[-64,-3,20],socket_and_mcu:[-64,6,20],screen:[-64,42,39],dial:[58,10,25],housing:[42,26,-10],arm:[0,75,0],cover:[-80,75,-20],shade:[62,40,0],photocell:[0,109,0],led:[34,60,0]};
+  function render(){if(tab==='build')renderer.render(scene,camera)}
+  function draw(){
+    if(!host.clientWidth||tab!=='build')return;
+    const s=+$('spread').value/100;
+    for(const [id,mesh] of Object.entries(items)) mesh.position.set(...offsets[id]).multiplyScalar(s);
+    $('extent').textContent=pct(s);
+    const a=host.clientWidth/host.clientHeight;
+    camera.aspect=a;camera.fov=(35+s*18)/Math.min(1,Math.max(.55,a*1.16));
+    camera.updateProjectionMatrix();
+    renderer.setSize(host.clientWidth,host.clientHeight);
+    render();
+  }
+  function reset(){camera.position.set(210,248,388);orbit.target.set(8,86,0);orbit.update();draw()}
+  $('spread').oninput=draw;
+  $('assemble').onclick=()=>{$('spread').value=0;draw()};
+  $('explode').onclick=()=>{$('spread').value=100;draw()};
+  $('resetKit').onclick=reset;
+  orbit.addEventListener('change',render);new ResizeObserver(draw).observe(host);
+  reset();
+  return {camera,items,orbit,draw,render};
 }

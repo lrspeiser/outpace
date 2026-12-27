@@ -1,0 +1,14 @@
+From,To,Starting length mm,Note
+J1.1,USB red,300,Verify regulated +5 V
+J1.2,USB black,300,Ground
+J2.1,Photocell A,350,+5 V
+J2.2,Photocell B,350,LIGHT to U1 pin 2
+J3.1,Dial CW,145,+5 V
+J3.2,Dial wiper,145,LIMIT to U1 pin 3
+J3.3,Dial CCW,145,Ground
+J4.1,OLED GND,115,Ground
+J4.2,OLED VIN,115,+5 V
+J4.3,OLED SCL,115,U1 pin 7
+J4.4,OLED SDA,115,U1 pin 5
+J5.1,LED anode,380,From R2
+J5.2,LED cathode,380,Ground

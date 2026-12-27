@@ -22,6 +22,7 @@ Choose **Pause after each step** to follow along. The player shows the words to 
 
 | Skill and example | What to look for |
 | --- | --- |
+| [Sensors and KiCad · Daylight lamp](https://outpace.is/#daylight) | [Try the lamp](https://outpace.is/assets/daylight.html), trace the sensor input and [build a 5 V prototype](examples/daylight/BUILD.md). The Mac installer is in the development build. |
 | [Assembly fit · Robot battery](https://outpace.is/#chassis) | Check the straps against the chassis braces. |
 | [CAD conflicts · Sensor mount](https://outpace.is/#fixture) | Compare the interfering plates and the corrected model. |
 | [Motion studies · Pickup arm](https://outpace.is/#motion) | Watch the roller approach the tube and identify what still needs testing. |
@@ -31,7 +32,7 @@ Choose **Pause after each step** to follow along. The player shows the words to 
 | [Assembly instructions · Flower press](https://outpace.is/#assembly) | Check the bolt entry side, tool choice, washer and seated wing nut. |
 | [Multi-user projects · Written guide](https://outpace.is/#team) | Share a design, invite a teammate and review changes. |
 
-[Watch the MP4](https://outpace.is/assets/phone-lift.mp4) · [English captions](https://outpace.is/assets/phone-lift.vtt) · [Robot assembly](https://outpace.is/#chassis) · [Clearance check](https://outpace.is/#fixture) · [Motion study](https://outpace.is/#motion)
+[Rebuild all homepage videos](docs/homepage-videos.md) · [Watch the MP4](https://outpace.is/assets/phone-lift.mp4) · [English captions](https://outpace.is/assets/phone-lift.vtt) · [Robot assembly](https://outpace.is/#chassis) · [Clearance check](https://outpace.is/#fixture) · [Motion study](https://outpace.is/#motion)
 
 <img align="right" width="40%" src="website/assets/robot-assembly.png" alt="Example robot chassis showing the frame, wheel modules, battery and electronics">
 

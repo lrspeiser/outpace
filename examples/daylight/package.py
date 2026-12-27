@@ -33,8 +33,14 @@ def build(dest):
             archive.writestr(ZipInfo(name), path.read_bytes(), compress_type=ZIP_DEFLATED)
     (dest / "Daylight-KiCad.zip").write_bytes(project.getvalue())
     svg = (ROOT / "schematic.svg").read_text()
+    kit = (ROOT.parents[1] / "website/assets/daylight-kit.zip").read_bytes()
+    (dest / "Daylight-kit.zip").write_bytes(kit)
+    with ZipFile(io.BytesIO(kit)) as archive:
+        glb = archive.read("Daylight/assembly.glb")
     html = (ROOT / "index.html").read_text()
     for token, data in {
+        "@@KIT@@": base64.b64encode(kit).decode(),
+        "@@GLB@@": base64.b64encode(glb).decode(),
         "@@PROJECT@@": base64.b64encode(project.getvalue()).decode(),
         "@@SCHEMATIC@@": svg,
         "@@LAYOUT@@": json.dumps(json.loads((ROOT / "layout.json").read_text())),

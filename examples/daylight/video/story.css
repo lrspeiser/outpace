@@ -1,0 +1,22 @@
+main {grid-template-columns:minmax(0,1fr) 384px}
+.wide main {grid-template-columns:minmax(0,1fr) 446px}
+#story {background:linear-gradient(125deg,#10262d,#0c181e);border-left:1px solid #284049;display:flex;flex-direction:column;justify-content:center;padding:0 38px 50px}
+.eyebrow {font:600 15px ui-monospace,monospace;letter-spacing:1.9px;color:var(--teal)}
+h2 {font-size:44px;letter-spacing:-1.65px;line-height:1.04;margin:22px 0 16px;text-wrap:balance}
+#story p {color:#c0d3d8;line-height:1.4;font-size:22px;margin-bottom:36px;text-wrap:pretty}
+.fact {padding:15px 0;display:flex;justify-content:space-between;font-size:19px;border-top:1px solid #2b4651;align-items:baseline}
+.fact strong {font-weight:500;color:#adc4cb}
+.fact span {font:500 18px ui-monospace,monospace}
+.hot span,.hot strong {color:var(--gold)}
+.focus {outline:3px solid #ffd088;outline-offset:5px}
+.pin {font-size:15px}
+.pin b,.mini,small,#net button,.buildInfo,.sceneNote,footer {font-size:14px}
+#route,.caption,label,.presets button,.tag {font-size:16px}
+aside {gap:16px}
+#plot {height:99px}
+#power {font-size:72px}
+.sheet svg {max-height:100%}
+#net button[aria-pressed=true] {color:var(--gold);border-color:var(--gold)}
+.mac {position:absolute;left:30px;bottom:42px;width:774px;border:1px solid #68dfce;border-radius:12px}
+.setup #board {bottom:100px}
+.setup #route {display:none}

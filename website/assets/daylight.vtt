@@ -1,0 +1,97 @@
+WEBVTT
+
+00:00.000 --> 00:03.850
+What if a desk lamp could turn itself down
+when the sun comes out?
+
+00:04.510 --> 00:06.820
+Open the Daylight sample in Outpace.
+
+00:07.120 --> 00:08.270
+Start with the base.
+
+00:08.750 --> 00:10.200
+Give the circuit board a seat,
+
+00:10.530 --> 00:13.760
+leave room for the dial,
+and cut a window for the display.
+
+00:14.170 --> 00:16.580
+Now add a hollow arm and a shade.
+
+00:17.020 --> 00:20.800
+The light sensor sits on top,
+facing away from the lamp's own beam.
+
+00:21.390 --> 00:22.800
+Turn on the ghost shell.
+
+00:23.310 --> 00:25.790
+Follow the green wires down to the controller.
+
+00:26.130 --> 00:28.650
+The gold pair goes back up to the LED.
+
+00:29.060 --> 00:30.970
+Set the dial to 90%.
+
+00:31.340 --> 00:32.870
+At night, we get 90.
+
+00:33.100 --> 00:34.750
+In the office, 53.
+
+00:35.060 --> 00:36.950
+In sunlight, just 5.
+
+00:37.310 --> 00:40.600
+Turn off automatic dimming,
+and the dial takes over again.
+
+00:40.990 --> 00:41.940
+Here's how it works.
+
+00:42.250 --> 00:46.930
+On the schematic, the photocell
+and a resistor turn light into a voltage.
+
+00:47.130 --> 00:50.850
+On the board, select LIGHT
+to trace that signal to the chip.
+
+00:51.300 --> 00:53.570
+Outpace looks for KiCad on your Mac.
+
+00:53.790 --> 00:56.840
+If it's missing, one click
+downloads and installs it.
+
+00:57.200 --> 01:01.050
+Then it checks the schematic, the board,
+and whether they agree.
+
+01:01.380 --> 01:05.600
+We checked all 29 drill holes
+and 45 copper segments.
+
+01:05.890 --> 01:09.240
+The five printable parts
+also passed a digital fit check.
+
+01:09.630 --> 01:10.920
+Download the build kit.
+
+01:11.130 --> 01:13.430
+Send the fabrication zip to a board shop,
+
+01:13.650 --> 01:18.480
+use the parts list to order components,
+and program the chip with the included firmware.
+
+01:18.780 --> 01:20.790
+The last test belongs on the bench.
+
+01:21.040 --> 01:24.930
+Cover the sensor, shine a light on it,
+and watch the output fall.

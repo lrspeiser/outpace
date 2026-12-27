@@ -298,6 +298,15 @@ struct FirstRunScreen: View {
                     Spacer()
                     if let dismiss { Button("Done",action:dismiss).keyboardShortcut(.cancelAction) }
                 }
+                if dismiss == nil {
+                    HStack {
+                        Label("Sample project",systemImage:"lamp.desk").font(.headline)
+                        Text("Explore the wiring, PCB and printable parts without signing in.").foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Open Daylight lamp…") { DaylightExample.show() }
+                            .accessibilityIdentifier("first-run-daylight")
+                    }.padding(12).background(accent.opacity(0.10),in:RoundedRectangle(cornerRadius:10))
+                }
                 HStack(spacing:10) {
                     ForEach(ChatDestination.allCases, id:\.self) { choice in choiceButton(choice) }
                 }

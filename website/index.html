@@ -104,6 +104,27 @@
               </div>
               <p>Recorded in Outpace 0.19.98 with ChatGPT. About 17 minutes from the first message to the slice, with waits shortened here. Fit and charging still need a physical test. <a href="https://developer.apple.com/download/files/accessories/dimensional-drawings/iphone-duo.pdf">Apple drawing ↗</a> · <a href="/assets/phone-lift.mp4" download>Video ↓</a></p>
             </article>
+            <article data-player="daylight" hidden>
+              <div class="lesson-topic">Sensors, KiCad &amp; 3D printing</div>
+              <h3 class="question">Can a lamp dim itself when the sun comes out?</h3>
+              <video controls playsinline preload="none" poster="/assets/daylight.jpg" aria-label="Build a lamp that responds to daylight" src="/assets/daylight.mp4">
+                <track kind="captions" src="/assets/daylight.vtt" srclang="en" label="English">
+                <a href="/assets/daylight.mp4">Open the lamp walkthrough</a>
+              </video>
+              <div class="chapters" role="group" aria-label="Daylight chapters">
+                <button data-seek="0" data-tip="Watch the light pool shrink as the room gets brighter. Try the sample below in a browser, or use Open Daylight lamp on the welcome screen in the development build.">0:00 Daylight</button>
+                <button data-seek="4.51" data-tip="Choose Build. Drag Separation to find the board supports, display opening, wire channel and sensor above the shade.">0:05 Build</button>
+                <button data-seek="21.39" data-tip="Open 3D wiring and turn on Ghost shell. Trace the sensor pair to J2 and the LED pair to J5. This view illustrates the route. Build shows the printable shape.">0:21 Wiring</button>
+                <button data-seek="29.06" data-tip="Set a 90% ceiling. Try Night, Office and Sunlight, then disable Auto-dim to compare. The percentages show simulated PWM output.">0:29 Test dimming</button>
+                <button data-seek="40.99" data-tip="On the schematic, find J2 and R1. Switch to PCB layout and click LIGHT to see where the voltage reaches pin 2 of U1.">0:41 Trace LIGHT</button>
+                <button data-seek="51.3" data-tip="In the Mac development build, choose Download &amp; Install KiCad if needed. With KiCad installed, Check lamp in KiCad tests the bundled schematic and board. The browser sample runs without KiCad.">0:51 KiCad</button>
+                <button data-seek="61.38" data-tip="Open electrical-checks.json and mechanical-checks.json in the kit. Review the drill count, copper readback and fit checks before making anything.">1:01 Check files</button>
+                <button data-seek="69.63" data-tip="Read BUILD.md. The board shop takes the inner Daylight-fabrication.zip. Use buy.csv for all materials and DigiKey.csv for the board components.">1:10 Build kit</button>
+                <button data-seek="78.78" data-tip="Physical test still needed. Follow the low-voltage bench procedure in BUILD.md and compare the measured response with the simulation.">1:19 Bench test</button>
+              </div>
+              <p><a href="/assets/daylight.html" target="_blank" rel="noopener">Try Daylight in your browser ↗</a> · <a href="/assets/daylight-kit.zip" download>Download the build kit ↓</a> · <a href="https://github.com/lrspeiser/outpace/blob/main/examples/daylight/BUILD.md">Build guide ↗</a></p>
+              <p>Development preview with edited setup and test results. The Mac installer is in the source build. This 5 V, single-LED prototype has passed digital checks. Printing and bench testing are still pending.</p>
+            </article>
             <article data-player="chassis" hidden>
               <div class="lesson-topic">Assembly fit</div>
               <h3 class="question">Can the battery straps fit under the robot?</h3>
@@ -238,6 +259,10 @@
             <a href="/assets/phone-lift.mp4" data-film="lift" aria-current="true">
               <img src="/assets/phone-lift.jpg" alt="" width="128" height="80">
               <span><b>Research &amp; 3D printing</b><span class="example">Design a phone lift</span><small>5:20 · Narrated · CC</small></span>
+            </a>
+            <a href="/assets/daylight.mp4" data-film="daylight">
+              <img src="/assets/daylight.jpg" alt="" width="128" height="80">
+              <span><b>Sensors &amp; KiCad</b><span class="example">Build an auto-dimming lamp</span><small>1:25 · Narrated · CC</small></span>
             </a>
             <a href="/assets/chassis.mp4" data-film="chassis">
               <img src="/assets/chassis.jpg" alt="" width="128" height="80">

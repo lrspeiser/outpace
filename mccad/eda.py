@@ -260,8 +260,15 @@ def cli_path():
     configured = os.getenv("MCCAD_KICAD_CLI")
     if configured:
         return shutil.which(configured)
-    local = "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"
-    return shutil.which("kicad-cli") or shutil.which(local)
+    on_path = shutil.which("kicad-cli")
+    if on_path:
+        return on_path
+    for root in (Path("/Applications"), Path.home() / "Applications"):
+        for directory in (root / "KiCad", root):
+            found = shutil.which(str(directory / "KiCad.app/Contents/MacOS/kicad-cli"))
+            if found:
+                return found
+    return None
 
 
 def run_cli(executable, root, arguments):

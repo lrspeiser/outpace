@@ -2,7 +2,7 @@
 
 Outpace imports KiCad board bytes and an optional companion schematic, records their hashes, and extracts the footprint coordinates, pin nets, Edge.Cuts and drill positions. It builds and reopens a board STEP, then checks the placed board and declared component envelopes against native CAD or a checked exchange assembly.
 
-Try **File → Auto-dimming Lamp Example…** in the Mac app. The [Daylight example](../examples/daylight/README.md) links a transparent 3D wiring view, a KiCad schematic and a two-layer PCB. Use the ambient-light control to see how the simulated sensor changes LED output. Select **KiCad project** to save an editable copy. The example runs offline without KiCad installed.
+Try **File → Auto-dimming Lamp Example…** in the Mac app. The [Daylight example](../examples/daylight/README.md) links a transparent 3D wiring view, a KiCad schematic and a two-layer PCB. Use the ambient-light control to see how the simulated sensor changes LED output. Select **KiCad project** to save an editable copy. The example runs offline without KiCad installed. In the development build, choose **Download & Install KiCad** for a verified user-local installation, or **Check lamp in KiCad** to reuse a detected CLI. **Build kit** saves the enclosure, firmware, purchasing list, board files and [bench procedure](../examples/daylight/BUILD.md).
 
 [Watch the connector move and enclosure repair](../examples/milestones/33-eda-fit.mp4) · [Download KiCad, STEP, Gerber, drill and fit evidence](../examples/sensor-interface-eda.zip)
 

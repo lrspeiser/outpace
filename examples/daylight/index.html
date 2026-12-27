@@ -20,11 +20,16 @@ label{font-weight:600}.value{font:500 14px ui-monospace,monospace;color:var(--te
 [hidden]{display:none!important}.toolbar div{display:flex;gap:6px}
 @media(max-width:920px){main{grid-template-columns:minmax(0,1fr) 285px}header{padding:12px}.title small,.tag.mode{display:none}aside{padding:20px 16px}nav button{padding:8px}#download{font-size:12px;padding:9px}.pin{font-size:11px}}
 @media(max-width:720px){header{flex-wrap:wrap}nav{order:3;flex:1 0 100%;justify-content:space-around}main{display:block;height:auto}section{height:540px}aside{border:0}.sceneNote{gap:7px}.page{padding:62px 12px 18px}.toolbar{left:10px;right:10px}footer{flex-wrap:wrap}}
+#physical{position:absolute;inset:0}#build .sceneNote{left:24px;right:24px;align-items:center}#build input{margin:0;flex:1;min-width:80px}
+#kit{color:#0a1a1e;background:var(--teal);font-size:13px;font-weight:650}
+.actions{display:flex;gap:8px}.buildInfo{position:absolute;left:24px;bottom:55px;pointer-events:none;color:var(--mute);font-size:12px}
+@media(max-width:1030px){.title small{display:none}.actions a{padding:8px!important;font-size:12px!important}header{padding:12px}nav button{padding:7px}}
+@media(max-width:740px){.title h1{font-size:18px}.actions{gap:4px}.title .mark{display:none}}
 </style></head>
 <body>
 <header><div class="title"><svg viewBox="0 0 36 36" class="mark" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 26 17 8l12 18Z M11 26l7-12 7 12 M4 30h28" stroke-linejoin="round"/></svg><div><h1>Daylight</h1><small>Outpace · Desk lamp study</small></div></div>
-<nav aria-label="Views"><button data-tab="lamp" aria-pressed="true">3D wiring</button><button data-tab="sch">Schematic</button><button data-tab="board">PCB layout</button></nav>
-<a id="download" download="Daylight-KiCad.zip" href="data:application/zip;base64,@@PROJECT@@">↓ KiCad project</a></header>
+<nav aria-label="Views"><button data-tab="lamp" aria-pressed="true">3D wiring</button><button data-tab="sch">Schematic</button><button data-tab="board">PCB layout</button><button data-tab="build">Build</button></nav>
+<div class="actions"><a id="download" download="Daylight-KiCad.zip" href="data:application/zip;base64,@@PROJECT@@">↓ KiCad project</a><a id="kit" download="Daylight-kit.zip" href="data:application/zip;base64,@@KIT@@">↓ Build kit</a></div></header>
 <main><section>
 <div id="lamp"><div id="model"></div><div id="tags"></div>
 <div class="toolbar"><span class="tag mode">WIRING STUDY</span><div><button id="ghost" aria-pressed="true">Ghost shell</button><button id="labels" aria-pressed="true">Labels</button><button id="reset">Reset view</button></div></div>
@@ -35,6 +40,12 @@ label{font-weight:600}.value{font:500 14px ui-monospace,monospace;color:var(--te
 <div class="page" id="board" hidden><div class="toolbar"><b>Controller · 55.88 × 35.56 mm</b><div><button id="front" aria-pressed="true">Front</button><button id="back" aria-pressed="true">Back</button></div></div>
 <svg id="pcb" viewBox="-2 -2 48 32" role="img" aria-label="Copper tracks and component pads"></svg><div id="net"></div>
 <div class="caption" id="route"></div></div>
+<div id="build" hidden>
+<div id="physical"></div>
+<div class="toolbar"><b>Printable assembly</b><div><button id="assemble">Assemble</button><button id="explode">Explode</button><button id="resetKit">Reset view</button></div></div>
+<div class="buildInfo">5 printed parts · 6 electronics models · 122 mm base</div>
+<div class="sceneNote"><label for="spread">Separation</label><input type="range" id="spread" min="0" max="100" value="62"><output id="extent" for="spread">62%</output></div>
+</div>
 </section>
 <aside>
 <div><div class="tag">LED OUTPUT · PWM</div></div>
@@ -48,4 +59,5 @@ label{font-weight:600}.value{font:500 14px ui-monospace,monospace;color:var(--te
 <footer><span>Simulation · 5 V, single LED · Illustrative routing</span><span>KiCad 10 · ERC, DRC and schematic parity checked</span></footer>
 <script>@@THREE@@</script>
 <script>const layout=@@LAYOUT@@;
+const buildMesh='@@GLB@@';
 @@APP@@</script></body></html>

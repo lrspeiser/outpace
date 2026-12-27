@@ -317,7 +317,41 @@ enum ProjectChatsCheck {
         print("Verified divider limits, selected text, line anchoring, incoming replies, explicit jumps and Latest.")
     }
 
+    @MainActor static func partsList() throws {
+        let pieces = ["A","B"].map { PlacementInfo.Part(id:$0,name:"Same name") }
+        let imported = ProductionPlan.imported("step",instances:pieces)
+        let state=ProjectPartsState()
+        let supplier=ProjectEstimate.Item(id:"extra:hardware",item:"Bolt, \"short\"",quantity:6,method:"buy",
+            occurrences:[],vendor:"Supplier",sku:"123",product_url:URL(string:"https://example.org/bolt"),
+            configure_url:nil,ordered_units:2,units_per_pack:5,unit_minor:139,total_minor:278,currency:"EUR",
+            basis:"listing",observed_at:nil,available:true,note:"Check pitch")
+        let estimate=ProjectEstimate(run:"step",items:[supplier],subtotal_minor:["EUR":278],
+            unpriced_purchase_lines:0,unassigned_lines:2,scope:"Sample",production:imported)
+        state.show(estimate)
+        let rows=PartsLine.join(estimate,plan:imported)
+        precondition(rows.map(\.id)==["extra:hardware","A","B"])
+        precondition(rows[0].matches("123") && rows[0].matches(.buy,state) && rows[0].amount(state,1)==278)
+        precondition(rows[0].amount(state,100)==nil && rows[1].method(state,1)==nil)
+        precondition(rows.filter{$0.matches(.open,state)}.count==2)
+        state.choose(imported.parts[0],100,"make",amount:12345)
+        precondition(rows[1].amount(state,100)==12345 && rows[1].matches(.make,state))
+        precondition(rows[1].method(state,1)==nil && rows[2].method(state,100)==nil)
+        let all=PartsExport.render(rows,design:"Sample",run:"step",state:state,compare:true)
+        precondition(all.components(separatedBy:"\r\n").count == 21)
+        precondition(all.contains("\"Bolt, \"\"short\"\"\"") && all.contains("\"123.45\"") && all.contains("https://example.org/bolt"))
+        precondition(PartsExport.cell("  =1+1",csv:true)=="\"'  =1+1\"")
+        precondition(PartsExport.cell("a\tb\nc",csv:false)=="a b c")
+        let tab=PartsExport.render(rows,design:"Sample",run:"step",state:state,csv:false)
+        precondition(tab.split(separator:"\n").allSatisfy{$0.components(separatedBy:"\t").count==PartsExport.headings.count})
+        let workspace=OutpaceWorkspace()
+        workspace.partsList=true
+        workspace.navigate(.design)
+        precondition(!workspace.partsList)
+        print("Verified parts choices, duplicate STEP names, unpriced rows, supplier extras, export and navigation.")
+    }
+
     static func main() throws {
+        try partsList()
         readingLayout()
         try projectTree()
         sceneRoles()

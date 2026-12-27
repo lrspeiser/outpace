@@ -119,7 +119,7 @@ extension WorkspacePanel {
 }
 
 struct PlacementInfo: Decodable {
-    struct Part: Decodable, Identifiable {
+    struct Part: Decodable, Identifiable, Equatable {
         let id, name: String
     }
     struct Move: Decodable, Identifiable {

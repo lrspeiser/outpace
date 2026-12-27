@@ -219,7 +219,7 @@ struct WorkspaceRail: View {
     private func thread(_ row:LibraryEntry, _ topic:WorkspacePanel, _ title:String, files:Bool=false, customID:String?=nil) -> some View {
         let id=customID ?? topic.id
         let here=row.id == snapshot.active
-        let selected=here && (files ? workspace.chatView == .files :
+        let selected=here && (workspace.partsList ? topic == .parts : files ? workspace.chatView == .files :
             workspace.chatView == .topic && current.topic == id && (workspace.panel == topic || workspace.panel == nil && topic == .design))
         let count=here && !files ? workspace.unread[id] ?? 0 : 0
         return Button { open(row,topic,files,customID) } label: {
@@ -317,10 +317,12 @@ struct WorkspaceRail: View {
             if shown && row.kind != .review {
                 VStack(alignment:.leading,spacing:1) {
                     thread(row,.design,"Design")
+                    let partsLink = active ? hasComponents : row.kind == .step || cadDates[row.id] != nil
+                    if partsLink { thread(row,.parts,"Parts & cost") }
                     ForEach(topics.custom) { item in
                         thread(row,.design,item.name,customID:item.id)
                     }
-                    ForEach(topics.topics) { panel in
+                    ForEach(topics.topics.filter{!partsLink || $0 != .parts}) { panel in
                         thread(row,panel,topics.labels[panel] ?? panel.threadTitle)
                     }
                     if topics.hasFiles && row.kind == .design { thread(row,.make,"Generated files",files:true) }

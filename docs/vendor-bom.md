@@ -2,6 +2,16 @@
 
 [Watch the parts walkthrough](https://outpace.is/#bom) · [Continue to the assembly guide](https://outpace.is/#assembly)
 
+## Compare the parts in a design
+
+When your project has CAD, choose **Parts & cost** under **Design**. The list follows the CAD version you have open. Search by name, material, ID or SKU. Select a row to compare processes, enter a batch cost or open a supplier link. **Show in CAD** selects the first instance. Use **Copies** to pick a specific one. **Parts chat** opens the existing conversation and exploded view.
+
+Choose 1, 100 or 100,000 builds. **Needed** counts all the pieces for that batch. A minimum order can cost more than the quantity you need. The USD subtotal covers priced CAD components only. Supplier-only items stay in the list and have separate pricing. STEP files list individual instances. Their material and price need confirmation.
+
+Under **Export**, save the current parts list, a filtered list or a comparison of every option at each build quantity as CSV. You can also copy rows into a spreadsheet. The comparison repeats each part for each alternative, so filter to one quantity and the selected options before totaling costs. Blank prices are unknown. Choices and entered costs are temporary for this CAD version. Export them before switching versions or closing Outpace.
+
+## Prepare a vendor worksheet
+
 Outpace builds a rollup from the actual occurrences in an accepted native assembly or a checked STEP export. Make, buy and stockroom assignments stay tied to the part definitions. The vendor worksheet accounts for the batch size, on-hand pieces, pack size, minimum orders and pack multiples. It carries source dates, currency, stock and delivery information, and review flags. [Watch the fixture replay](../examples/milestones/29-vendor-bom.mp4) · [Download the STEP and purchasing files](../examples/sensor-fixture-purchasing.zip)
 
 | Operation | MCP | HTTP |

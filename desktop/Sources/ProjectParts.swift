@@ -44,6 +44,9 @@ final class ProjectPartsState: ObservableObject {
     @Published private(set) var plan: ProductionPlan?
     @Published var comparisonResult: (run:String,id:String,work:WorkResult)?
     @Published var quantity = 1
+    @Published var listSearch = ""
+    @Published var listFilter = PartsLine.Filter.all
+    @Published var expandedLine:String?
     @Published var quotes: [Int:[String:[String:Int]]] = [:]
     @Published var overrides: [Int:[String:String]] = [:]
     @Published var showBed = false
@@ -66,11 +69,21 @@ final class ProjectPartsState: ObservableObject {
         error = nil
     }
 
+    func resetChoices() {
+        listSearch = ""
+        listFilter = .all
+        expandedLine = nil
+        quantity = 1
+        overrides.removeAll()
+        quotes.removeAll()
+        comparisonResult = nil
+    }
+
     func open(_ run: String?) async {
         let ticket = UUID()
         requestID = ticket
         let changed = estimate?.run != run
-        if changed { comparisonResult = nil; resetBed(); estimate = nil; plan = nil; quantity = 1; overrides.removeAll(); quotes.removeAll() }
+        if changed { resetChoices(); resetBed(); estimate = nil; plan = nil }
         error = nil
         guard let run, let executable = Bundle.main.executableURL else {
             loading = false

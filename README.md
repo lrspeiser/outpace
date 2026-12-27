@@ -22,7 +22,7 @@ Choose **Pause after each step** to follow along. The player shows the words to 
 
 | Skill and example | What to look for |
 | --- | --- |
-| [Sensors and KiCad · Daylight lamp](https://outpace.is/#daylight) | [Rebuild it in three chat prompts](examples/daylight/README.md#rebuild-it-in-design-chat) in the development build. In Outpace for Mac, choose **File → Auto-dimming Lamp Example…**. [Try the lamp](https://outpace.is/assets/daylight.html) or [build a 5 V prototype](examples/daylight/BUILD.md). |
+| [Sensors and KiCad · Daylight lamp](https://outpace.is/#daylight) | [Rebuild it in three chat prompts](examples/daylight/README.md#rebuild-it-in-design-chat) in Design chat. To explore the finished sample, choose **File → Auto-dimming Lamp Example…**. [Try the lamp](https://outpace.is/assets/daylight.html) or [build a 5 V prototype](examples/daylight/BUILD.md). |
 | [Assembly fit · Robot battery](https://outpace.is/#chassis) | Check the straps against the chassis braces. |
 | [CAD conflicts · Sensor mount](https://outpace.is/#fixture) | Compare the interfering plates and the corrected model. |
 | [Motion studies · Pickup arm](https://outpace.is/#motion) | Watch the roller approach the tube and identify what still needs testing. |
@@ -72,7 +72,7 @@ The agent can request access to read or change your designs. Review its tool req
 
 - **Bring an assembly.** Inspect an imported STEP, measure clearances and review [possible mechanisms](docs/mechanisms.md). [Watch a collision check](examples/milestones/54-fixture-study.mp4).
 - **Compare alternatives.** [Run a design study](docs/agent-studies.md) or [compare a prototype with measured motion](docs/prototype-studies.md). Check the assumptions and unresolved issues before building.
-- **Prepare to build.** Review the [parts list](docs/vendor-bom.md), [tolerances](docs/tolerance.md) and [manufacturing packet](docs/shop-release.md). Verify tooling, materials and supplier information with your shop.
+- **Prepare to build.** Open [Parts & cost](docs/vendor-bom.md) under Design to compare making and buying, locate a part in CAD, or export your list and all alternatives. Review [tolerances](docs/tolerance.md) and [manufacturing packet](docs/shop-release.md). Verify tooling, materials and supplier information with your shop.
 - **Share a design.** In 0.19.106 and later, invite a teammate to [review chats, previews and unresolved checks](docs/distribution-sharing.md#share-an-editable-project-between-macs) before approving a design. You can also send a [portable CAD project](docs/portable-projects.md).
 
 [Mac guide](docs/mac-app.md) · [MCP tool reference](docs/mcp-hooks.md) · [Engineering walkthroughs](WALKTHROUGHS.md) · [Current limitations](docs/primary-cad-gaps.md)

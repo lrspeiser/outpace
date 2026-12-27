@@ -302,7 +302,7 @@ struct ProductionView: View {
     }
 }
 
-private struct BatchAmount: View {
+struct BatchAmount: View {
     let part: ProductionPlan.Part
     let route: ProductionPlan.Route
     let volume: Int

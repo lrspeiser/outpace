@@ -92,6 +92,7 @@ final class OutpaceWorkspace: StudioWorkspace {
         didSet { if result != nil { canvasPage = .detail } }
     }
     func show(_ link:ResultLink) {
+        partsList = false
         enlargedVisual = nil
         result = link
     }
@@ -102,7 +103,9 @@ final class OutpaceWorkspace: StudioWorkspace {
     var allMessages: Bool { chatView != .topic }
     @Published var versionOnly = false
     @Published var guideOpen = true
+    @Published var partsList = false
     func navigate(_ destination: WorkspacePanel?, details: Bool = false, customID:String? = nil) {
+        partsList = false
         enlargedVisual = nil
         result = nil
         canvasPage = .topic
@@ -194,6 +197,7 @@ final class OutpaceWorkspace: StudioWorkspace {
         if page == .assembly {
             let id = target == nil ? placementChat.customID : target?.customID
             navigate(target?.panel ?? .design,customID:id)
+            partsList = target?.panel == .parts
         }
     }
 
@@ -274,6 +278,7 @@ struct ReviewWindow: View {
 
     @StateObject private var engineering = EngineeringState()
     @StateObject private var parts = ProjectPartsState()
+    @StateObject private var stepCosts = ProjectPartsState()
     @State private var vendorFit: VendorFitSummary?
     @State private var stepBusy = false
     @State private var showInspector = false
@@ -320,7 +325,7 @@ struct ReviewWindow: View {
     }
 
     private var changeFeed: PanelFeed? {
-        let reading = workspace.page == .assembly ? (workspace.placementChat.customID ?? workspace.panel?.id) :
+        let reading:String? = workspace.partsList ? nil : workspace.page == .assembly ? (workspace.placementChat.customID ?? workspace.panel?.id) :
             (chatWorkspace ? chat.topic:workspace.panel?.id)
         var feed = PanelFeed(scope:selectedFile,panel:workspace.chatView == .files ? nil : reading)
         if workspace.page == .assembly {
@@ -385,6 +390,8 @@ struct ReviewWindow: View {
                     }
                     editorRegion()
                 }
+                .workspacePage(!workspace.partsList)
+                .overlay { if workspace.partsList { partsPage } }
             }
             .onChange(of: workspace.visibleResult?.id) { _,_ in state.publishContext() }
             .onChange(of: changeFeed, initial: true) { _, feed in
@@ -1213,6 +1220,41 @@ struct ReviewWindow: View {
         }
     }
 
+    private var listRun:String? {
+        guard chatWorkspace, let item=state.active, item.projectID == chat.history.project,
+              item.branch == chat.history.key.branch else {return nil}
+        return pricingRun
+    }
+
+    // Keep the editor and web viewer mounted behind the full-width list.
+    @ViewBuilder private var partsPage:some View {
+        if workspace.page == .assembly,let id=workspace.assemblyID {
+            ImportedPartsList(workspace:workspace,run:id,locate:{ key in
+                chatOnly=false
+                workspace.navigate(.design)
+                workspace.placementAction("part",target:key)
+            },state:stepCosts).id(id)
+        } else if let run=listRun {
+            let version=chatVersions.firstIndex(where:{$0.id==run}).map{"V"+String($0+1)}
+            let label = [currentTitle,version,state.active?.title].compactMap{$0}.joined(separator:" · ")
+            PartsList(state:parts,run:run,title:label,
+                      canLocate:state.model != nil && state.comparison == nil && !state.delta.contains(where:{$0 != 0}),
+                      locate:{ key in
+                          chatOnly=false
+                          workspace.navigate(.design)
+                          if state.hidden.contains(key) { state.showAll() }
+                          selectPartRow([key])
+                      },chat:{ workspace.navigate(.parts) },close:{ workspace.navigate(.design) })
+                .id(run)
+        } else {
+            ContentUnavailableView {
+                Label("Choose a CAD version",systemImage:"cube")
+            } description: {
+                Text("Open a completed design to compare parts and costs.")
+            } actions: { Button("Back to design"){workspace.navigate(.design)} }
+        }
+    }
+
     private var pricingRun: String? {
         guard let item = state.active, !item.sample, !item.iteration else { return nil }
         return item.id
@@ -1799,7 +1841,9 @@ struct ReviewWindow: View {
             } else { openEntry(entry) }
         }
         guard activeLibraryID == entry.id else {return}
-        if let customID {
+        if panel == .parts && (entry.kind == .step || listRun != nil) {
+            workspace.partsList = true
+        } else if let customID {
             workspace.navigate(.design,customID:customID)
         } else if entry.kind == .review {
             workspace.navigate(.design)
@@ -1977,8 +2021,7 @@ struct ReviewWindow: View {
                         workspace.showSharing = true
                     },
                     activity:workspace.page == .assembly ? workspace.placementUpdates(workspace.assemblyID ?? "") : conversationActivity, cadDates:cadDates,
-                    environment:hasElements,hasComponents:chatWorkspace && state.active?.projectID==chat.history.project &&
-                        state.active?.branch==chat.history.key.branch && state.contents.product.count>1,
+                    environment:hasElements,hasComponents:listRun != nil || (workspace.page == .assembly && hasAssemblyChat),
                     hasOptions:chatWorkspace && workflow.key == chat.history.key && workflow.document.review != nil,
                     canChange:canSwitchProject,open:openThread,remove:{requestFiles("delete",$0)},
                     add:{addingDesign = .subsystem},expanded:$projectsExpanded)
@@ -2642,8 +2685,8 @@ struct ReviewWindow: View {
                 return ChatFocus("Use Play or drag the slider. Switch to Isolate to hide surrounding parts.")
             }
             if workspace.panel == .parts && !parts.showBed && state.model != nil {
-                return ChatFocus("Select a piece in the exploded view to inspect its size and choose a specific copy.","Show costs and materials") {
-                    workspace.canvasPage = .model
+                return ChatFocus("Select a piece in the exploded view or compare the whole build.","Parts & cost") {
+                    workspace.partsList = true
                 }
             }
         }

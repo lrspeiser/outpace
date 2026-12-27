@@ -39,6 +39,8 @@ class SharingRequest(Strict):
         "sync",
         "offer",
         "resolve",
+        "merge_preview",
+        "merge_apply",
         "automatic",
         "disconnect",
     ]
@@ -60,6 +62,12 @@ class SharingRequest(Strict):
     seconds: int = Field(default=90, ge=15, le=240)
     choice: Literal["local", "remote"] | None = None
     render: bool = False
+    account_id: int | None = Field(default=None, gt=0)
+    preview: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}\.[0-9a-f]{64}$")
+    merged_revision: Sha | None = None
+    resolutions: dict[str, Literal["target", "source"]] = Field(
+        default_factory=dict, max_length=128
+    )
 
     @model_validator(mode="after")
     def validate_scope(self):
@@ -75,6 +83,8 @@ class SharingRequest(Strict):
                 "sync",
                 "offer",
                 "resolve",
+                "merge_preview",
+                "merge_apply",
                 "automatic",
                 "disconnect",
             )
@@ -101,6 +111,10 @@ class SharingRequest(Strict):
             raise ValueError("Choose whether to sync automatically")
         if self.action in ("approve", "revoke_device") and not self.device:
             raise ValueError("Confirm the entire device fingerprint")
+        if self.action in ("merge_preview", "merge_apply") and not self.revision:
+            raise ValueError("Pin the local revision before merging")
+        if self.action == "merge_apply" and not (self.preview and self.merged_revision):
+            raise ValueError("Review the merge preview before applying")
         if self.action == "resolve" and not (self.choice and (self.revision or self.local_marker)):
             raise ValueError("Review both versions and confirm the local version")
         return self
@@ -129,6 +143,7 @@ def listed():
                 if k
                 in (
                     "repo",
+                    "uid",
                     "project",
                     "branch",
                     "revision",
@@ -290,6 +305,8 @@ class ProjectSync:
             "device": self.fp,
             "owner_device": self.root,
             "administrator": owner,
+            "owner_login": self.members[self.git.owner],
+            "login": self.members[self.uid],
             "members": [{"login": login, "id": uid} for uid, login in self.members.items()],
             "auto_sync": self.local.get("auto_sync", False),
             "last_sync": self.local.get("last_sync"),
@@ -654,6 +671,12 @@ class ProjectSync:
                     "owner_device": self.root,
                 }
             return self.sync(req)
+        if req.action in ("merge_preview", "merge_apply"):
+            if self.codec is not snapshot:
+                raise ValueError("Only accepted CAD projects support field merges")
+            from .merge import review
+
+            return review(self, req)
         if req.action == "status":
             return self.summary()
         if req.action == "automatic":
@@ -722,6 +745,8 @@ def execute(request, git):
     if request.action == "inbox":
         return {"invitations": git.invitations()}
     user = git.identity()
+    if request.account_id is not None and request.account_id != user["id"]:
+        raise ValueError("GitHub account changed. Review sync settings.")
     if request.action == "identity":
         return {"login": user["login"], "id": user["id"]}
     if request.action == "create":
@@ -752,7 +777,16 @@ def execute(request, git):
     if request.action == "join" and request.invitation:
         git.repo = request.repo
         git.accept(request.invitation)
-    return ProjectSync(git, user, request.repo).run(request)
+    sync = ProjectSync(git, user, request.repo)
+    if request.account_id is not None and request.action in ("join", "approve"):
+        if git.owner != request.account_id:
+            raise ValueError("Automatic connection is limited to your own projects")
+        if request.action == "approve":
+            sync.verify()
+            sync.owner()
+            if sync.requests().get(request.device, {}).get("uid") != request.account_id:
+                raise ValueError("Teammate devices require manual approval")
+    return sync.run(request)
 
 
 def project_share(request: SharingRequest) -> dict[str, object]:

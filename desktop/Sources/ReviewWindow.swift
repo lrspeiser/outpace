@@ -213,6 +213,8 @@ struct ReviewWindow: View {
     @State private var nextSharedCheck = Date.distantPast
     @State private var syncingProject = false
     @State private var sharedArrival: Date?
+
+    @StateObject private var githubProjects = GitHubProjects()
     @State private var syncNotice = ""
     @AppStorage(ChatDestination.providerKey) private var sketchProvider: CADChatProvider = .codex
     @AppStorage("codexModelChoice") private var sketchModel = ""
@@ -476,6 +478,11 @@ struct ReviewWindow: View {
             refreshSharedConversation()
             checkSharedUpdates()
         }
+        .onChange(of: chat.history.key, initial: true) { _, key in
+            if chat.history.isDraft == true && chat.history.revision == nil { githubProjects.track(key) }
+            nextSharedCheck = .distantPast
+        }
+        .onChange(of: chat.history.revision) { _,_ in nextSharedCheck = .distantPast }
         .onChange(of: fileSnapshot, initial: true) { _, snapshot in
             do { try snapshot.publish() } catch { state.problem = error.localizedDescription }
         }
@@ -663,7 +670,7 @@ struct ReviewWindow: View {
                 inspector = .issues
             }
         }
-        .sheet(isPresented: $workspace.showSharing) {
+        .sheet(isPresented: $workspace.showSharing, onDismiss: { githubProjects.refresh(); nextSharedCheck = .distantPast }) {
             ProjectSharing(key:chat.history.key,
                 revision: chat.history.revision, title:chat.history.projectName,
                 canShare:!chat.noSelection && standaloneResult == nil && workspace.page == .design,
@@ -1345,9 +1352,14 @@ struct ReviewWindow: View {
 
     private func checkSharedUpdates() {
         guard !syncingProject, !workspace.showSharing, canSwitchProject, chat.draft.isEmpty, libraryReady, workspace.page == .design,
-              standaloneResult == nil, !reviewingHistory, Date() >= nextSharedCheck else { return }
-        nextSharedCheck = Date().addingTimeInterval(5)
+              standaloneResult == nil, !reviewingHistory else { return }
         let key = chat.history.key
+        githubProjects.check(key:key,revision:chat.history.revision,draft:chat.history.isDraft == true) {
+            state.refresh(followResults:false)
+            chat.refreshLibrary()
+        }
+        guard !githubProjects.running, Date() >= nextSharedCheck else { return }
+        nextSharedCheck = Date().addingTimeInterval(5)
         guard let (repo,automatic) = ShareCommand.background(key), !chat.noSelection else { syncNotice = ""; return }
         nextSharedCheck = Date().addingTimeInterval(60)
         syncingProject = true
@@ -1739,7 +1751,7 @@ struct ReviewWindow: View {
             .help("Allow chat to install reviewed, version-pinned simulator modules locally on demand.")
         Divider()
         Button("Open CAD…",systemImage:"folder",action:chooseCAD).disabled(!canChangeDesign)
-        Button("Shared with me…",systemImage:"person.2") {
+        Button("GitHub projects…",systemImage:"person.2") {
             workspace.joinShared=true
             workspace.showSharing=true
         }.disabled(!libraryReady || syncingProject).accessibilityIdentifier("shared-with-me")
@@ -1843,6 +1855,17 @@ struct ReviewWindow: View {
                         .help(syncNotice.isEmpty ? "Project actions, imports and Trash" : syncNotice)
                         .accessibilityLabel("Project actions").accessibilityIdentifier("projects-menu")
                 }.padding(.horizontal,14)
+                if projectsExpanded {
+                    Button {
+                        workspace.joinShared = syncNotice.isEmpty
+                        workspace.showSharing = true
+                    } label: {
+                        Label(syncNotice.isEmpty ? githubProjects.label : "Review sync", systemImage:"icloud")
+                            .lineLimit(1).frame(maxWidth:.infinity,alignment:.leading)
+                    }.buttonStyle(.plain).padding(.horizontal,16).padding(.bottom,6)
+                     .help(syncNotice.isEmpty ? githubProjects.problem : syncNotice)
+                     .disabled(!libraryReady || syncingProject)
+                }
                 WorkspaceRail(workspace:workspace,chat:chat,stepChat:workspace.placementChat,
                     snapshot:fileSnapshot,
                     activity:workspace.page == .assembly ? workspace.placementUpdates(workspace.assemblyID ?? "") : conversationActivity,

@@ -51,10 +51,13 @@ Connecting a repository under **Settings → Connections** lets Outpace read sou
 
 ### Your second Mac
 
-1. Create the private project once on the first Mac and note its repository name. Choose **Continue with GitHub** if prompted.
-2. On the second Mac, connect your AI provider. Choose **Projects → … → Shared with me…**, sign in to the same GitHub account and choose **Refresh list**. Select the shared repository or enter its full name and choose **Request access**. You do not need to invite yourself.
-3. Compare the full device fingerprints on both machines. On the first Mac open the shared project, choose **Refresh**, then **Approve Mac** for the matching request. On the second choose **Refresh** and **Sync now**.
-4. Sync before switching Macs. Optional automatic sync runs while the design is open and idle. If both copies changed, review the conflict before choosing which version to keep on main.
+Open **GitHub projects** in the sidebar and choose **Continue with GitHub**. The list includes your private Outpace repositories and invitations. If GitHub Mobile times out, use a passkey or password on GitHub. You can also work locally by choosing **Done**.
+
+To automate your personal projects, turn on **Sync my GitHub projects automatically** on each Mac, then choose **Done**. Leave Outpace running and idle on the original Mac for enrollment. The app creates a private repository when a new main design first has saved CAD. It includes accepted CAD history and notes. Chats, previews and original attachments stay local on these new links. Existing projects retain their scope, which may include conversations and files. Use **Share project** to connect an older local design.
+
+**Device trust matters.** With this setting enabled on the original Mac, Outpace approves signed device requests authored by your own GitHub account for projects you own with automatic sync enabled. That includes pending requests. Anyone who can authenticate as you and submit such a request could receive the design. Keep the option off for manual fingerprint verification. Team members always require manual approval. Disabling the setting stops future automatic setup. Pause existing links separately in **Sync settings and compute** or revoke devices in **Approved devices**.
+
+For manual setup, select your repository in **GitHub projects**. Compare full fingerprints under **Verify device fingerprints** on the new Mac and **Share project** on the original. Approve the matching request. The receiving Mac checks for approval automatically. Choose **Sync now** for a manual link. You never need to invite yourself.
 
 Project sharing is optional and experimental. It uses your GitHub identity and the signed Grotto Link helper on your Mac. Neither person needs to host a server or enable compute. Each Mac works on a local copy.
 
@@ -66,18 +69,24 @@ Assign someone to integrate changes. Sync before editing and review conflicting 
 
 ### Invite someone
 
-1. Choose **Projects → ••• → Shared with me → Continue with GitHub**. Enter the one-time code on GitHub and review its permissions. Both the official GitHub CLI and Grotto Link ship in the Mac app. The browser approval is for GitHub CLI and can cover all private repositories, organization reads and gists. Existing CLI users may select **Use existing GitHub CLI sign-in**. [GitHub login documentation](https://cli.github.com/manual/gh_auth_login) and [permissions](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps).
+1. Choose **GitHub projects → Continue with GitHub**. Enter the one-time code on GitHub and review its permissions. Both the official GitHub CLI and Grotto Link ship in the Mac app. The browser approval is for GitHub CLI and can cover all private repositories, organization reads and gists. Existing CLI users may select **Use existing GitHub CLI sign-in**. [GitHub login documentation](https://cli.github.com/manual/gh_auth_login) and [permissions](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps).
 2. Open the project chat. Choose **Projects → … → Share project…**. Select the sharing scope and decide whether to include current and future brief attachments. **Create private project** creates a separate private repository in your personal GitHub account.
 3. Enter a GitHub username, click **Look up** and check the account name and numeric ID. Choose **Invite** to grant that account write access to this project's repository. Only invite people you trust to edit it.
-4. On the receiving Mac, choose **Projects → ••• → Shared with me → Refresh list**. Confirm the sender and repository before accepting. If you already have access, including on another Mac signed into the same account, choose it in the list or paste the full repository name and choose **Request access**.
-5. Compare the full device fingerprint with the other person using a separate trusted channel. Also compare the owner fingerprint with the original Mac. On the owner's original Mac, click **Refresh**, check the request and choose **Approve Mac**. Each device has its own keys.
-6. On the receiving Mac, choose **Refresh** and **Sync now**. A whole project opens in chat even if it has no CAD yet. Saved previews retain their original files. The accepted-CAD option rebuilds the geometry locally.
+4. On the receiving Mac, choose **GitHub projects**. Confirm the sender and repository before accepting. If you already have access, including on another Mac signed into the same account, choose it in the list or paste the full repository name and choose **Request access**.
+5. Compare the full device fingerprint with the other person using a separate trusted channel. Also compare the owner fingerprint with the original Mac. On the owner's original Mac, open **Share project**, check the request and choose **Approve Mac**. Each device has its own keys.
+6. On the receiving Mac, wait for the download or choose **Sync now** if automatic sync is disabled. A whole project opens in chat even if it has no CAD yet. Saved previews retain their original files. The accepted-CAD option rebuilds the geometry locally.
+
+### Merge competing CAD edits
+
+For **Accepted CAD and notes**, open the conflict in **Share project**. Both heads remain in history. Choose **Preview merge** to combine independent changes and choose a side for overlapping fields. Review the changes and CAD checks before **Apply merge**. If either side changes, sync and review again. A failed check prevents applying the merge. The reviewed result stays local until the next automatic or manual sync.
+
+When notes or included attachments differ, reconcile those separately. Whole-project conflicts retain separate copies for review and selection. Field merging applies only to accepted CAD shares.
 
 ### Exchange changes
 
 **Sync now** publishes saved edits to the encrypted GitHub master or receives a newer version. For projects up to 32 MiB, sync the sender, choose **Offer via WireGuard**, then sync the other Mac during the 90-second offer. The sender reports success only after a signed receipt for the complete encrypted object. The receiver checks the digest and decrypts and rebuilds the project separately. A receipt alone does not verify a successful CAD rebuild.
 
-The Mac app preselects automatic sync when creating or joining a project. Clear the checkbox for manual sync. Existing preferences stay in place. Automatic sync checks roughly once a minute while that design is open and idle with the sharing sheet closed. When the app publishes an eligible automatic update it also starts a short offer. If a direct connection fails, the receiving Mac can fetch the same encrypted snapshot from GitHub. Direct connections still need GitHub for membership, coordination and the current revision. With no internet, local edits stay on disk until a later sync. Closing the app or closing the design stops automatic checks. The MCP and HTTP servers can also request a sync explicitly.
+The Mac app preselects automatic sync when creating or joining a project. Clear the checkbox for manual sync. Existing preferences stay in place. Automatic sync checks roughly once a minute while that design is open and idle with the sharing sheet closed. When the app publishes an eligible automatic update it also starts a short offer. If a direct connection fails, the receiving Mac can fetch the same encrypted snapshot from GitHub. Direct connections still need GitHub for membership, coordination and the current revision. With no internet, local edits stay on disk until a later sync. With personal sync enabled, Outpace also checks one closed, automatically linked accepted-CAD project per minute while idle. Whole-project updates require the design to be open. Quitting stops all checks. The MCP and HTTP servers can also request a sync explicitly.
 
 Concurrent changes create a conflict. Open the incoming review copy in **Projects**, then return to the project and choose **Share project…**. **Keep local** publishes your edits. **Use incoming** preserves a copy of the outgoing work. Whole-project conflicts retain the complete snapshot locally and expose a separate review conversation. Integrate any wanted edits before choosing a copy. Outpace does not merge competing chat histories or geometry automatically.
 

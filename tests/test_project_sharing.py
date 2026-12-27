@@ -806,3 +806,79 @@ def test_workspace_published_cad_has_scoped_provenance(working_pair):
     call("sync")
     assert (outputs() / "v2" / ("a" * 32) / "manifest.json").exists()
     assert not (outputs() / "v2" / ("b" * 32)).exists()
+
+
+def test_owner_only_connections(pair, monkeypatch, tmp_path):
+    store, switch, _ = pair
+    with pytest.raises(ValueError, match="account changed"):
+        call("join", account_id=1)
+    with pytest.raises(ValueError, match="own projects"):
+        call("join", account_id=2)
+    monkeypatch.setenv("MCCAD_OUT", str(tmp_path / "guest"))
+    guest = call("join")
+    store.uid = 1
+    monkeypatch.setenv("MCCAD_OUT", str(tmp_path / "owner-laptop"))
+    laptop = call("join", account_id=1, auto_sync=True)
+    switch(1)
+    with pytest.raises(ValueError, match="manual approval"):
+        call("approve", device=guest["device"], account_id=1)
+    call("approve", device=laptop["device"], account_id=1)
+    monkeypatch.setenv("MCCAD_OUT", str(tmp_path / "owner-laptop"))
+    assert call("sync", account_id=1)["state"] == "received"
+    assert call("status")["auto_sync"]
+
+
+def test_reviewed_merge(pair):
+    _, switch, _ = pair
+    call("sync")
+    local = edit(90)
+    switch(1)
+    edit(100)
+    call("sync")
+    switch(2)
+    assert call("sync")["state"] == "conflict"
+    first = call("merge_preview", revision=local)
+    assert first["conflicts"]
+    choices = {item["path"]: "source" for item in first["conflicts"]}
+    preview = call("merge_preview", revision=local, resolutions=choices)
+    assert preview["can_commit"]
+    assert snapshot.current(project, "main", True)[0] == local
+    result = call(
+        "merge_apply",
+        revision=local,
+        preview=preview["handle"],
+        merged_revision=preview["revision"],
+    )
+    assert result["revision"] == preview["revision"]
+    assert call("sync")["state"] == "published"
+    switch(1)
+    assert call("sync")["revision"] == result["revision"]
+
+
+def test_merge_rejects_new_remote_edit(pair):
+    _, switch, _ = pair
+    call("sync")
+    local = edit(93)
+    switch(1)
+    edit(101)
+    call("sync")
+    switch(2)
+    call("sync")
+    first = call("merge_preview", revision=local)
+    preview = call(
+        "merge_preview",
+        revision=local,
+        resolutions={item["path"]: "target" for item in first["conflicts"]},
+    )
+    switch(1)
+    edit(110)
+    call("sync")
+    switch(2)
+    with pytest.raises(github.Changed, match="incoming design changed"):
+        call(
+            "merge_apply",
+            revision=local,
+            preview=preview["handle"],
+            merged_revision=preview["revision"],
+        )
+    assert snapshot.current(project, "main", True)[0] == local

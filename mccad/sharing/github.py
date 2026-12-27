@@ -212,7 +212,12 @@ class GitHub:
                 f"/user/repos?affiliation=collaborator,owner&visibility=private&sort=updated&per_page=100&page={page}"
             )
             rows.extend(
-                {"repo": i["full_name"], "owner": i["owner"]["login"], "updated": i["updated_at"]}
+                {
+                    "repo": i["full_name"],
+                    "owner": i["owner"]["login"],
+                    "owner_id": i["owner"]["id"],
+                    "updated": i["updated_at"],
+                }
                 for i in items
                 if i.get("private")
                 and not i.get("fork")

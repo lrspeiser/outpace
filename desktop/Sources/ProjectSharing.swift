@@ -66,6 +66,9 @@ struct ProjectSharing: View {
     @State private var session = JSONObject()
     @State private var live = JSONObject()
     @State private var available = [JSONObject]()
+    @State private var ownSync = false
+    @State private var mergeResult = JSONObject()
+    @State private var picks = [String:String]()
     @State private var autoStart = true
     @State private var feature = "outline"
     @State private var dimension = "width"
@@ -77,7 +80,7 @@ struct ProjectSharing: View {
     private var enabled: Bool { live["compute_enabled"] as? Bool ?? details["compute_enabled"] as? Bool ?? false }
     @State private var repo = ""
     @State private var target = ""
-    @State private var include = true
+    @State private var include = false
     @State private var wholeProject = true
     @State private var busy = ""
     @State private var message = ""
@@ -101,31 +104,27 @@ struct ProjectSharing: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Image(systemName:"person.2.badge.plus").font(.title2).foregroundStyle(.teal)
-                Text("Project sharing").font(.title2.bold())
+                Text(joining ? "GitHub projects" : "Share project").font(.title2.bold())
                 Spacer()
-                Text(account).foregroundStyle(.secondary)
                 if signedIn {
-                    Button("Sign out of GitHub") { connect("sign_out") }.disabled(!busy.isEmpty)
+                    Menu(account) { Button("Sign out of GitHub") { connect("sign_out") } }.fixedSize().disabled(!busy.isEmpty)
                 }
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             Picker("Sharing", selection:$joining) {
                 Text("This design").tag(false)
-                Text("Shared with me").tag(true)
+                Text("GitHub projects").tag(true)
             }.labelsHidden().pickerStyle(.segmented).disabled(!busy.isEmpty)
                 .onChange(of: joining) { _,_ in selectProject() }
             ScrollView {
                 VStack(alignment:.leading,spacing:14) {
                     if !signedIn { loginPanel }
-                    else if joining { joinPanel }
+                    else if joining && repo.isEmpty { joinPanel }
                     else {
                         Text(title).font(.headline)
                         if repo.isEmpty { createPanel }
                     }
                     if signedIn && !repo.isEmpty { projectPanel }
-                    Divider()
-                    Text("Grotto Link is built in. Only approved devices can read a design. Compute is off until you enable it for this Mac and project.")
-                        .foregroundStyle(.secondary).font(.callout)
                 }.textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading).padding(.trailing,6)
                     .disabled(!busy.isEmpty)
             }
@@ -144,6 +143,9 @@ struct ProjectSharing: View {
                     do { try await Task.sleep(for:.seconds(2)) } catch { return }
                     tick += 1
                     if pendingSignIn { connect("account") }
+                    else if signedIn && !approved && !repo.isEmpty && match?["state"] as? String == "pending" && tick % 6 == 0 {
+                        perform("status")
+                    }
                     else if signedIn && approved && linked && tick % 25 == 0 {
                         updateNetwork(automatic || enabled ? "pulse" : "presence")
                     }
@@ -189,15 +191,22 @@ struct ProjectSharing: View {
     }
 
     @ViewBuilder private var joinPanel: some View {
-        HStack {
-            TextField("owner/outpace-…",text:$target).textFieldStyle(.roundedBorder)
-            Button("Request access") {
-                perform("join",["repo":target.trimmingCharacters(in:.whitespacesAndNewlines)])
-            }.disabled(target.isEmpty)
-            Button("Refresh list") { discover() }
+        if let id = session["id"] as? Int {
+            Toggle("Sync my GitHub projects automatically",isOn:$ownSync)
+                .toggleStyle(.switch)
+                .onChange(of:ownSync) { _,value in
+                    UserDefaults.standard.set(value,forKey:GitHubProjects.preference(id))
+                }
+            Text("Create a private repository for each new design on first save. Sync main, history and notes. New automatic backups exclude chats and attachments. Existing whole projects may include both. Enabling this on the original Mac approves requests from any Mac signed in as " + account + ". Teammates still need approval.")
+                .font(.callout).foregroundStyle(.secondary)
+            if ownSync {
+                Text("Click Done to start. Linked CAD projects also sync when closed. Pause each existing link in its sync settings.").font(.caption)
+            }
         }
-        syncOption
-        Text("Whole projects can include chats, files and previews. Future saved changes sync with your team. Choose an invitation or a private Outpace project. Compare device fingerprints with the owner before approval.").font(.callout).foregroundStyle(.secondary)
+        if !invites.isEmpty || !available.isEmpty {
+            Text("Whole projects can contain chats, files and previews. Saved updates go to approved teammates.").font(.caption).foregroundStyle(.secondary)
+        }
+        if !invites.isEmpty { Text("Invitations").font(.headline) }
         ForEach(invites.indices,id:\.self) { idx in
             let item = invites[idx]
             if let name = item["repo"] as? String, let invitation = item["invitation"] as? Int {
@@ -208,22 +217,36 @@ struct ProjectSharing: View {
         }
         ForEach(available.indices,id:\.self) { idx in
             if let name = available[idx]["repo"] as? String, !saved.contains(where: { $0["repo"] as? String == name }) {
-                Button("Join " + name) { ask("Register this Mac with " + name + "?","join",["repo":name]) }
+                Button((available[idx]["owner_id"] as? Int == session["id"] as? Int ? "My project · " : "Join ") + name) { ask("Register this Mac with " + name + "?","join",["repo":name]) }
             }
         }
-        if invites.isEmpty && available.isEmpty && saved.isEmpty { Text("No invitations or shared projects yet.").foregroundStyle(.secondary) }
-        if !saved.isEmpty { Text("On this Mac").font(.headline) }
+        if busy.isEmpty && !failed && invites.isEmpty && available.isEmpty && saved.isEmpty {
+            Text("No GitHub projects yet. Start a design or open a local file.").foregroundStyle(.secondary)
+        }
         ForEach(saved.indices,id:\.self) { idx in
-            if let name = saved[idx]["repo"] as? String {
-                let title = (saved[idx]["project"] as? String)?.replacingOccurrences(of:"-",with:" ").capitalized
-                Button(title.map { $0 + "  ·  " + name } ?? name) { select(name) }.buttonStyle(.link)
+            let item = saved[idx]
+            if let name = item["repo"] as? String {
+                let title = (item["project"] as? String)?.replacingOccurrences(of:"-",with:" ").capitalized
+                Button((title ?? name) + (title == nil ? " · Waiting for approval" : item["state"] as? String == "conflict" ? " · Review edits" : " · On this Mac")) { select(name) }.buttonStyle(.link)
             }
         }
+        DisclosureGroup("More options") {
+            HStack {
+                TextField("owner/outpace-…",text:$target).textFieldStyle(.roundedBorder)
+                Button("Request access") {
+                    perform("join",["repo":target.trimmingCharacters(in:.whitespacesAndNewlines)])
+                }.disabled(target.isEmpty)
+                Button("Refresh list") { discover() }
+            }
+            syncOption
+        }
+        Text("Automatic sync shares activity while the design is open. Change this in project settings.").font(.caption).foregroundStyle(.secondary)
+        if failed { Button("Retry") { discover() } }
     }
 
     @ViewBuilder private var projectPanel: some View {
-        HStack {
-            Text(repo).font(.system(.body,design:.monospaced))
+        if joining { Button("All GitHub projects") { selectProject() }.buttonStyle(.link) }
+        Text((details["project"] as? String) ?? repo).font(.headline)
         if details["scope"] as? String == "workspace" {
             Label("Whole project · chats, previews and open checks", systemImage:"bubble.left.and.bubble.right")
             if details["multipart"] as? Bool == true {
@@ -232,30 +255,28 @@ struct ProjectSharing: View {
         } else if linked {
             Text("Accepted CAD and notes only. Chats and previews stay local.").font(.caption)
         }
-            Spacer()
-            Button("Refresh") { perform("status") }
-        }
-        if let device = details["device"] as? String {
-            Text("This Mac · \(device)").font(.system(.caption,design:.monospaced)).foregroundStyle(.secondary)
-        }
         if approved {
             HStack {
                 Button("Sync now") { perform("sync") }.buttonStyle(.borderedProminent)
-                if linked && details["multipart"] as? Bool != true { Button("Offer via WireGuard") { perform("offer",["seconds":90]) } }
+
                 Text(details["local_changes"] as? Bool == true ? "Local edits" : details["remote_changes"] as? Bool == true ? "Updates available" : linked ? "Up to date" : "Ready to download")
             }
             if linked {
-                if let via = details["transport"] as? String {
-                    Text("Last transfer · " + (via == "github" ? "GitHub" : "Grotto WireGuard") + (details["include"] as? Bool == true ? " · Includes brief attachments" : " · Attachments stay local")).font(.caption).foregroundStyle(.secondary)
+                DisclosureGroup("Sync settings and compute") {
+                    if details["multipart"] as? Bool != true { Button("Offer via WireGuard") { perform("offer",["seconds":90]) } }
+                    if let via = details["transport"] as? String {
+                        Text("Last transfer · " + (via == "github" ? "GitHub" : "Grotto WireGuard") + (details["include"] as? Bool == true ? " · Includes brief attachments" : " · Attachments stay local")).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Toggle("Automatically sync saved changes",isOn:Binding(get:{ automatic },set:{ perform("automatic",["enabled":$0]) }))
+                    networkPanel
+                    Text("Sync sends changes to approved teammates through a private GitHub repository. Pause automatic sync before making private edits.").font(.callout).foregroundStyle(.secondary)
                 }
-                Toggle("Sync every minute while this design is open and idle",isOn:Binding(get:{ automatic },set:{ perform("automatic",["enabled":$0]) }))
-                networkPanel
-                Text("Sync sends changes to approved teammates through a private GitHub repository. Pause automatic sync before making private edits.").font(.callout).foregroundStyle(.secondary)
             }
             if let conflict = details["conflict"] as? JSONObject, let branch = conflict["branch"] as? String {
                 let pin:JSONObject = details["scope"] as? String == "workspace" ?
                     ["local_marker":details["local_marker"] ?? ""] : ["revision":details["revision"] ?? ""]
                 Text("Both Macs made changes. Review \(branch) in Projects before choosing which copy to use. Both versions will be retained.").foregroundStyle(.orange)
+                if details["scope"] as? String == "cad", let rev = details["revision"] as? String { mergePanel(rev) }
                 HStack {
                     Button("Keep local") { ask("Publish this Mac’s version as the shared design?","resolve",pin.merging(["choice":"local"]){ _,new in new }) }
                     Button("Use incoming") { ask("Replace main with the incoming version and keep local edits on a separate branch?","resolve",pin.merging(["choice":"remote"]){ _,new in new }) }
@@ -263,19 +284,67 @@ struct ProjectSharing: View {
             }
             if admin { accessPanel }
         } else if !details.isEmpty {
-            Text("Waiting for owner approval. Compare the entire fingerprint with the owner, then click Refresh and Sync now.")
-            if let root = details["owner_device"] as? String {
-                Text("Owner · \(root)").font(.system(.caption,design:.monospaced))
-            }
+            Text("Waiting for approval").font(.headline)
+            Text(details["owner_login"] as? String == details["login"] as? String
+                ? "Open Outpace on the original Mac. In Share project, approve this Mac or enable automatic sync for your GitHub projects."
+                : "Ask the project owner to approve this Mac in Share project.")
+            Text(match?["auto_sync"] as? Bool == true ? "The design will download after approval. You can close this window." : "After approval, choose Sync now.")
+            DisclosureGroup("Verify device fingerprints") {
+                Text("Compare the full fingerprints with the owner before manual approval.")
+                Text("This Mac · " + (details["device"] as? String ?? ""))
+                Text("Owner · " + (details["owner_device"] as? String ?? ""))
+            }.font(.system(.caption,design:.monospaced))
         }
         if match != nil {
-            if !linked, let device=match?["device"] as? String, match?["compute_device"] as? String == device, live["compute_enabled"] as? Bool != false {
-                Button("Disable compute on this Mac") { updateNetwork("compute_permission",["enabled":false]) }
+            DisclosureGroup("Manage connection") {
+                Text(repo)
+                Button("Refresh") { perform("status") }
+                if !linked, let device=match?["device"] as? String, match?["compute_device"] as? String == device, live["compute_enabled"] as? Bool != false {
+                    Button("Disable compute on this Mac") { updateNetwork("compute_permission",["enabled":false]) }
+                }
+                if !approved && (match?["auto_sync"] as? Bool == true) {
+                    Button("Pause automatic sync") { perform("automatic",["enabled":false]) }
+                }
+                Button("Disconnect this Mac…") { ask("Remove this local link? The design, device key and GitHub copy remain.","disconnect",[:]) }
             }
-            if !approved && (match?["auto_sync"] as? Bool == true) {
-                Button("Pause automatic sync") { perform("automatic",["enabled":false]) }
+        }
+    }
+
+    private func valueLabel(_ field: JSONObject, _ key: String) -> String {
+        guard let entry = field[key] as? JSONObject, entry["present"] as? Bool == true else { return "Removed" }
+        return entry["value"].map { String(describing:$0) } ?? "Complex value · review branch"
+    }
+
+    @ViewBuilder private func mergePanel(_ rev: String) -> some View {
+        let fields = mergeResult["conflicts"] as? [JSONObject] ?? []
+        ForEach(fields.indices,id:\.self) { i in
+            let field = fields[i]
+            if let path = field["path"] as? String {
+                Text(path).font(.caption.monospaced())
+                Picker("Use",selection:Binding(get:{ picks[path] ?? "" },set:{ picks[path]=$0 })) {
+                    Text("Choose").tag("")
+                    Text("Mine · " + valueLabel(field,"target")).tag("target")
+                    Text("Incoming · " + valueLabel(field,"source")).tag("source")
+                }
             }
-            Button("Disconnect this Mac…") { ask("Remove this local link? The design, device key and GitHub copy remain.","disconnect",[:]) }
+        }
+        if let handle = mergeResult["handle"] as? String, let merged = mergeResult["revision"] as? String,
+           mergeResult["can_commit"] as? Bool == true {
+            Text("CAD checks passed").font(.headline)
+            if let changes = mergeResult["changed"] as? [String] {
+                Text(changes.joined(separator:", ")).font(.callout)
+            }
+            Button("Review choices again") { mergeResult=[:]; picks=[:] }
+            Button("Apply merge") { ask("Merge the reviewed versions into main? Automatic sync will publish the result if enabled.","merge_apply",["revision":rev,"preview":handle,"merged_revision":merged]) }.buttonStyle(.borderedProminent)
+        } else {
+            if let issues = mergeResult["issues"] as? [JSONObject] {
+                ForEach(issues.indices,id:\.self) { index in
+                    Text(issues[index]["code"] as? String ?? "CAD check failed").foregroundStyle(.orange)
+                }
+            }
+            Button(fields.isEmpty ? "Preview merge" : "Check selected changes") {
+                perform("merge_preview",["revision":rev,"resolutions":picks])
+            }.disabled(fields.contains { (picks[$0["path"] as? String ?? ""] ?? "").isEmpty })
         }
     }
 
@@ -303,15 +372,17 @@ struct ProjectSharing: View {
                 Button("Approve Mac") { ask("Did you verify this fingerprint with @\(login)?\n\(fp)","approve",["device":fp]) }
             }
         }
-        let devices = details["devices"] as? [JSONObject] ?? []
-        ForEach(devices.indices,id:\.self) { idx in
-            if let login = devices[idx]["login"] as? String, let fp = devices[idx]["device"] as? String {
-                HStack {
-                    Label("@\(login) · \(fp.prefix(16))",systemImage:"checkmark.shield").font(.caption).help(fp)
-                    if fp != details["owner_device"] as? String {
-                        Button("Remove Mac…") {
-                            ask("Stop future access for this Mac? @\(login) keeps GitHub access.\n\(fp)","revoke_device",["device":fp])
-                        }.controlSize(.small)
+        DisclosureGroup("Approved devices") {
+            let devices = details["devices"] as? [JSONObject] ?? []
+            ForEach(devices.indices,id:\.self) { idx in
+                if let login = devices[idx]["login"] as? String, let fp = devices[idx]["device"] as? String {
+                    HStack {
+                        Label("@\(login) · \(fp.prefix(16))",systemImage:"checkmark.shield").font(.caption).help(fp)
+                        if fp != details["owner_device"] as? String {
+                            Button("Remove Mac…") {
+                                ask("Stop future access for this Mac? @\(login) keeps GitHub access.\n\(fp)","revoke_device",["device":fp])
+                            }.controlSize(.small)
+                        }
                     }
                 }
             }
@@ -325,6 +396,7 @@ struct ProjectSharing: View {
     }
     private func select(_ name:String) {
         live=[:]
+        mergeResult=[:]; picks=[:]
         repo=name
         details=[:]
         profile=[:]
@@ -360,7 +432,24 @@ struct ProjectSharing: View {
                 if action=="identity" { account = "@" + (output["login"] as? String ?? "") }
                 if action=="lookup" { profile=output }
                 if action=="inbox" { invites = output["invitations"] as? [JSONObject] ?? [] }
-                if action=="status" { details=output }
+                if action=="merge_preview" {
+                    mergeResult=output
+                    message = output["can_commit"] as? Bool == true ? "Ready to merge" :
+                        (output["conflicts"] as? [JSONObject])?.isEmpty == false ? "Choose a value for each conflicting field." : "Cannot merge these versions. Review both designs and CAD checks."
+                    return
+                }
+                if action=="merge_apply" || action=="sync" || action=="resolve" { mergeResult=[:]; picks=[:] }
+                if action=="status" {
+                    mergeResult=[:]; picks=[:]
+                    details=output
+                    if approved && !linked && match?["state"] as? String == "pending" && match?["auto_sync"] as? Bool == true {
+                        Task { @MainActor in perform("sync") }
+                        return
+                    }
+                }
+                if let id = session["id"] as? Int, action=="join" || action=="disconnect", let name=params["repo"] as? String {
+                    GitHubProjects.ignore(name,id:id,value:action=="disconnect")
+                }
                 if action=="join" || action=="create" {
                     live=[:]
                     details=[:]
@@ -396,7 +485,7 @@ extension ProjectSharing {
         Text("Use one GitHub account to invite teammates, receive designs and connect your Macs. You can always work locally without signing in.")
         if pendingSignIn {
             if let code = session["code"] as? String {
-                Text("Enter this one-time code on GitHub. Keep it private.").foregroundStyle(.secondary)
+                Text("Enter this code on GitHub. If Mobile doesn’t respond, choose a passkey or password in the browser.").foregroundStyle(.secondary)
                 HStack {
                     Text(code).font(.system(.title,design:.monospaced).bold())
                     Button("Copy code") {
@@ -412,7 +501,7 @@ extension ProjectSharing {
             Text("GitHub will show GitHub CLI, included in Outpace. Its standard permissions include private repositories, reading organizations and gists. Review them on GitHub before approving.").font(.callout).foregroundStyle(.secondary)
             HStack {
                 Button("Continue with GitHub") { connect("sign_in") }.buttonStyle(.borderedProminent)
-                Button("Use existing GitHub CLI sign-in") { connect("sign_in",existing:true) }
+                Menu("Other options") { Button("Use existing GitHub CLI sign-in") { connect("sign_in",existing:true) } }.fixedSize()
             }
         }
     }
@@ -434,6 +523,7 @@ extension ProjectSharing {
                 account=(info["login"] as? String).map { "@" + $0 } ?? ""
                 if signedIn {
                     launchBrowser=false
+                    ownSync = (info["id"] as? Int).map { GitHubProjects.enabled($0) } ?? false
                     perform("list")
                 } else if info["state"] as? String == "pending" && launchBrowser {
                     launchBrowser=false
@@ -461,7 +551,7 @@ extension ProjectSharing {
                 available=result["projects"] as? [JSONObject] ?? []
                 invites=result["invitations"] as? [JSONObject] ?? []
                 failed=false
-                message=String(invites.count) + " pending invitations"
+                message=""
             } catch { failed=true; message=error.localizedDescription }
         }
     }

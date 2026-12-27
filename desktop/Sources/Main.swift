@@ -10,7 +10,6 @@ import SwiftUI
 
 @MainActor final class DesktopLaunch: ObservableObject {
     @Published var session: DesignSession? = ChatDestination.returning ? DesignSession() : nil
-    @Published var offerSources = false
     var pendingFile: URL?
     @Published private(set) var signingOut = false
 
@@ -33,14 +32,14 @@ import SwiftUI
         }
         UserDefaults.standard.removeObject(forKey:ChatDestination.providerKey)
         pendingFile = nil
-        offerSources = false
         session = nil
     }
 
     func start() {
         let next = DesignSession()
         next.workspace.startupFile = pendingFile
-        offerSources = pendingFile == nil
+        next.workspace.joinShared = true
+        next.workspace.showSharing = pendingFile == nil
         pendingFile = nil
         session = next
     }
@@ -82,9 +81,6 @@ struct DesktopApp: App {
                 if let current = launch.session {
                     ReviewWindow(chat:current.chat,workspace:current.workspace,signOut:launch.signOut)
                         .disabled(launch.signingOut)
-                        .sheet(isPresented:$launch.offerSources) {
-                            ConnectionSettings(chat:current.chat,close:{launch.offerSources=false},setup:true)
-                        }
                 } else {
                     FirstRunScreen(connected:{ _ in launch.start() })
                         .frame(minWidth: 860,minHeight: 690)

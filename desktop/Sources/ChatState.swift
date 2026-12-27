@@ -27,6 +27,7 @@ struct CADChatMessage: Codable, Identifiable {
     var postTurn: String?
     var threadTitle: String?
     var purpose: String?
+    var diagram: SensorDiagram?
     var work: WorkResult?
     var workTurn: String?
     var progressUpdate: Bool?
@@ -64,7 +65,7 @@ struct CADChatMessage: Codable, Identifiable {
     var iteration: CADIteration? = nil
     var recorded_at: Double? = Date().timeIntervalSince1970
 
-    enum CodingKeys: String, CodingKey { case role, text, sharedAuthor, sketch, decision, intake, visual, threadTitle, purpose, research, manufacturing, makePlan, suggestedMachines, materialReview, guideReady, guidePosition, equipmentSaved, cadRun, topic, postedFrom, postTurn, work, workTurn, progressUpdate, quickModel, resultTitle, comparison, iteration, recorded_at }
+    enum CodingKeys: String, CodingKey { case role, text, sharedAuthor, sketch, decision, intake, visual, threadTitle, purpose, diagram, research, manufacturing, makePlan, suggestedMachines, materialReview, guideReady, guidePosition, equipmentSaved, cadRun, topic, postedFrom, postTurn, work, workTurn, progressUpdate, quickModel, resultTitle, comparison, iteration, recorded_at }
 }
 
 struct CADIteration: Codable, Identifiable {
@@ -1618,10 +1619,13 @@ final class CADChatState: ObservableObject {
     // and normal assistant response in the conversation that started the work.
     static func threadPost(_ event: JSONObject, history: CADChatHistory, origin: String,
                            run: String?) -> CADChatMessage? {
+        let diagram = SensorDiagram.receive(event["diagram"])
         guard let turn = history.turn, event["turn"] as? String == turn,
               event["project"] as? String == history.project,
               event["branch"] as? String == history.key.branch,
-              let topic = event["topic"] as? String, topic != origin,
+              let topic = event["topic"] as? String,
+              topic != origin || (topic == "electrical" && diagram != nil),
+              diagram == nil || topic == "electrical",
               (WorkspacePanel.threads.dropFirst().contains(where: { $0.id == topic }) ||
                ProjectConversation.validID(topic) && event["thread_title"] is String),
               let body = event["text"] as? String,
@@ -1630,7 +1634,7 @@ final class CADChatState: ObservableObject {
         else { return nil }
         let name=ProjectConversation.validID(topic) ? event["thread_title"] as? String :
             ProjectThreads.title(event["thread_title"] as? String,for:.topic(topic))
-        return CADChatMessage(role:"assistant",text:body,cadRun:run,topic:topic,postedFrom:origin,postTurn:turn,threadTitle:name,purpose:(event["purpose"] as? String).map {String($0.prefix(200))})
+        return CADChatMessage(role:"assistant",text:body,cadRun:run,topic:topic,postedFrom:origin,postTurn:turn,threadTitle:name,purpose:(event["purpose"] as? String).map {String($0.prefix(200))},diagram:diagram)
     }
 
     func receive(_ message: JSONObject) {
@@ -1646,7 +1650,7 @@ final class CADChatState: ObservableObject {
             let previous=history.customChats
             if ProjectConversation.validID(post.topicID) {
                 guard let name=post.threadTitle, history.registerChat(id:post.topicID,name:name) else {return}
-            } else if placement != nil {return}
+            } else if placement != nil && post.diagram == nil {return}
             history.messages.append(post)
             if !persist() { history.messages.removeLast(); history.customChats=previous }
         case "subsystem_suggestions":

@@ -27,6 +27,7 @@ struct WorkResult: Codable, Equatable {
         let flagged: Bool
     }
     var schematic: [Conductor]?
+    var routes: [SensorDiagram.Link]?
 
     static func receive(_ event: JSONObject, history: CADChatHistory, origin: String,
                         run: String?) -> CADChatMessage? {
@@ -293,7 +294,7 @@ struct ResultText: View {
 }
 
 /// Read-only, terminal-to-terminal view. No renderer content comes from chat HTML.
-private struct WiringDiagram: View {
+struct WiringDiagram: View {
     let wires: [WorkResult.Conductor]
     @State private var flagged = false
     @State private var filter = ""

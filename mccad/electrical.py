@@ -345,6 +345,11 @@ def receipt(tool, data):
         "fields": fields[:100],
         "limited": len(fields) > 100,
     }
+    if routes and not drawing:
+        work["routes"] = [
+            {"source": r["source"][:100], "target": r["target"][:100], "signal": r["kind"]}
+            for r in routes[:100]
+        ]
     if drawing:
         work["title"] = "Electrical · schematic and motion"
         work["schematic"] = drawing["rows"]

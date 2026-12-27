@@ -272,6 +272,7 @@ def test_finish_intake_is_a_pinned_comparison_and_not_an_answer(tmp_path, monkey
         server = profile(turn)
         assert {t.name for t in await server.list_tools()} == {
             "set_workflow_review",
+            "project_sources",
             "read_project_workflow",
             "search_project_pdf",
         }

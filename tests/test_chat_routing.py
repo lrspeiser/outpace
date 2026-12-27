@@ -113,7 +113,11 @@ def test_policy_matches_actual_registered_profiles(tmp_path):
             or expected == "inline"
         ):
             expected = None
-        assert destination("Explain this", DETAILS, [name]) == expected
+        if name in {"placement_wiring", "wire_assembly"}:
+            assert destination("Explain this", DETAILS, [name]) is None
+            assert destination("Explain this", "Wiring plan\n" + DETAILS, [name]) == expected
+        else:
+            assert destination("Explain this", DETAILS, [name]) == expected
 
 
 def test_each_sidebar_topic_has_one_scoped_mcp_receipt(tmp_path):

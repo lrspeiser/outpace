@@ -143,6 +143,7 @@ def register(server, context, path: Path):
             "All messages",
             "Purchasing",
             "Simulate",
+            "Sensors & wiring",
         }
         existing = next((k for k, v in names.items() if v.casefold() == name.casefold()), None)
         if (existing and existing in STANDARD) or name.casefold() in {

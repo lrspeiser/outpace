@@ -489,6 +489,8 @@ async def run(request: Prompt | EditPreview, executable: str | None):
 
         inspect_placement(pin)
         save(path, "context.json", request.context.model_dump())
+        if INLINE.search(request.text):
+            save(path, "inline-only.json", {"inline": True})
 
         def step_event(event, **payload):
             if event == "work_result":

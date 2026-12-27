@@ -2,7 +2,15 @@
 
 [Download the unwired desk lamp](https://outpace.is/assets/Desk-lamp.step) and [follow the walkthrough](https://outpace.is/#wiring). Compare the space above the book with the proposed path from battery to light.
 
-Open a STEP file and ask Electrical to draw a pin schematic, model the conductors and check moving parts. The result includes a searchable diagram. A question mark indicates an inferred endpoint. Select **Open routed CAD** to inspect the derivative. Original STEP data and manual placement notes stay intact. First export and reopen a placement with unsaved or saved offsets.
+Open a STEP file and ask **Sensors & wiring** to draw a pin schematic, model the conductors and check moving parts. The result includes a searchable diagram. A question mark indicates an inferred endpoint. Select **Open routed CAD** to inspect the derivative. Original STEP data and manual placement notes stay intact. First export and reopen a placement with unsaved or saved offsets.
+
+## The Diagram tab
+
+Open **Sensors & wiring** in a design or STEP project to see its diagram. A conceptual diagram shows the intended flow of signals or power. The pin schematic appears when a wiring study provides pin data. A wired product can have a schematic without sensors. An empty discovery survey leaves a mechanical project alone.
+
+Select a numbered block to highlight its part on the model. Teal markers show the centers of linked parts. Orange markers identify the centers of proposed host parts. Confirm the mounting position and orientation before building. If the location is unresolved, identify the part in chat and ask for an updated diagram. In older plans, matches based on part names need confirmation.
+
+**Shared CAD** returns to the regular viewer. The diagram never changes the assembly.
 
 ## MCP
 

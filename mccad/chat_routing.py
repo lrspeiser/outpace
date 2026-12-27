@@ -91,7 +91,11 @@ INTENT = {
         r"put [^?!.]{1,50}? together|go(?:es)? together|in what order [^?!.]{0,35}?assembl\w*"
     ),
     "simulation": r"simulat(?:e|ion|ing)|motion study|stress analysis|thermal analysis",
-    "electrical": r"wir(?:ing|e (?:it|this|the))|pinout|electrical|circuit|schematic|power budget",
+    "electrical": (
+        r"wir(?:ing|e (?:it|this|the))|pinout|electrical|circuits?|schematic|power budget|"
+        r"(?:sensors?|encoders?)(?![ -](?:mount|guard|cover|housing|bracket|holder|fixture)s?\b)|"
+        r"sensing (?:plan|system)|limit switch(?:es)?"
+    ),
     "environment": (
         r"requirements|constraints|(?:operating|its|the) environment|environment (?:cad|model|chat)|"
         r"overlay (?:the |both )?(?:cad|models)|design brief|rank (?:the )?goals"
@@ -119,11 +123,36 @@ INLINE = re.compile(
 )
 
 
+# "No sensors, just wire the lamp" still has electrical work. Remove only the
+# excluded phrases before deciding whether there is a positive signal.
+_DEVICE = r"(?:sensors?|wiring|wires?|electronics?|electrical(?: components?)?|circuits?|power)"
+_EXCLUDED = re.compile(
+    rf"\b(?:no(?: need for)?|without|omit|exclude|skip|do(?:es)?(?: not|n't) (?:add|need|use|have|include)) (?:any )?"
+    rf"{_DEVICE}(?:(?:,\s*(?:(?:and|or) )?| (?:and|or|nor) ){_DEVICE})*\b|"
+    rf"\b{_DEVICE} (?:is |are )?(?:not (?:needed|required|used)|unnecessary)\b|"
+    r"\b(?:purely|entirely|fully) mechanical\b|\b(?:sensor|wire)[ -]free\b",
+    re.IGNORECASE,
+)
+
+
+def excludes_electrical(text: str) -> bool:
+    rest, count = _EXCLUDED.subn("", text)
+    return bool(
+        count
+        and not re.search(
+            rf"\b(?:{INTENT['electrical']}|{_DEVICE}|battery|led|motor|actuator|controller)\b",
+            rest,
+            re.IGNORECASE,
+        )
+    )
+
+
 def intents(ask: str) -> set[str]:
     return {
         name
         for name, pattern in INTENT.items()
-        if re.search(rf"\b(?:{pattern})\b", ask, re.IGNORECASE)
+        if not (name == "electrical" and excludes_electrical(ask))
+        and re.search(rf"\b(?:{pattern})\b", ask, re.IGNORECASE)
     }
 
 
@@ -174,6 +203,17 @@ def destination(ask: str, answer: str, successful=()) -> str | None:
         if len(candidates) != 1:
             return None
         target = candidates.pop()
+    if target == "electrical":
+        if excludes_electrical(ask) or excludes_electrical(body):
+            return None
+        # A survey can succeed on an entirely mechanical STEP. It has a
+        # separate native receipt when actual devices or routes are found.
+        if (
+            not topics
+            and set(successful) & {"placement_wiring", "wire_assembly"}
+            and "electrical" not in intents(body)
+        ):
+            return None
     if target in NO_WORK and re.search(NO_WORK[target], body, re.IGNORECASE):
         return None
     return target

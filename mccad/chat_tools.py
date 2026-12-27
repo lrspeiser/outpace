@@ -16,7 +16,7 @@ from .brief_checks import Contract, read_turn
 from .cad_evidence import CheckedSTEPSource, NativeCADSource
 from .change import preview
 from .chat_iterations import Phase, describe_step
-from .chat_routing import TOPIC_IDS, Destination
+from .chat_routing import TOPIC_IDS, Destination, excludes_electrical
 from .client_events import ChatServer as FastMCP
 from .client_events import add_images
 from .delivery import BundleRef, FabricationPacket
@@ -81,6 +81,7 @@ from .project_sources import SourceQuery
 from .project_sources import access as source_access
 from .release import preflight as review_release
 from .revisions import Branch, Missing, Project, Read, Restore, Sha, Write, model_schema, read
+from .sensor_diagram import SensorDiagram
 from .sketch import SketchSolve, solve
 from .sourcing_inputs import ProductKey
 from .structural import ReadStructural, RunStructural, StructuralPlan
@@ -281,6 +282,57 @@ def profile(path: Path):
         if request.action == "stage" and result.get("next_tool") == "cad_import":
             staged.add(result["registered"]["sha256"])
         return result
+
+    allow_posts = context.goal_task in (None, "draft") and not (path / "inline-only.json").is_file()
+    if allow_posts:
+        posted = set()
+
+        @server.tool()
+        def post_design_update(
+            topic: Destination,
+            text: Annotated[str, Field(min_length=1, max_length=16000)],
+            thread_title: Annotated[str, Field(max_length=40)] = "",
+            purpose: Annotated[str, Field(max_length=200)] = "",
+            diagram: SensorDiagram | None = None,
+        ) -> dict[str, object]:
+            """Post a substantial answer in the relevant project conversation. Keep quick answers inline.
+            Use once per relevant topic. Supply the complete concise answer for that thread.
+            Optionally name a new chat for the actual task in 2–4 words. Reuse existing topics.
+            Include purpose, one plain sentence about the user's goal, the risk or tradeoff and why it matters.
+            Parts is shown as Component List, electrical as Sensors & wiring and purchasing as Order Parts. Environment contains reference geometry and fit checks.
+            For electrical include diagram with all devices and links by block label, even for a concept.
+            For an imported STEP only electrical diagrams are supported. No changes to CAD.
+            """
+            target = TOPIC_IDS.get(topic, topic)
+            if (context.placement or context.goal_task == "draft") and diagram is None:
+                raise ValueError("This view supports only electrical diagram updates")
+            if diagram is not None and target != "electrical":
+                raise ValueError("Attach diagrams only to electrical")
+            if target == "electrical" and excludes_electrical(text):
+                raise ValueError("Keep a design without electrical work in the current chat")
+            if target == context.discussion_topic and diagram is None:
+                raise ValueError("Already in this thread. Answer directly here.")
+            if not text.strip():
+                raise ValueError("Include the actionable details for this thread")
+            if target in posted:
+                raise ValueError("Already posted to this thread in this turn")
+            posted.add(target)
+            label = " ".join(thread_title.split())
+            return {
+                **({"diagram": diagram.model_dump(exclude_none=True)} if diagram else {}),
+                **({"thread_title": label} if label else {}),
+                **({"purpose": " ".join(purpose.split())} if purpose.strip() else {}),
+                "turn": path.name,
+                "project": context.project,
+                "branch": context.branch,
+                "topic": target,
+                "text": text.strip(),
+                "next": (
+                    f"The full {topic} message is visible in its chat. Finish any other requested "
+                    "work, then give one short takeaway and name the updated chats. "
+                    "Omit the lists, steps and tables from your closing message."
+                ),
+            }
 
     if pin := context.placement:
         from .studio.board import inspect_placement
@@ -966,47 +1018,6 @@ def profile(path: Path):
         write_pin(state)
         return {"remaining": [row["filename"] for row in state["attachments"]]}
 
-    if context.goal_task is None and not (path / "inline-only.json").is_file():
-        posted = set()
-
-        @server.tool()
-        def post_design_update(
-            topic: Destination,
-            text: Annotated[str, Field(min_length=1, max_length=16000)],
-            thread_title: Annotated[str, Field(max_length=40)] = "",
-            purpose: Annotated[str, Field(max_length=200)] = "",
-        ) -> dict[str, str]:
-            """Post a substantial answer in the relevant project conversation. Keep quick answers inline.
-            Use once per relevant topic. Supply the complete concise answer for that thread.
-            Optionally name a new chat for the actual task in 2–4 words. Reuse existing topics.
-            Include purpose, one plain sentence about the user's goal, the risk or tradeoff and why it matters.
-            Parts is shown as Component List, electrical as Sensors & wiring and purchasing as Order Parts. Environment contains reference geometry and fit checks.
-            This only posts text. It never performs tests, places orders or changes the model.
-            """
-            target = TOPIC_IDS.get(topic, topic)
-            if target == context.discussion_topic:
-                raise ValueError("Already in this thread. Answer directly here.")
-            if not text.strip():
-                raise ValueError("Include the actionable details for this thread")
-            if target in posted:
-                raise ValueError("Already posted to this thread in this turn")
-            posted.add(target)
-            label = " ".join(thread_title.split())
-            return {
-                **({"thread_title": label} if label else {}),
-                **({"purpose": " ".join(purpose.split())} if purpose.strip() else {}),
-                "turn": path.name,
-                "project": context.project,
-                "branch": context.branch,
-                "topic": target,
-                "text": text.strip(),
-                "next": (
-                    f"The full {topic} message is visible in its chat. Finish any other requested "
-                    "work, then give one short takeaway and name the updated chats. "
-                    "Omit the lists, steps and tables from your closing message."
-                ),
-            }
-
     if (
         context.offer_subsystems is not False
         and context.discussion_topic in {None, "design"}
@@ -1484,6 +1495,8 @@ def profile(path: Path):
     if context.goal_task == "draft":
         draft = FastMCP("outpace-first-draft")
         draft.tool()(project_sources)
+        if allow_posts:
+            draft.tool()(post_design_update)
         for tool in (
             read_project_workflow,
             search_project_pdf,

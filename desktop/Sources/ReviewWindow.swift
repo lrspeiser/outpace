@@ -779,6 +779,7 @@ struct ReviewWindow: View {
 
     // Leave the conversation in the center until a requested panel or visual needs the canvas.
     private var wideChat:Bool {
+        if workspace.panel == .electrical { return false }
         if workspace.enlargedVisual != nil || workspace.result != nil { return false }
         if chatStart {return true}
         if workspace.details { return false }
@@ -821,14 +822,24 @@ struct ReviewWindow: View {
                     CADChatPane(chat: workspace.placementChat, active: nil, part: workspace.selectedPart,
                                 edge: nil, visibleRun: nil, select: { _, _ in },
                                 engineering: engineering, openProjectSection: { _ in }, activity:workspace.placementUpdates(id) + placementReplies(id),
-                                workflow: placementWorkflow, reviewingHistory: false, arrivals:workspace.arrivals, openCustom:{ workspace.navigate(.design,customID:$0) }, placementMode: true,showResult:workspace.show,
+                                workflow: placementWorkflow, reviewingHistory: false, arrivals:workspace.arrivals, openCustom:{ workspace.navigate(.design,customID:$0) }, placementMode: true,showResult:{ link in
+                                    if link.panel == .electrical && link.result.tool == "workspace" {
+                                        workspace.navigate(.electrical)
+                                    } else { workspace.show(link) }
+                                },
                                 resumeWiring:{ chatOnly=false; visitWork($0,focusTrial:true) },pageFocus:placementFocus,switchClient:{ connection=true },
                                 canvasHidden:$chatOnly)
                         .id(id).background(WorkspaceRail.chatBackground)
                 }
             } trailing: {
                 VStack(spacing:0) {
-                    if let link=workspace.result {
+                    let diagram = workspace.placementChat.topic == "electrical" && !workspace.drawingMode && !workspace.allMessages
+                    if diagram {
+                        CanvasTabs(model:"Shared CAD",topic:"Diagram",detail:detailTab,
+                                   current:workspace.canvasPage == .detail && detailTab == nil ? .topic : workspace.canvasPage) {
+                            workspace.canvasPage = $0
+                        }
+                    } else if let link=workspace.result {
                         CanvasTabs(model:"Shared CAD",topic:nil,detail:String(link.result.title.prefix(34)),
                                    current:workspace.canvasPage == .detail ? .detail : .model) {workspace.canvasPage=$0}
                     } else if workspace.placementChat.topic != "design", workspace.assemblyID != nil {
@@ -843,6 +854,11 @@ struct ReviewWindow: View {
                                 resultPage(link)
                             }
                         }
+                    if diagram && workspace.page == .assembly && (workspace.canvasPage == .topic ||
+                        (workspace.canvasPage == .detail && workspace.result == nil)) {
+                        PlacementDiagram(workspace:workspace,chat:workspace.placementChat)
+                            .frame(minHeight:160,idealHeight:260,maxHeight:320)
+                    }
                 }
             }
             .overlay {
@@ -970,6 +986,9 @@ struct ReviewWindow: View {
     }
 
     private func separatePage(_ session:CheckSession?) -> String? {
+        if chatWorkspace && workspace.panel == .electrical && !workspace.drawingMode && !workspace.allMessages {
+            return "Diagram"
+        }
         if session != nil {return chat.topic=="checks" ? "Test results" : "Motion checks"}
         if workspace.panel == .make && workspace.guideOpen && !workspace.details && guideItem != nil {return "Make"}
         if showsAssemblyBook {return "Assembly guide"}
@@ -992,6 +1011,18 @@ struct ReviewWindow: View {
         }
     }
 
+    private func sensorPage(shared: Bool) -> some View {
+        let model = shared ? state.model : nil
+        let run = shared ? state.active?.id : nil
+        let external = state.contents.external
+        let keys = (model?.names ?? []).filter { !external.contains($0) }
+        let parts = Dictionary(uniqueKeysWithValues: keys.map { ($0, $0) })
+        let wires = engineering.review?.run == run ? engineering.review?.electrical?.links ?? [] : []
+        let reference = wires.map { SensorDiagram.Link(source:$0.source,target:$0.sink,signal:$0.net) }
+        let review = SensorReview(history:chat.history,run:run,parts:parts,reference:reference)
+        return SensorCanvas(review:review,model:model).id(model.map(ObjectIdentifier.init))
+    }
+
     private var designCanvas:some View {
         let session=checkSession
         let separate=separatePage(session)
@@ -1012,6 +1043,8 @@ struct ReviewWindow: View {
                 resultPage(link)
             } else if page == .detail, let visual=workspace.enlargedVisual {
                 VisualCanvas(visual:visual,showOptions:showOptions,close:{workspace.enlargedVisual=nil})
+            } else if page == .topic, workspace.panel == .electrical {
+                sensorPage(shared:shared)
             } else if page == .topic, let session {
                 CheckSessionView(session:session,title:chat.history.titleForChat(chat.topic),
                                  model:shared ? state.model : nil,open:openWork,selectTurn:{testTurn=$0})
@@ -1928,6 +1961,7 @@ struct ReviewWindow: View {
         }.frame(maxWidth:.infinity,maxHeight:.infinity).background(OutpacePalette.surface)
         .onChange(of:workspace.panel) { _,panel in
             if panel == .files {projectsExpanded=true}
+            if panel == .electrical { chatOnly = false }
         }
 
         .alert(item: $pendingTrash) { prompt in
@@ -2641,6 +2675,7 @@ struct ReviewWindow: View {
                 if circuit.links.isEmpty { return ChatFocus(warning) }
                 return ChatFocus(warning,"Show proposed wiring") {
                     workspace.navigate(.electrical)
+                    workspace.canvasPage = .model
                     state.model?.showWires(circuit.links)
                 }
             }

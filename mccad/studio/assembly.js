@@ -727,6 +727,30 @@ function connections() {
   });
 }
 
+// Numbered markers are a display layer. Resolve centers on every redraw so
+// they follow orbit and temporary group moves, just like the manual wires.
+let sensorOverlay = null;
+function setSensorMarkers(board, markers) {
+  if (board !== thread) return;
+  sensorOverlay = { board, markers };
+  if (scene) overlay();
+}
+function sensorMarkers() {
+  if (sensorOverlay?.board !== thread || !sensorOverlay.markers.length) return '';
+  const rows = new Map(scene.items.map(r => [r.id, r]));
+  let svg = '';
+  for (const marker of sensorOverlay.markers) {
+    const row = rows.get(marker.part);
+    if (!row || !Number.isInteger(marker.id)) continue;
+    let center = rowsBounds([row]).mid;
+    if (draft && selected(row.id, draft.target)) center = center.map((v,i) => v + draft.delta[i]);
+    const [x,y] = screen(project(center));
+    const fill = marker.proposed ? '#ffad45' : '#5df1cc';
+    svg += `<g pointer-events="none" transform="translate(${x} ${y})"><circle r="24" fill="${fill}" stroke="#102c39" stroke-width="4"/><text y="8" text-anchor="middle" font-size="23" font-weight="700" fill="#102c39">${marker.id}</text></g>`;
+  }
+  return svg;
+}
+
 function overlay() {
   let out = '';
   function line(points, c) {
@@ -794,7 +818,7 @@ function overlay() {
     }
     out += '<circle cx="' + x + '" cy="' + y + '" r="9" fill="#ffb455" stroke="#101d30" stroke-width="4"/>';
   }
-  $('ink').innerHTML = out + labels();
+  $('ink').innerHTML = out + labels() + sensorMarkers();
   const [u, v, w] = axes[view] || [];
   $('axes').textContent =
     view === 'orbit'

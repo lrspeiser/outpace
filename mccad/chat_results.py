@@ -332,7 +332,9 @@ def receipts(tool, value, *, destination=None, title=None):
         return
     if tool in ("wire_assembly","placement_wiring") and "counts" in value:
         from .electrical import receipt
-        yield receipt(tool,value)
+        # An empty discovery pass alone is not an electrical design.
+        if any(value.get(key) for key in ("counts", "routes", "schematic", "devices", "unmatched")):
+            yield receipt(tool,value)
         return
     # Empty supplier lookups are intermediate research, not an order list.
     if tool == "catalog_search" and value.get("offers") == []:

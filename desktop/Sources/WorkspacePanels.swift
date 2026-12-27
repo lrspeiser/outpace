@@ -200,7 +200,8 @@ struct PlacementPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(panel.rawValue).font(.headline)
+            Text(panel.threadTitle).font(.headline)
+            ReviewHint(panel.attention)
             if workspace.openingTitle != nil || workspace.assemblyID == nil {
                 ProgressView("Opening STEP…")
             } else if panel == .parts {
@@ -373,7 +374,7 @@ struct PlacementPanel: View {
                 }.buttonStyle(.plain).disabled(blocked)
             }
         }
-        if limit < study.options.count { Button("Show more positions") { limit += 24 } }
+        if limit < study.options.count { Button("Compare the next \(min(24,study.options.count-limit)) positions") { limit += 24 } }
     }
 
     @ViewBuilder private var motion: some View {

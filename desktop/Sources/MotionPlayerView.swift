@@ -64,7 +64,7 @@ struct MotionPlayback:Identifiable {
     let joint:ReplayJoint
     let witness:TravelFinding?
     var title:String {
-        if witness != nil {return "Overlap · " + (witness?.pair ?? "")}
+        if let witness {return (witness.overlap ? "Overlap · " : "Gap lost · ") + witness.pair}
         return (joint.pivot==nil ? "Slide ":"Rotate ") + joint.distance(1) + " · Clear"
     }
     static func choices(_ session:CheckSession,root:URL) -> [Self] {
@@ -76,6 +76,63 @@ struct MotionPlayback:Identifiable {
     }
 }
 
+enum MotionVisibility:String,CaseIterable {
+    case inside="See through", only="Isolate", solid="Test assembly"
+}
+
+extension MotionPlayback {
+    var focus:Set<String> {witness.map {Set($0.names)} ?? record.moving}
+    var watch:String {
+        if let witness, let a=witness.names.first(where:record.moving.contains),
+           let b=witness.names.first(where:{!record.moving.contains($0)}) {
+            return "Watch the teal " + SceneContents.label(a) + " move relative to the blue " + SceneContents.label(b) + ". Pause to inspect the gap."
+        }
+        return "Follow the teal parts as they " + (joint.pivot == nil ? "slide " : "rotate ") + joint.distance(1) + ". Look for the closest approach."
+    }
+
+    /// Display-only layers on the replay copy. Keep one camera for the full
+    /// stroke so fitting the moving parts cannot visually cancel the motion.
+    func reveal(in scene:ReviewScene,mode:MotionVisibility,hidden:Set<String>,aspect:Float,reset:Bool) {
+        let focus=focus.intersection(scene.names)
+        SCNTransaction.begin()
+        SCNTransaction.disableActions=true
+        defer {SCNTransaction.commit()}
+        for node in scene.scene.rootNode.childNodes {
+            guard let name=node.name,let material=node.geometry?.firstMaterial else {continue}
+            let context = !focus.contains(name)
+            let ghost = context && mode == .inside
+            node.isHidden = hidden.contains(name) || (context && mode == .only)
+            node.renderingOrder = ghost ? 1:0
+            material.transparency = ghost ? 0.075:1
+            material.writesToDepthBuffer = !ghost
+            material.isDoubleSided = !ghost
+            material.diffuse.contents = !context && record.moving.contains(name) ? ContactSection.colors[0] :
+                !context ? ContactSection.colors[1] : NSColor(srgbRed:0.37,green:0.49,blue:0.55,alpha:1)
+        }
+        guard reset else {return}
+        let keys=mode == .solid ? Set(scene.names):focus
+        var boxes=[Bounds]()
+        if let fixed=scene.combinedBounds(keys.subtracting(record.moving)) {boxes.append(fixed)}
+        if let moving=scene.combinedBounds(keys.intersection(record.moving)) {
+            let steps=joint.pivot == nil ? 1:32
+            var path=Bounds()
+            for i in 0...steps {
+                let transform=joint.pose(matrix_identity_float4x4,Float(i)/Float(steps))
+                for point in moving.corners {
+                    let p=transform*SIMD4(point,1)
+                    path.include(SIMD3(p.x,p.y,p.z))
+                }
+            }
+            boxes.append(path)
+        }
+        // Look across a slide, and down a hinge axis, leaving a small
+        // oblique angle so even thin faces still have depth.
+        let side=simd_normalize(simd_cross(joint.axis,abs(joint.axis.y)<0.85 ? SIMD3<Float>(0,1,0):SIMD3<Float>(1,0,1)))
+        let eye=joint.pivot == nil ? simd_normalize(side+0.16*joint.axis):simd_normalize(joint.axis+0.28*side)
+        scene.frameIllustration(focus:keys,aspect:aspect,eye:mode == .solid ? nil:eye,margin:1.10,sweep:boxes)
+    }
+}
+
 struct MotionPlayerView:View {
     let session:CheckSession
     let model:ReviewScene?
@@ -83,7 +140,11 @@ struct MotionPlayerView:View {
     @State private var selected:String?
     @State private var display:ReviewScene?
     @State private var initial=[String:simd_float4x4]()
-    @State private var isolate=false
+    @State private var mode=MotionVisibility.inside
+    @State private var hidden=Set<String>()
+    @State private var picked:String?
+    @State private var cameraReset=0
+    @State private var aspect:Float=1.4
     @State private var playing=false
     @State private var progress:Float=0
     @State private var loaded=false
@@ -101,16 +162,37 @@ struct MotionPlayerView:View {
         SCNTransaction.commit()
     }
 
-    private func frame() {
-        guard let display else {return}
-        let keys=isolate ? pair:Set(display.names)
-        for node in display.scene.rootNode.childNodes where node.geometry != nil {
-            if let name=node.name {node.isHidden = !keys.contains(name)}
-        }
-        display.frameIllustration(focus:isolate ? pair:[],aspect:1.4,margin:isolate ? 1.55:1.08)
+    private func frame(reset:Bool=true) {
+        guard let display, let active else {return}
+        active.reveal(in:display,mode:mode,hidden:hidden,aspect:aspect,reset:reset)
+        if reset { cameraReset += 1 }
     }
+
+    @ViewBuilder private var layers:some View {
+        Picker("View",selection:$mode) {
+            ForEach(MotionVisibility.allCases,id:\.self) { mode in Text(mode.rawValue).tag(mode) }
+        }.labelsHidden().pickerStyle(.segmented).accessibilityLabel("Motion visibility")
+         .accessibilityIdentifier("motion-layers")
+         .onChange(of:mode) { _,_ in picked=nil;hidden=[];frame() }
+        HStack {
+            if let picked {
+                Button("Hide " + SceneContents.label(picked)) {
+                    hidden.insert(picked);self.picked=nil;frame(reset:false)
+                }.lineLimit(1).help("Hide just this part in the replay")
+                    .disabled(active?.focus.subtracting(hidden).subtracting([picked]).isEmpty == true)
+            } else {
+                Text("Select a part to hide it. Drag to rotate.").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if !hidden.isEmpty {
+                Button("Restore \(hidden.count)") {hidden=[];picked=nil;frame(reset:false)}
+            }
+            Button("Refit") {frame()}.help("Return the camera to the full path")
+        }.controlSize(.small)
+    }
+
     private func prepare(_ choice:MotionPlayback) async {
-        display=nil;playing=false;failed=false;progress=0;initial=[:];isolate=false
+        display=nil;playing=false;failed=false;progress=0;initial=[:];mode = .inside;hidden=[];picked=nil
         do {
             let (bytes,graph)=try await Task.detached {
                 let folder=AppPaths.workspace.appendingPathComponent("v2/"+choice.record.preview)
@@ -122,18 +204,12 @@ struct MotionPlayerView:View {
             try Task.checkCancellation()
             let source=try ReviewScene(data:bytes)
             let keys=Set(source.names)
-            let visible=graph.map{$0.product.union($0.outside).union(pair)} ?? keys
-            guard choice.record.moving.isSubset(of:keys),!choice.record.moving.isDisjoint(with:visible),
+            let visible=(graph.map{$0.product.union($0.outside).union(pair)} ?? keys).intersection(keys)
+            guard pair.isSubset(of:keys),choice.record.moving.isSubset(of:keys),!choice.record.moving.isDisjoint(with:visible),
                   let copy=ReviewScene(guide:source,parts:visible,separated:false) else {throw CocoaError(.fileReadCorruptFile)}
             var poses=[String:simd_float4x4]()
             for node in copy.scene.rootNode.childNodes {
-                guard let name=node.name,let material=node.geometry?.firstMaterial else {continue}
-                if choice.record.moving.contains(name) {
-                    poses[name]=node.simdTransform
-                    material.diffuse.contents=ContactSection.colors[0]
-                } else if pair.contains(name) {
-                    material.diffuse.contents=ContactSection.colors[1]
-                } else {material.diffuse.contents=NSColor(srgbRed:0.37,green:0.49,blue:0.55,alpha:1)}
+                if let name=node.name,choice.record.moving.contains(name) {poses[name]=node.simdTransform}
             }
             initial=poses
             display=copy
@@ -149,8 +225,14 @@ struct MotionPlayerView:View {
                 }.accessibilityIdentifier("choose-motion")
                 Text(active.record.label).font(.callout.bold())
                 if let display {
-                    CanvasView(model:display,reset:isolate ? 1:0,select:{_,_ in})
-                        .frame(height:296).clipShape(RoundedRectangle(cornerRadius:10))
+                    Text(active.watch).font(.callout).fixedSize(horizontal:false,vertical:true)
+                    GeometryReader { size in
+                        CanvasView(model:display,reset:cameraReset,select:{key,_ in picked=key})
+                            .onChange(of:size.size,initial:true) { _,v in
+                                guard v.width>0,v.height>0 else {return}
+                                aspect=Float(v.width/v.height);frame()
+                            }
+                    }.frame(height:298).clipShape(RoundedRectangle(cornerRadius:10))
                     HStack {
                         Button(playing ? "Pause":progress>=1 ? "Replay":"Play") {
                             if progress>=1 {position(0)}
@@ -160,10 +242,7 @@ struct MotionPlayerView:View {
                             .accessibilityLabel("Motion position")
                         Text(active.joint.distance(progress)).monospacedDigit()
                     }
-                    if !pair.isEmpty {
-                        Button(isolate ? "Show test assembly":"Isolate "+(active.witness?.pair ?? "pair")) {isolate.toggle();frame()}
-                            .accessibilityIdentifier("isolate-motion")
-                    }
+                    layers
                     if let witness=active.witness {
                         Text(witness.pair + (witness.overlap ? " overlap at ":" lose clearance by ") + active.joint.distance(1) + " of travel.")
                             .font(.headline).foregroundStyle(.orange)
@@ -172,7 +251,7 @@ struct MotionPlayerView:View {
                             SectionDrawing(section:section,cropped:true).frame(height:102)
                         }
                     } else {Label("This modeled motion cleared.",systemImage:"checkmark.circle").foregroundStyle(OutpacePalette.teal)}
-                    Text("Teal parts move. Drag the slider to inspect the saved test. Playback is slowed for review and does not predict forces or speed.")
+                    Text("Drag the slider to inspect travel. This slowed replay uses the saved test geometry. Hiding parts leaves the original test unchanged.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 } else if failed { Text("The tested CAD isn’t available for playback.") }
                 else {ProgressView()}

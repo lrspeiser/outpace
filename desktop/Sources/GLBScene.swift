@@ -553,8 +553,8 @@ final class ReviewScene {
 
     /// Fit the projected bounds instead of the longest diagonal. Long tools
     /// can use the width of the page without clipping in narrow thumbnails.
-    func frameIllustration(focus:Set<String>,aspect:Float,eye:SIMD3<Float>? = nil,margin:Double = 1) {
-        let boxes = focus.compactMap {bounds[$0]}
+    func frameIllustration(focus:Set<String>,aspect:Float,eye:SIMD3<Float>? = nil,margin:Double = 1, sweep:[Bounds] = []) {
+        let boxes = sweep.isEmpty ? focus.compactMap {bounds[$0]} : sweep
         let targets = boxes.isEmpty ? Array(bounds.values) : boxes
         let forward=eye ?? simd_normalize(CameraPreset.isometric.direction)
         let right=simd_normalize(simd_cross(SIMD3<Float>(0,1,0),forward))
@@ -569,7 +569,8 @@ final class ReviewScene {
         let radius=max(simd_length(sizeMetres),0.001)
         aim.simdPosition=center
         camera.simdPosition=center+forward*(2*radius)
-        camera.simdLook(at:center)
+        if sweep.isEmpty {camera.simdLook(at:center)}
+        else {camera.simdLook(at:center,up:up,localFront:SIMD3(0,0,-1))}
         camera.camera?.zNear=Double(radius)*0.001
         camera.camera?.zFar=Double(radius)*6
         camera.camera?.orthographicScale=Double(max(half.y,half.x/max(aspect,0.1),0.00001))*(boxes.isEmpty ? 1.18 : 1.24)*margin

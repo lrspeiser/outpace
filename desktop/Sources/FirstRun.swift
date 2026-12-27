@@ -318,6 +318,7 @@ struct FirstRunScreen: View {
                     }.padding(.vertical,6).frame(maxWidth:.infinity,alignment:.leading)
                 }
                 DisclosureGroup("Also work from " + setup.destination.detail,isExpanded:$advanced) {
+                    ReviewHint("Connect the external app to work on these projects there too. Run the connection check to confirm access.")
                     external(setup.destination.client)
                     if !setup.copied.isEmpty { Text(setup.copied).foregroundStyle(accent) }
                 }.disabled(setup.busy)
@@ -444,7 +445,7 @@ struct FirstRunScreen: View {
                     .accessibilityIdentifier("copy-setup")
                 Button("Copy connection check") { copy(setup.testPrompt,"Check copied") }
                     .accessibilityIdentifier("copy-connection-check")
-                Menu("More") {
+                Menu("Manual setup") {
                     Button("Copy Terminal command") { copy(client.command,"Command copied") }
                     Button("Copy JSON") { copy(AppPaths.agentConfig,"Configuration copied") }
                 }.fixedSize()

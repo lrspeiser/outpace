@@ -12,23 +12,28 @@ struct PanelFeed: Equatable {
         let inChat: Bool
         let work: WorkResult?
         let revision: String?
+        var chatID: String?
     }
 
     mutating func add(_ destination: WorkspacePanel, _ identity: String, _ message: String,
-                      run: String? = nil, inChat: Bool = false, work:WorkResult? = nil, revision:String? = nil) {
-        let id = destination.id + "/" + identity
-        events.append(Event(panel: destination.id, id: id, label: String(message.prefix(160)),
-                            run:run,inChat:inChat,work:work,revision:revision))
+                      run: String? = nil, inChat: Bool = false, work:WorkResult? = nil, revision:String? = nil,
+                      chatID:String?=nil, topic:String?=nil) {
+        let panel = topic ?? destination.id
+        let id = panel + "/" + identity
+        events.append(Event(panel: panel, id: id, label: String(message.prefix(160)),
+                            run:run,inChat:inChat,work:work,revision:revision,chatID:chatID))
     }
 
     mutating func native(_ key: CADProjectKey, history: CADChatHistory, document: WorkflowDocument,
                          items: [ReviewItem], estimate: ProjectEstimate?, checks: EngineeringReview?) {
         for message in history.messages {
             if let turn = message.workTurn, let work = message.work {
-                add(.topic(message.topicID), "work-" + turn + "/" + work.tool, work.title, run:message.cadRun,inChat:true)
+                add(.topic(message.topicID), "work-" + turn + "/" + work.tool, work.title, run:message.cadRun,inChat:true,
+                    chatID:"chat-" + message.id,topic:message.topicID)
             }
             if let turn = message.postTurn {
-                add(.topic(message.topicID), "reply-" + turn, "New reply", run:message.cadRun, inChat:true)
+                add(.topic(message.topicID), "reply-" + turn, "New reply", run:message.cadRun, inChat:true,
+                    chatID:"chat-" + message.id,topic:message.topicID)
             }
         }
         if let goals = history.goalBrief, goals.valid {
@@ -65,7 +70,7 @@ struct PanelFeed: Equatable {
         }
         for row in document.activity ?? [] where row.kind == "agent" {
             if let tab = row.destination, let panel = WorkspacePanel.allCases.first(where: { $0.workflow == tab }) {
-                add(panel, row.id, row.text, inChat:true)
+                add(row.panel == nil ? panel:row.topic, row.id, row.text, inChat:true,chatID:"activity-" + row.id)
             }
         }
         for option in history.options {
@@ -193,6 +198,8 @@ struct PanelInbox {
     private var panel: String?
     private var record = Record()
     private(set) var highlights: [String] = []
+    // Only follow a badge when entering its thread. Do not jump as output streams in.
+    private(set) var arrivals = Set<String>()
     var counts: [String: Int] { record.pending.mapValues(\.count).filter { $0.value > 0 } }
 
     mutating func receive(_ feed: PanelFeed, root: URL) {
@@ -203,6 +210,7 @@ struct PanelInbox {
             scope = feed.scope
             panel = nil
             highlights = []
+            arrivals = []
             if let data = try? Data(contentsOf: file), let cached = try? JSONDecoder().decode(Record.self, from: data) {
                 record = cached
             } else {
@@ -210,7 +218,19 @@ struct PanelInbox {
                 changed = true
             }
         }
-        if panel != feed.panel { panel = feed.panel; highlights = [] }
+        if panel != feed.panel {
+            panel = feed.panel
+            highlights = []
+            let pending = record.pending[panel ?? ""] ?? [:]
+            // A turn can have several receipts for one tool. Use its last
+            // visible message, matching the grouped motion review.
+            var targets = [String:String]()
+            for item in updates where pending[item.id] != nil {targets[item.id]="activity-panel-" + item.id}
+            for event in feed.events where pending[event.id] != nil {
+                targets[event.id] = event.chatID ?? (event.inChat ? nil : "activity-panel-" + event.id)
+            }
+            arrivals = Set(targets.values)
+        }
         // A dismissed preview or undone move must not leave a stale task behind.
         if scope.hasPrefix("step/") {
             let current = Set(feed.events.map(\.id))

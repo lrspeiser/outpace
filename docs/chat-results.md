@@ -4,7 +4,22 @@ A conversation is a way to organize work on one design. **Shared CAD** shows the
 
 When there is something different to see, use the tabs above the right pane. In **Testing**, **Test results** shows saved checks from a design session. Select a check to see its evidence, then switch back to the model without leaving the conversation. Earlier experiments can use other positions or interim models. The gap illustration explains contact. The orange band shows the measured interval where two parts first lose their required clearance. A software check alone cannot establish that a physical build works.
 
-Open the conversation where you asked for the work. Select a result to see it on the right. A saved report opens without starting a new model call. **Show tools** opens the corresponding workspace for further work. Settings and prices in the live tools may have changed since the report.
+Open the conversation where you asked for the work. Select a result to see it on the right. A saved report opens without starting a new model call. The action at the bottom opens the corresponding workspace for further work. Settings and prices in the live tools may have changed since the report.
+
+## Follow a new update
+
+A number followed by **new** counts unread updates for this conversation. Open it to jump to a teal highlight. Use **Go to new update** to return after scrolling or **Next new** to move through several. The highlight lasts for the visit. The original message stays in chat. The badge counts reports and replies, so it does not tell you how many checks failed.
+
+Open **Results** to find an older report by action and excerpt. In **Testing**, choose **Test session** when there is more than one. Repeated checks in one turn can cover different pieces or positions. Use **Compare checks** to choose one and search the saved evidence by part or dimension. A partial report can leave questions open.
+
+## Look inside a moving assembly
+
+1. In **Simulation**, choose a motion review in chat or use **Test session** and **Replay**. Read the setup above the model. A saved experiment may use fewer parts or a different position from Shared CAD.
+2. **See through** fades the surrounding parts and frames the travel. Teal marks the moving part or group. Blue marks the other member of a measured pair.
+3. Press **Play** or drag the slider. **Isolate** removes surrounding parts from the view. Choose **Test assembly** to see the original setup. You can also click a part, choose **Hide**, then **Restore** it. **Refit** resets the viewing angle.
+4. For a measured overlap, the red area in the end section shows where the two solids intersect. The drawing represents the measured end position, even while the replay is running.
+
+These controls change the replay view only. The player supports matched, saved single-axis slides and hinges. Contact at the starting position can stop a check before any motion exists to replay. Clearance in a model cannot predict real speed, forces or reliable operation.
 
 | What you want to revisit | Where to look |
 | --- | --- |

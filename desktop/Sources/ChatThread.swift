@@ -85,7 +85,7 @@ struct ChatQueueBar: View {
                 Button {
                     expanded.toggle()
                 } label: {
-                    Label("\(chat.history.queue.count) queued", systemImage: expanded ? "chevron.down" : "chevron.right")
+                    Label("\(chat.history.queue.count) waiting to send", systemImage: expanded ? "chevron.down" : "chevron.right")
                 }.buttonStyle(.plain)
                 Spacer()
                 if chat.queuePaused {
@@ -95,6 +95,7 @@ struct ChatQueueBar: View {
                 }
             }
             if expanded {
+                ReviewHint("Messages send in order after the current reply. Pause the queue to review them first.")
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(chat.history.queue) { row in

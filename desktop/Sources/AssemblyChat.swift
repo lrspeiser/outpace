@@ -189,11 +189,12 @@ struct AssemblyChat: View {
             if !collapsed {
                 if details, let report {
                     ScrollView {
+                        ReviewHint("Review each conflict before combining versions. Return to versions to change a selection.")
                         Text(report.details.joined(separator:"\n") + "\n\n" + AssemblyRecord.scope)
                             .font(.callout).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
                     }.frame(height:148)
                 } else {
-                    Text("Pick submitted versions to check together.").foregroundStyle(.secondary)
+                    Text("Choose one version per subsystem to check fit before combining them.").foregroundStyle(.secondary)
                     ViewThatFits(in:.vertical) {
                         choices.fixedSize(horizontal:false,vertical:true)
                         ScrollView { choices }

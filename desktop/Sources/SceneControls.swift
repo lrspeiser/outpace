@@ -106,7 +106,7 @@ struct SceneControls: View {
                 if state.assemblyColors == .contrast {
                     Circle().fill(Color(nsColor:PartContrast.color(ReviewScene.referenceTint))).frame(width:9,height:9)
                 }
-                Text("References only · excluded from product parts").font(.caption).foregroundStyle(.secondary)
+                Text("Use the eye to show or hide a reference. Expand to locate parts.").font(.caption).foregroundStyle(.secondary)
             }
             ScrollView {
                 VStack(spacing:3) {
@@ -123,7 +123,7 @@ struct SceneControls: View {
                     Button {
                         expanded.toggle()
                     } label: {
-                        Label("Product groups · \(scene.groups.count)",systemImage:expanded ? "chevron.down" : "chevron.right")
+                        Label("Show or isolate groups · \(scene.groups.count)",systemImage:expanded ? "chevron.down" : "chevron.right")
                     }.buttonStyle(.plain).accessibilityIdentifier("product-groups")
                 }
                 Spacer(minLength:2)
@@ -139,7 +139,7 @@ struct SceneControls: View {
                         Button("Develop copy of " + focused.title) { develop(focused) }
                             .lineLimit(1).accessibilityIdentifier("develop-group")
                     } else {
-                        Text("Focus a group, then ask for changes here.").foregroundStyle(.secondary)
+                        Text("Focus isolates a group. Use the eye to hide just that group.").foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button("Full product") { state.focusProduct(nil); state.resetCamera() }

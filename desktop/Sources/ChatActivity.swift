@@ -35,7 +35,7 @@ struct ChatActivityView: View {
         if stopping { return "Stopping" }
         if live && activity.state == "running" { return activity.phase }
         switch activity.state {
-        case "done": return "Last run"
+        case "done": return "Tools used and timing"
         case "failed": return "Run failed"
         case "stopped": return "Stopped"
         default: return "Interrupted"
@@ -75,13 +75,14 @@ struct ChatActivityView: View {
             .popover(isPresented: $details, arrowEdge: .top) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("Chat activity").font(.headline)
+                        Text("Where the time went").font(.headline)
                         Spacer()
                         Text(total).monospacedDigit()
                         CopyControl("Copy activity", text: activity.steps.map {
                             "+\(Self.duration($0.started - activity.started))  \($0.label) · \($0.state)"
                         }.joined(separator: "\n"))
                     }
+                    ReviewHint("Use these timings to find a slow or interrupted step. Return to the chat for its result.")
                     if live { Text(title).foregroundStyle(OutpacePalette.teal) }
                     if activity.count > activity.steps.count {
                         Text("Showing the latest \(activity.steps.count) of \(count)").font(.caption)

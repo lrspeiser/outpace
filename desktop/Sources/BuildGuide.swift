@@ -542,6 +542,8 @@ struct BuildGuidePane: View {
                     ScrollView {
                         VStack(alignment:.leading,spacing:14) {
                             if report.stale { Text(report.stale_reason ?? "The brief changed. Generate an updated guide.").foregroundStyle(.orange) }
+                            Text("How does this go together?").font(.title2.bold())
+                            ReviewHint("Generate a step-by-step guide for this version. Check tools, hardware and access before fastening each part.")
                             Button("Generate build guide",action:start).buttonStyle(.borderedProminent)
                                 .disabled(blocked != nil).accessibilityIdentifier("make-guide-generate")
                             Text(blocked ?? "\(report.items.count) parts-list entries · One chat request. No orders.")

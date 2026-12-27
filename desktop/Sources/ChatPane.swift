@@ -16,6 +16,10 @@ struct CADChatPane: View {
     let activity: [WorkflowActivityRow]
     @ObservedObject var workflow: WorkflowState
     let reviewingHistory: Bool
+    var arrivals=Set<String>()
+    var reviewMotion:((String)->Void)?
+    @State private var targetUpdate:String?
+    @State private var targetTicket=UUID()
     var openCustom:((String)->Void)? = nil
     var placementMode = false
     var showResult: ((ResultLink) -> Void)? = nil
@@ -132,7 +136,7 @@ struct CADChatPane: View {
              || (chat.currentTopic == .make && $0.manufacturing != nil)) &&
                 (version == nil || $0.cadRun == version)
         }, activity.filter { row in
-            (row.topic.id == chat.topic || row.origin == chat.topic) && (version == nil || row.run == version)
+            (row.topic.id == chat.topic || (row.origin == chat.topic && !["Engineering checks","Parts & costs","Sourcing"].contains(row.work?.title ?? ""))) && (version == nil || row.run == version)
         })
     }
 
@@ -156,6 +160,13 @@ struct CADChatPane: View {
     @State private var pickingReference = false
     private let docx = UTType(filenameExtension: "docx") ?? .data
 
+    private func reviewGroups(_ entries:[ChatEntry])->[ReviewBatch] {
+        guard !fullThread,!filesOnly else {return []}
+        return ReviewBatch.grouped(entries.compactMap { entry in
+            guard case .local(let message)=entry, message.topicID==chat.topic else {return nil}
+            return message
+        })
+    }
     private var transcript: [TranscriptEntry] {
         let replies = fullThread ? [:] : chat.history.postedReplies
         let comparison = currentComparison
@@ -164,11 +175,9 @@ struct CADChatPane: View {
         let latest = chat.history.messages.last(where:\.isComparison)?.id
         let document = workflow.key == chat.history.key ? workflow.document : nil
         let entries=thread
-        let grouped=Dictionary(grouping:entries.compactMap { entry -> CADChatMessage? in
-            guard !fullThread,chat.topic=="simulate",case .local(let message)=entry,
-                  message.work?.isSweep==true,message.workTurn != nil else {return nil}
-            return message
-        }) {[$0.workTurn ?? "",$0.cadRun ?? ""]}
+        let batches=reviewGroups(entries)
+        let grouped=Dictionary(uniqueKeysWithValues:batches.map{ ($0.id,$0) })
+        let earlier=Set(batches.flatMap{$0.messages.dropLast().map(\.id)})
         var result = entries.compactMap { entry -> TranscriptEntry? in
             switch entry {
             case .local(let message):
@@ -176,10 +185,19 @@ struct CADChatPane: View {
                 let version = versionTag(message.cadRun).map { "  ·  " + $0 } ?? ""
                 // Project a post into its originating conversation at the same timestamp.
                 // Its destination and All messages still contain just the original.
-                if message.work?.isSweep==true,let turn=message.workTurn,let batch=grouped[[turn,message.cadRun ?? ""]] {
-                    guard batch.last?.id==message.id else {return nil}
-                    return TranscriptEntry(id:entry.id,author:"Outpace · Motion review"+version,
-                        text:WorkResult.sweepSummary(batch.compactMap(\.work)),literal:true)
+                if earlier.contains(message.id) {return nil}
+                if let batch=grouped[message.id],let work=message.work {
+                    if work.isSweep && chat.topic=="simulate" {
+                        let hit=batch.results.compactMap(TravelFinding.init).last
+                        let action=hit.map{"Inspect " + $0.pair} ?? "View motion checks"
+                        let scoped=message.cadRun==nil || message.cadRun==visibleRun
+                        return TranscriptEntry(id:entry.id,author:"Outpace · Motion review"+version,text:batch.summary,literal:true,
+                            button:reviewMotion != nil && scoped ? action:nil,buttonID:"chat-motion-session")
+                    }
+                    if batch.messages.count>1 {
+                        return TranscriptEntry(id:entry.id,author:"Outpace · " + work.title + version,text:batch.summary,literal:true,
+                            button:"Compare \(batch.messages.count) checks",buttonID:"chat-return-result")
+                    }
                 }
                 if let work = message.work, work.simulationRun != nil {
                     let film = work.title == "Feeder comparison"
@@ -189,9 +207,12 @@ struct CADChatPane: View {
                         button:action,buttonID:"chat-simulation")
                 }
                 if let work = message.work {
+                    if work.noCandidate {
+                        return TranscriptEntry(id:entry.id,author:"Outpace · Assembly"+version,text:work.takeaway,literal:true)
+                    }
                     let link = ResultLink(message)
                     let stamp = message.recorded_at.map { "  ·  " + ManufacturingReceipt.timeLabel($0) } ?? ""
-                    return TranscriptEntry(id:entry.id,author:"Outpace · " + work.title + version + stamp,text:work.summary,
+                    return TranscriptEntry(id:entry.id,author:"Outpace · " + work.title + version + stamp,text:work.takeaway,
                                            literal:true,button:link.button(versionTag(link.run)),buttonID:"chat-return-result")
                 }
                 if let receipt = message.manufacturing {
@@ -336,7 +357,7 @@ struct CADChatPane: View {
                 if showResult != nil, event.kind != "request", event.id != "panel-checks/previous" {
                     let link = ResultLink(event)
                     let version = versionTag(event.run).map { "  ·  " + $0 } ?? ""
-                    return TranscriptEntry(id:entry.id,author:label + owner + version,text:event.text,update:update,literal:true,
+                    return TranscriptEntry(id:entry.id,author:label + (event.work?.title ?? owner) + version,text:event.text,update:update,literal:true,
                                            button:link.button(versionTag(link.run)),buttonID:"chat-return-activity")
                 }
                 let available = !update || tools?.versions.contains(where:{ $0.id == event.run }) == true
@@ -352,6 +373,14 @@ struct CADChatPane: View {
         }
         if !filesOnly, here, let error = chat.error {
             result.append(TranscriptEntry(id:"error",author:"Error",text:error))
+        }
+        if !arrivals.isEmpty && !fullThread && !filesOnly {
+            for i in result.indices {
+                result[i].isArrival=arrivals.contains(result[i].id)
+                if result[i].isArrival,let event=activity.first(where:{"activity-" + $0.id==result[i].id}),event.kind=="update" {
+                    result[i].arrivalNote=ResultLink(event).attention
+                }
+            }
         }
         return result
     }
@@ -372,10 +401,16 @@ struct CADChatPane: View {
                 tools.openTopic(.topic(message.topicID))
                 return
             }
+            if chat.topic=="simulate",!fullThread,message.work?.isSweep==true, let turn=message.workTurn,
+               let reviewMotion,message.cadRun==nil || message.cadRun==visibleRun {
+                reviewMotion(turn)
+                return
+            }
             if message.work?.simulationRun != nil { simulationReview=message; return }
             if let showResult, message.work != nil || message.postTurn != nil ||
                 (message.resultTitle != nil && !message.isComparison) {
-                showResult(ResultLink(message))
+                let batch=reviewGroups(thread).first{$0.id==message.id}
+                showResult(ResultLink(message,batch:batch))
                 return
             }
             if let receipt = message.manufacturing {
@@ -668,8 +703,9 @@ struct CADChatPane: View {
 
     private var conversation: some View {
         let rows = transcript
+        let fresh=rows.filter(\.isArrival).map(\.id)
         let saved = rows.filter { $0.destination != nil }
-        let eligible = saved.filter { $0.action != "Return to this CAD version" }
+        let eligible = saved.filter { $0.action != "Return to this CAD version" && $0.buttonID != "chat-motion-session" }
         let next = ChatEntry.latestDestination(in:thread,available:Set(eligible.map(\.id)),run:visibleRun)
         let focus = recommendation(next,rows:rows)
         let title = filesOnly ? "Generated files" : fullThread ? "Project transcript" :
@@ -708,7 +744,7 @@ struct CADChatPane: View {
                 if !saved.isEmpty {
                     Menu {
                         ForEach(saved.reversed()) { row in
-                            Button(row.menuTitle) { openAttachment(row.id) }
+                            Button(row.menuTitle + " · " + String(row.text.prefix(54)).replacingOccurrences(of:"\n",with:" ")) { openAttachment(row.id) }
                         }
                     } label: { Text("Results") }
                         .fixedSize().help("Open an earlier result from this conversation")
@@ -716,7 +752,25 @@ struct CADChatPane: View {
                 }
             }.padding(.horizontal,16).frame(height:52)
             Divider()
-            if !fullThread, let purpose=chat.history.purposeForThread(chat.topic) {
+            if let first=fresh.first {
+                let index=fresh.firstIndex(of:targetUpdate ?? first) ?? 0
+                HStack {
+                    Button {
+                        targetUpdate=fresh[index];targetTicket=UUID()
+                    } label: {
+                        Label(fresh.count==1 ? "Go to new update" : "New update \(index+1) of \(fresh.count)",systemImage:"arrow.down.to.line")
+                    }.buttonStyle(.plain).foregroundStyle(OutpacePalette.teal)
+                    Spacer()
+                    if fresh.count>1 {
+                        Button("Next new") {targetUpdate=fresh[(index+1)%fresh.count];targetTicket=UUID()}
+                    }
+                }.padding(.horizontal,16).padding(.vertical,6).controlSize(.small)
+                 .accessibilityIdentifier("unread-updates")
+            }
+            if filesOnly {
+                ReviewHint("Open a file in Make to check its parts and equipment, or save a copy for your workshop.").padding(12)
+            }
+            if !fullThread, !filesOnly, let purpose=chat.history.purposeForThread(chat.topic) {
                 VStack(alignment:.leading,spacing:4) {
                     Text("Why this matters").font(.caption.bold()).foregroundStyle(OutpacePalette.teal)
                     Text(purpose).font(.callout).fixedSize(horizontal:false,vertical:true)
@@ -734,7 +788,8 @@ struct CADChatPane: View {
                     .padding(16).foregroundStyle(.secondary).textSelection(.enabled)
                 Spacer()
             } else {
-                ChatTranscript(identity:identity, entries:rows, references:workflow.key == chat.history.key ? workflow.document.attachments : [], action:openAttachment, toggleReply:expandReply, makeModel:tools?.makeModel, expand:tools?.expand,
+                ChatTranscript(identity:identity, entries:rows,
+                    jump:fresh.contains(targetUpdate ?? "") ? targetUpdate:fresh.first,ticket:targetTicket,references:workflow.key == chat.history.key ? workflow.document.attachments : [], action:openAttachment, toggleReply:expandReply, makeModel:tools?.makeModel, expand:tools?.expand,
                     reuse:chat.draft.isEmpty && !fullThread ? { chat.draft = $0 } : nil,
                     choose:{ key, label in
                         chat.prefer(key,label:label,provider:provider,model:selectedModel,

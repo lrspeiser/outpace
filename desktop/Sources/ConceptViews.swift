@@ -114,7 +114,7 @@ struct EnvironmentDescription: View {
     var body: some View {
         let title = firstPoint(report.job)
         if report.setting?.isEmpty == false || report.interfaces?.isEmpty == false || report.job != title {
-            Takeaway(title:title) {
+            Takeaway(title:title,note:"Check where it’s used and what it touches") {
                 if title != report.job {Text(report.job).font(.callout)}
                 if let setting=report.setting, !setting.isEmpty {
                     Label(setting,systemImage:"mappin.and.ellipse").font(.callout).foregroundStyle(.secondary)
@@ -137,6 +137,7 @@ struct EnvironmentLimits: View {
                 Spacer()
                 CopyControl("Copy entire environment",text:report.copied(units))
             }
+            ReviewHint("Open a limit to see where it came from. Confirm any assumptions that could rule out a design.")
             ForEach(report.limits.indices,id:\.self) { i in
                 let limit=report.limits[i]
                 let value=limit.value(units)
@@ -374,6 +375,7 @@ struct ConceptGallery: View {
                 Spacer()
                 CopyControl("Copy comparison",text:([review.summary]+review.concepts.map(\.copied)).joined(separator:"\n\n"))
             }
+            ReviewHint("Compare what each idea gains and gives up against your top priority.")
             if review.summary.count > 150 && choose != nil {
                 Takeaway(title:firstPoint(review.summary)) {
                     Text(review.summary).font(.callout).foregroundStyle(.secondary)

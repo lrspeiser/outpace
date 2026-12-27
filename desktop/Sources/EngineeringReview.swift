@@ -189,7 +189,7 @@ struct EngineeringPanel: View {
             }
         }
         if let removed = result.removed_occurrences, !removed.isEmpty {
-            DisclosureGroup("Removed · review omissions") { Text(removed.joined(separator:", ")).textSelection(.enabled) }
+            DisclosureGroup("Check which removed parts are still needed") { Text(removed.joined(separator:", ")).textSelection(.enabled) }
         }
         if let resolved = result.repaired_pairs {
             ForEach(resolved.indices,id:\.self) { i in
@@ -215,7 +215,8 @@ struct EngineeringPanel: View {
                 }
             }
             if let difference = result.difference, let total = difference.total {
-                DisclosureGroup("Changed parts (\(total))") {
+                DisclosureGroup("Locate changed parts (\(total))") {
+                    ReviewHint("Select a change to see it in the model. Check for unintended changes nearby.")
                     ForEach(difference.changes.indices,id:\.self) { index in
                         let item = difference.changes[index]
                         Button(item.occurrence + " · " + item.changes.joined(separator:", ")) { highlight([item.occurrence]) }
@@ -229,7 +230,8 @@ struct EngineeringPanel: View {
         if !result.checks.isEmpty {
             Divider()
             let passed = result.checks.filter { $0.status == "passed" }.count
-            DisclosureGroup("Calculations · \(passed)/\(result.checks.count) passed") {
+            DisclosureGroup("Checks · \(passed)/\(result.checks.count) passed") {
+            ReviewHint(passed==result.checks.count ? "Check the assumptions before relying on these results." : "Start with the flagged results. Confirm their inputs before changing the part.")
             ForEach(result.checks.indices,id:\.self) { i in
                 let check = result.checks[i]
                 Label(check.label, systemImage: check.status == "passed" ? "checkmark.circle" : "exclamationmark.triangle")
@@ -263,7 +265,8 @@ struct EngineeringPanel: View {
             }
             Button("Draft power check in Chat") { ask("Use the current CAD wiring plan to review DC power. Ask for missing inputs one at a time and save the scenario when complete.") }.buttonStyle(.link)
             if !data.addresses.isEmpty {
-                DisclosureGroup("Proposed CAN addresses") {
+                DisclosureGroup("Check device IDs on the CAN bus") {
+                    ReviewHint("These suggested addresses let the controller tell devices apart. Check them against the installed IDs.")
                     ForEach(data.addresses,id:\.device) { row in
                         HStack { Text(row.device); Spacer(); Text(row.suggested_id) }
                     }

@@ -177,7 +177,9 @@ struct WorkspaceRail: View {
                 } else if here && !files && !selected && !current.history.draft(in:id).isEmpty {
                     Image(systemName:"pencil").help("Unsent draft")
                 } else if count > 0 {
-                    Text(count > 99 ? "99+" : count.formatted()).font(.caption.bold()).foregroundStyle(OutpacePalette.teal)
+                    Text((count > 99 ? "99+" : count.formatted()) + " new").font(.caption.bold())
+                        .foregroundStyle(OutpacePalette.teal).fixedSize()
+                        .accessibilityLabel("\(count) unread updates")
                 }
             }.padding(.leading,11).padding(.trailing,9).frame(maxWidth:.infinity,minHeight:33,alignment:.leading)
                 .foregroundStyle(selected ? OutpacePalette.teal : Color.primary)
@@ -190,7 +192,7 @@ struct WorkspaceRail: View {
         }.buttonStyle(.plain).disabled(!here && !canChange)
             .accessibilityIdentifier((here ? "" : row.id+"/") + (files ? "generated-files" : "panel-"+id))
             .accessibilityAddTraits(selected ? .isSelected : [])
-            .help(title+" · "+row.title)
+            .help(count>0 ? "Go to the highlighted updates in " + title : title+" · "+row.title)
     }
 
     private func project(_ node:ProjectNode, saved:ProjectThreads?, duplicate:Bool) -> some View {

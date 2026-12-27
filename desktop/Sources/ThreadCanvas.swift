@@ -30,7 +30,7 @@ extension CADChatHistory {
         case .purchasing: return "Identify what to order and check quantities, cost and fit before committing."
         case .history: return "Trace what changed between versions and decide which version to keep developing."
         case .make: return "Prepare files for your equipment and check what is ready to build."
-        case .design: return designLink?.purpose
+        case .design: return designLink?.purpose ?? (viewedRun==nil ? nil : "This is the shared model. Select a part to inspect it or describe the change you want to try.")
         case .files: return nil
         }
     }
@@ -114,13 +114,45 @@ struct CheckSession {
     let key:CADProjectKey
     let design:String
     let run:String?
+    let locationRun:String?
+    var earlierLocation:Bool {locationRun != nil && locationRun != run}
     let previews:Set<String>
-    init?(_ history:CADChatHistory, topic:String, run:String?) {
+    struct SessionOption:Identifiable {
+        let id,title:String
+    }
+    let turn:String
+    let options:[SessionOption]
+    init?(_ history:CADChatHistory, topic:String, run:String?, requested:String?=nil) {
         guard topic=="checks" || topic=="simulate" else {return nil}
         let matching=history.messages.filter { $0.topicID==topic && ($0.cadRun == nil || $0.cadRun==run) }
-        guard let last=matching.last(where: { $0.work != nil || $0.postTurn != nil }) else {return nil}
-        let turn=last.postTurn ?? last.workTurn
-        guard let turn else {return nil}
+        let byTurn=Dictionary(grouping:history.messages.filter {
+            $0.workTurn != nil && $0.work != nil && ($0.cadRun == nil || $0.cadRun==run) &&
+            ($0.topicID==topic || (topic=="checks" && $0.work?.tool=="preview_sweep"))
+        },by:{$0.workTurn ?? ""})
+        // An early sweep may predate its completed CAD. A later version
+        // must still be able to open the original test from Simulation.
+        let links=history.messages.filter {
+            topic=="checks" && requested != nil && $0.topicID=="simulate" &&
+            $0.workTurn==requested && $0.cadRun==nil && $0.work?.tool=="preview_sweep"
+        }
+        var included=Set<String>()
+        let available=(matching + links).reversed().compactMap {message -> SessionOption? in
+            guard let key=message.postTurn ?? message.workTurn,let list=byTurn[key],
+                  included.insert(key).inserted else {return nil}
+            let time=message.recorded_at.map{Date(timeIntervalSince1970:$0).formatted(date:.abbreviated,time:.shortened)}
+            let motion=list.compactMap(\.work).filter(\.isSweep)
+            let title:String
+            if let hit=motion.compactMap(TravelFinding.init).last {
+                title=(hit.overlap ? "Overlap · ":"Clearance · ") + hit.pair
+            } else if topic=="checks",list.contains(where:{$0.work?.tool=="inspect_design_goals"}) {title="Fit and access"}
+            else if !motion.isEmpty {title="Motion checks · \(motion.count)"}
+            else {title=list.last?.work?.title ?? "Checks"}
+            return SessionOption(id:key,title:title + (time.map{" · " + $0} ?? ""))
+        }
+        guard let chosen=available.first(where:{$0.id==requested}) ?? available.first else {return nil}
+        let turn=chosen.id
+        self.turn=turn
+        options=available
         self.topic=topic
         design=history.projectName
         key=history.key
@@ -128,11 +160,10 @@ struct CheckSession {
         previews=Set(history.messages.compactMap { $0.iteration?.id } + history.options.map(\.id) + [run].compactMap{$0})
         purpose=history.purposeForThread(topic)
         report=matching.last { $0.postTurn==turn }
-        cases=history.messages.filter {
-            $0.workTurn==turn && $0.work != nil && ($0.cadRun == nil || $0.cadRun==run) &&
-            ($0.topicID==topic || (topic=="checks" && $0.work?.tool=="preview_sweep"))
-        }
+        cases=byTurn[turn] ?? []
         guard !cases.isEmpty else {return nil}
+        let owners=Set(history.messages.filter{$0.postTurn==turn && $0.topicID=="checks"}.compactMap(\.cadRun))
+        locationRun=cases.contains(where:{$0.work?.isSweep==true && $0.cadRun==nil}) && owners.count==1 ? owners.first:run
         travel=cases.reversed().compactMap { $0.work.flatMap(TravelFinding.init) }.first
     }
 }
@@ -142,6 +173,7 @@ struct CheckSessionView: View {
     let title:String
     var model:ReviewScene?=nil
     let open:(ResultLink)->Void
+    var selectTurn:((String)->Void)?
 
     var body:some View {
         ScrollView {
@@ -149,6 +181,15 @@ struct CheckSessionView: View {
                 VStack(alignment:.leading,spacing:5) {
                     Text(session.design).font(.callout.bold()).foregroundStyle(OutpacePalette.teal)
                     Text(title).font(.title2.bold())
+                }
+                if session.options.count>1,let selectTurn {
+                    Picker("Test session",selection:Binding(get:{session.turn},set:selectTurn)) {
+                        ForEach(session.options) { row in Text(row.title).tag(row.id) }
+                    }.accessibilityIdentifier("test-session")
+                }
+                if session.earlierLocation {
+                    Label("Earlier test setup · Shared CAD is a different version.",systemImage:"clock.arrow.circlepath")
+                        .foregroundStyle(.secondary).font(.callout)
                 }
                 if session.topic=="simulate" && !session.sweeps.isEmpty {
                     MotionPlayerView(session:session,model:model).id(session.sweeps.map(\.id))
@@ -159,16 +200,23 @@ struct CheckSessionView: View {
                 if let report=session.report,let first=report.text.components(separatedBy:"\n\n").first {
                     Text(String(first).replacingOccurrences(of:"**",with:"")).fixedSize(horizontal:false,vertical:true)
                 }
-                if session.travel==nil && session.sweeps.isEmpty,let purpose=session.purpose { Text(purpose) }
-                ForEach(session.cases.filter{$0.work?.isSweep != true}.reversed()) { row in
-                    if let result=row.work {
+                if session.travel==nil && !session.sweeps.isEmpty && session.topic=="checks" {
+                    Text(WorkResult.sweepSummary(session.sweeps.compactMap(\.work))).font(.headline)
+                }
+                if session.travel==nil && session.sweeps.isEmpty {
+                    ReviewHint("These checks may cover different test pieces. Open a result to see what was actually measured before applying it to the full design.")
+                }
+                ForEach(ReviewBatch.grouped(session.cases.filter{$0.work?.isSweep != true}).reversed()) { batch in
+                    if let row=batch.messages.last,let result=row.work {
                         VStack(alignment:.leading,spacing:6) {
                             Text(result.title).font(.headline)
-                            Text(result.summary).fixedSize(horizontal:false,vertical:true)
-                            if result.fields.contains(where:{$0.value != result.summary}) {
-                                Button("View \(result.title.lowercased()) evidence"){open(ResultLink(row))}
+                            Text(batch.summary).fixedSize(horizontal:false,vertical:true)
+                            ReviewHint(result.guidance(.topic(session.topic)))
+                            Button(batch.messages.count>1 ? "Compare \(batch.messages.count) checks" : result.evidenceTitle){
+                                open(ResultLink(row,batch:batch))
                             }
-                        }
+                        }.padding(12).frame(maxWidth:.infinity,alignment:.leading)
+                            .background(Color.secondary.opacity(0.07),in:RoundedRectangle(cornerRadius:10))
                     }
                 }
                 if !session.sweeps.isEmpty {

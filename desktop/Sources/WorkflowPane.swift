@@ -99,9 +99,9 @@ struct WorkflowPane: View {
                         && $0.studyRow == nil && $0.id != visibleRun && !$0.sample
                     }
                     if !related.isEmpty {
-                        Menu("Other project checks") {
+                        Menu("Open a previous check") {
                             ForEach(related) { item in
-                                Button(item.subtitle + " · " + String(item.id.prefix(6))) { view(item.id) }
+                                Button(item.title + " · " + item.subtitle) { view(item.id) }
                             }
                         }
                     }
@@ -166,8 +166,14 @@ struct WorkflowPane: View {
                     if let vendorFit { VendorFitPane(fit: vendorFit, highlight: highlight) }
                     if !concepts.isEmpty {
                         cadList
-                        DisclosureGroup("Manufacturing plans") { manufacturing }
-                        DisclosureGroup("Failure & validation") { failures }
+                        DisclosureGroup("Compare how to make each option") {
+                            ReviewHint("Check the material and process against your equipment before choosing a design.")
+                            manufacturing
+                        }
+                        DisclosureGroup("What could fail and how to test it") {
+                            ReviewHint("Start with the failure that would prevent the product doing its job. Confirm how to detect it.")
+                            failures
+                        }
                     } else if vendorFit == nil && visibleRun == nil {
                         Text("Open a result to inspect fit, geometry, or analysis.").foregroundStyle(.secondary)
                     }
@@ -224,7 +230,7 @@ struct WorkflowPane: View {
                 if chat.history.openingRequest == nil && workflow.document.notes.isEmpty {
                     Text("Your first message starts the project brief.").foregroundStyle(.secondary)
                 } else if let request=chat.history.openingRequest,chat.history.goalBrief == nil {
-                    DisclosureGroup("Original request") {Text(request).font(.callout).textSelection(.enabled)}
+                    DisclosureGroup("Compare with your original request") {Text(request).font(.callout).textSelection(.enabled)}
                 }
                 if chat.history.openingRequest != nil || !workflow.document.notes.isEmpty {
                     Button("Review constraints",systemImage:"map") {
@@ -256,7 +262,7 @@ struct WorkflowPane: View {
             let notes = workflow.document.notes.isEmpty ? (chatBrief ?? "") : workflow.document.notes
             if !notes.isEmpty {
                 HStack {
-                    DisclosureGroup("Full brief") { Text(notes).font(.callout).textSelection(.enabled) }
+                    DisclosureGroup("Check the full brief for missing requirements") { Text(notes).font(.callout).textSelection(.enabled) }
                     CopyControl("Copy brief",text:notes)
                 }
             }
@@ -430,6 +436,7 @@ struct WorkflowPane: View {
             ForEach(options) { option in
                 let concept = concepts.first { links[$0.id]?.run == option.id }
                 DisclosureGroup(concept?.name ?? option.label) {
+                    ReviewHint("Compare fit and tradeoffs before choosing this version.")
                     if let concept { conceptDetails(concept) }
                     if !concepts.isEmpty {
                         Button("Open in Design",systemImage:"cube") { view(option.id) }
@@ -457,7 +464,7 @@ struct WorkflowPane: View {
                         if !tradeoffs.cons.isEmpty { detail("Tradeoffs", tradeoffs.cons.joined(separator: " · ")) }
                     }
                     if let evidence = option.goal_evidence, !evidence.isEmpty {
-                        DisclosureGroup("Ranked goals") {
+                        DisclosureGroup("How well does this meet the top goals?") {
                             ForEach(evidence,id:\.rank) { row in
                                 Text("\(row.rank) · "+row.outcome+" · "+row.status)
                                 Text(row.details.isEmpty ? row.test : row.details.joined(separator:" · ")).font(.caption)
@@ -466,7 +473,7 @@ struct WorkflowPane: View {
                     }
                     if let problem = option.review_unavailable { Text(problem).foregroundStyle(.orange) }
                     if let checks = option.brief_checks, !checks.checks.isEmpty {
-                        DisclosureGroup("Requirement checks") {
+                        DisclosureGroup("Check which requirements still need proof") {
                             ForEach(checks.checks.indices, id: \.self) { index in
                                 let check = checks.checks[index]
                                 Text(check.label + " · " + check.status.capitalized + "\n" + check.detail)

@@ -85,12 +85,42 @@ import SceneKit
         history.messages.insert(.init(role:"assistant",text:"Review",topic:"simulate",work:work,workTurn:"test"),at:1)
         precondition(CheckSession(history,topic:"checks",run:nil)?.travel?.low==2.5)
         precondition(CheckSession(history,topic:"parts",run:nil)==nil)
+        history.messages[3].cadRun="prior"
+        let early=CheckSession(history,topic:"checks",run:"next",requested:"test")
+        precondition(early?.locationRun=="prior" && early?.report==nil && early?.earlierLocation==true)
         history.messages[1].cadRun="prior"
         precondition(CheckSession(history,topic:"checks",run:"next")==nil)
+        for tab in Inspector.allCases {precondition(!tab.guidance.isEmpty)}
+        for panel in WorkspacePanel.allCases {precondition(!panel.attention.isEmpty)}
+        var pending=PanelInbox()
+        let inboxRoot=dest.appendingPathComponent("inbox")
+        var feed=PanelFeed(scope:"test/one",panel:"design")
+        pending.receive(feed,root:inboxRoot)
+        feed.add(.parts,"bill","Parts",run:"v1")
+        feed.add(.checks,"work-a/fit","Fit",inChat:true,chatID:"chat-earlier")
+        feed.add(.checks,"work-a/fit","Fit",inChat:true,chatID:"chat-latest")
+        pending.receive(feed,root:inboxRoot)
+        precondition(pending.arrivals.isEmpty && pending.counts==["parts":1,"checks":1])
+        var reopened=PanelInbox()
+        reopened.receive(PanelFeed(scope:feed.scope,panel:"checks",events:feed.events),root:inboxRoot)
+        precondition(reopened.arrivals==["chat-latest"] && reopened.counts==["parts":1])
+        reopened.receive(PanelFeed(scope:feed.scope,panel:"parts",events:feed.events),root:inboxRoot)
+        precondition(reopened.arrivals==["activity-panel-parts/bill"] && reopened.counts.isEmpty)
+        reopened.receive(PanelFeed(scope:"test/two",panel:"parts"),root:inboxRoot)
+        precondition(reopened.arrivals.isEmpty)
+        var probes=[CADChatMessage]()
+        for status in ["blocked","clear","blocked"] {
+            let data=WorkResult(tool:"inspect_design_goals",title:"Probe",summary:status,fields:[.init("Access · Status",status)])
+            probes.append(CADChatMessage(role:"assistant",text:"Probe",cadRun:"v1",topic:"checks",work:data,workTurn:"turn"))
+        }
+        precondition(ReviewBatch.grouped(probes).first?.summary.contains("2 touched")==true)
+        probes[1].cadRun="v2";probes[2].workTurn="other"
+        precondition(ReviewBatch.grouped(probes).count==3)
         if let path=ProcessInfo.processInfo.environment["OUTPACE_SAVED_TEST_CHAT"] {
             let saved=try JSONDecoder().decode(CADChatHistory.self,from:Data(contentsOf:URL(fileURLWithPath:path)))
             let topic="checks"
-            guard let evidence=CheckSession(saved,topic:topic,run:saved.viewedRun) else {throw CocoaError(.fileReadCorruptFile)}
+            let turn=saved.messages.last(where:{$0.work.flatMap(TravelFinding.init)?.overlap==true && $0.topicID=="simulate" && ($0.cadRun==nil || $0.cadRun==saved.viewedRun)})?.workTurn
+            guard let evidence=CheckSession(saved,topic:topic,run:saved.viewedRun,requested:turn) else {throw CocoaError(.fileReadCorruptFile)}
             var model:ReviewScene?
             if let dir=ProcessInfo.processInfo.environment["OUTPACE_TEST_BUNDLES"],let run=saved.viewedRun {
                 let src=URL(fileURLWithPath:dir,isDirectory:true)
@@ -115,9 +145,28 @@ import SceneKit
                 guard let item=ReviewItem.load(folder:folder.appendingPathComponent(run),sample:false) else {throw CocoaError(.fileReadCorruptFile)}
                 model=try ReviewScene(data:item.checkedViewer())
                 guard let record=MotionEvidence.load(evidence,root:folder),record.section != nil else {throw CocoaError(.fileReadCorruptFile)}
-                let recordings=MotionPlayback.choices(evidence,root:folder)
+                let sessions=evidence.options.compactMap { CheckSession(saved,topic:"simulate",run:run,requested:$0.id) }.filter{!$0.sweeps.isEmpty}
+                let recordings=sessions.flatMap {MotionPlayback.choices($0,root:folder)}
                 print("Replay choices",recordings.map(\.title))
                 if record.joint != nil {precondition(!recordings.isEmpty)}
+                for replay in recordings {
+                    guard let target=ReviewItem.load(folder:folder.appendingPathComponent(replay.record.preview),sample:false) else {throw CocoaError(.fileReadCorruptFile)}
+                    let source=try ReviewScene(data:target.checkedViewer())
+                    let clone=ReviewScene(guide:source,parts:Set(source.names),separated:false)!
+                    let nodes=clone.scene.rootNode.childNodes.filter{$0.geometry != nil}
+                    replay.reveal(in:clone,mode:.inside,hidden:[],aspect:1.8,reset:true)
+                    for node in nodes {
+                        let focus=replay.focus.contains(node.name ?? "")
+                        precondition(!node.isHidden && (node.geometry?.firstMaterial?.transparency==1)==focus)
+                    }
+                    let camera=clone.camera.simdTransform
+                    replay.reveal(in:clone,mode:.only,hidden:[],aspect:1.8,reset:false)
+                    precondition(nodes.filter{!$0.isHidden}.count==replay.focus.count)
+                    precondition(simd_equal(camera,clone.camera.simdTransform))
+                    replay.reveal(in:clone,mode:.solid,hidden:[],aspect:1.8,reset:true)
+                    precondition(nodes.allSatisfy{!$0.isHidden && $0.geometry?.firstMaterial?.transparency==1})
+                    precondition(source.scene.rootNode.childNodes.allSatisfy{!$0.isHidden || $0.geometry==nil})
+                }
                 print("Matching section",record.label,"location available",record.canLocate)
             }
             let window=NSWindow(contentRect:NSRect(x:-4000,y:-4000,width:680,height:900),styleMask:[.borderless],backing:.buffered,defer:false)

@@ -36,7 +36,23 @@ As checked December 16, 2026, [GitHub Releases](https://docs.github.com/en/repos
 
 <a id="share-a-native-project-in-outpace-01933"></a>
 
-## Share a native project in Outpace 0.19.35
+<a id="share-a-native-project-in-outpace-01935"></a>
+
+## Share an editable project between Macs
+
+Connecting a repository under **Settings → Connections** lets Outpace read source material. To edit the same design on two Macs, use **Projects → … → Share project…**. It creates a separate private project repository. Connecting the original source on a second Mac is a separate choice.
+
+### Before you share
+
+- If you see **Preview only**, open Testing and check which results are missing. The conversation may have a project-specific name. Resolve the checks, review the design and choose **Apply this option** when you intend to save that version on main. A local preview alone cannot be shared this way.
+- Share only material that everyone in the project may receive. Review the design history and brief, and decide whether to include original attachments and future uploads. Recipients need their own authorization for connected sources.
+
+### Your second Mac
+
+1. On the first Mac, open the saved design on main, choose **Projects → … → Share project…** and sign in to GitHub if prompted. Choose **Create private project** once and note the repository name.
+2. On the second Mac, connect your AI provider. Choose **Projects → … → Shared with me…**, sign in to the same GitHub account and choose **Refresh list**. Select the shared repository or enter its full name and choose **Request access**. You do not need to invite yourself.
+3. Compare the full device fingerprints on both machines. On the first Mac open the shared project, choose **Refresh**, then **Approve Mac** for the matching request. On the second choose **Refresh** and **Sync now**.
+4. Sync before switching Macs. Optional automatic sync runs while the design is open and idle. If both copies changed, review the conflict before choosing which version to keep on main.
 
 Project sharing is optional and experimental. **Share** exchanges accepted CAD revisions, brief notes and optionally the original brief attachments. It uses your GitHub identity and the signed Grotto Link helper on your Mac. You can continue working while a collaborator is offline. Neither person needs to host a server or turn on compute sharing.
 

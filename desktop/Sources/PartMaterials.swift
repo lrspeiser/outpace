@@ -86,7 +86,7 @@ struct PartMaterials: View {
         VStack(alignment:.leading,spacing:8) {
             HStack {
                 Button { expanded.toggle() } label: {
-                    Label("Parts & materials",systemImage:expanded ? "chevron.down" : "chevron.right")
+                    Label("Check materials by part",systemImage:expanded ? "chevron.down" : "chevron.right")
                         .font(.headline)
                 }.buttonStyle(.plain).accessibilityIdentifier("make-materials")
                 Spacer()

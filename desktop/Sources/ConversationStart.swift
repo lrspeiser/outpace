@@ -53,11 +53,15 @@ struct ConversationSummary:View {
                 }
                 if let review=document.review, !document.reviewNeedsUpdate {
                     Text(review.summary).font(.headline)
+                    if !review.requirements.isEmpty {ReviewHint("Check how each requirement will be tested and where it came from.")}
                     ForEach(review.requirements.indices,id:\.self) { i in
                         let row=review.requirements[i]
-                        DisclosureGroup(row.statement) {
-                            Text([row.acceptance,row.source].filter{!$0.isEmpty}.joined(separator:"\n"))
-                                .font(.callout).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
+                        if row.acceptance.isEmpty && row.source.isEmpty {Text(row.statement)}
+                        else {
+                            DisclosureGroup(row.statement) {
+                                Text([row.acceptance,row.source].filter{!$0.isEmpty}.joined(separator:"\n"))
+                                    .font(.callout).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
+                            }
                         }
                     }
                     if !review.concepts.isEmpty,let compare {

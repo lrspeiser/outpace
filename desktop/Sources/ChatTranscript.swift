@@ -29,6 +29,8 @@ struct TranscriptEntry: Equatable, Identifiable {
     var expanded = false
     var button: String?
     var buttonID = ""
+    var isArrival = false
+    var arrivalNote:String?
 
     var source: String { author + "\n" + text }
 }
@@ -36,6 +38,8 @@ struct TranscriptEntry: Equatable, Identifiable {
 struct ChatTranscript: NSViewRepresentable {
     let identity: String
     let entries: [TranscriptEntry]
+    var jump:String?
+    var ticket:UUID?
     var references: [WorkflowFile] = []
     let action: (String) -> Void
     let toggleReply: (String) -> Void
@@ -91,6 +95,7 @@ struct ChatTranscript: NSViewRepresentable {
         view.reuse = reuse
         view.choose = choose
         view.render(entries, identity: identity)
+        view.requestJump(jump,ticket:ticket)
     }
 }
 
@@ -178,6 +183,36 @@ private final class TranscriptScroll: NSScrollView {
     var expand: ((ExpandedVisual)->Void)?
     private var panels = [Int:NSView]()
     private var pendingScroll = false
+    private var jumpID:String?
+    private var jumpTicket:UUID?
+    private var jumpPending=false
+    func requestJump(_ id:String?,ticket:UUID?) {
+        if jumpID != id || ticket != jumpTicket {
+            jumpID=id;jumpTicket=ticket
+            jumpPending=id != nil
+            if jumpPending {visualAnchor=nil;enclosingScrollView?.needsLayout=true}
+        }
+    }
+
+    override func drawBackground(in rect:NSRect) {
+        super.drawBackground(in:rect)
+        guard let layoutManager else {return}
+        for i in rows.indices where rows[i].isArrival && offsets.indices.contains(i) {
+            let end=i+1<offsets.count ? offsets[i+1] : (textStorage?.length ?? 0)
+            guard end>offsets[i], end<=string.utf16.count else {continue}
+            let first=layoutManager.glyphIndexForCharacter(at:offsets[i])
+            let last=layoutManager.glyphIndexForCharacter(at:end-1)
+            let top=layoutManager.lineFragmentRect(forGlyphAt:first,effectiveRange:nil).minY+textContainerOrigin.y-4
+            let bottom=layoutManager.lineFragmentRect(forGlyphAt:last,effectiveRange:nil).maxY+textContainerOrigin.y+2
+            let box=NSRect(x:5,y:top,width:max(1,bounds.width-10),height:bottom-top)
+            guard rect.intersects(box) else {continue}
+            let ink=NSColor(OutpacePalette.teal)
+            ink.withAlphaComponent(0.12).setFill()
+            NSBezierPath(roundedRect:box,xRadius:7,yRadius:7).fill()
+            ink.setFill()
+            NSBezierPath(roundedRect:NSRect(x:5,y:top,width:3,height:bottom-top),xRadius:1.5,yRadius:1.5).fill()
+        }
+    }
     private var followReplies = true
     private var lastSize = CGSize.zero
 
@@ -371,7 +406,13 @@ private final class TranscriptScroll: NSScrollView {
         // message. Stay at the latest answer until the reader scrolls up.
         let resize = lastSize != size
         lastSize = size
-        if let anchor = visualAnchor, let index = rows.firstIndex(where: { $0.id == anchor.id }),
+        if jumpPending, size.height>1,let id=jumpID,let i=rows.firstIndex(where:{$0.id==id}) {
+            let first=layoutManager.glyphIndexForCharacter(at:offsets[i])
+            let y=layoutManager.lineFragmentRect(forGlyphAt:first,effectiveRange:nil).minY+textContainerOrigin.y-12
+            jumpPending=false;pendingScroll=false
+            scroll(NSPoint(x:0,y:max(0,min(height-size.height,y))))
+            followReplies=visibleRect.maxY>=height-40
+        } else if let anchor = visualAnchor, let index = rows.firstIndex(where: { $0.id == anchor.id }),
            let panel = panels[index] {
             let y = max(0,min(height-size.height,panel.frame.minY-anchor.inset))
             if abs(visibleRect.minY-y) > 0.5 { scroll(NSPoint(x:0,y:y)) }
@@ -421,10 +462,14 @@ private final class TranscriptScroll: NSScrollView {
             heading.paragraphSpacing = 6
             heading.tailIndent = -55
             heading.minimumLineHeight = 18
-            let color = row.mine ? NSColor(OutpacePalette.teal) : NSColor.secondaryLabelColor
-            storage.append(NSAttributedString(string:row.author+"\n",attributes:[
+            let color = row.mine || row.isArrival ? NSColor(OutpacePalette.teal) : NSColor.secondaryLabelColor
+            storage.append(NSAttributedString(string:(row.isArrival ? "New  ·  " : "") + row.author+"\n",attributes:[
                 .font:NSFont.systemFont(ofSize:12,weight:.semibold), .foregroundColor:color, .paragraphStyle:heading]))
             storage.append(Self.body(row))
+            if let note=row.arrivalNote {
+                storage.append(NSAttributedString(string:"\n"+note,attributes:[
+                    .font:NSFont.systemFont(ofSize:12,weight:.medium),.foregroundColor:NSColor(OutpacePalette.teal)]))
+            }
             // The trailing separator belongs to this row, including on incremental updates.
             storage.append(NSAttributedString(string:"\n"))
             addControl(i,title:"Copy message",symbol:"doc.on.doc",action:#selector(copyRow(_:)))
@@ -477,7 +522,9 @@ private final class TranscriptScroll: NSScrollView {
                     if receipt.printFile != nil { addRowControl(i,"Open in Bambu Studio","chat-open-bambu") }
                     addRowControl(i,"All files…","chat-export-formats",more:true)
                 }
-            } else if row.buttonID == "chat-simulation", let title = row.button {
+            } else if (row.buttonID == "chat-simulation" || row.buttonID == "chat-motion-session" ||
+                       (row.isArrival && ["chat-return-activity","chat-return-result"].contains(row.buttonID))),
+                      let title = row.button {
                 let bar = NSMutableParagraphStyle()
                 bar.minimumLineHeight = 34
                 storage.append(NSAttributedString(string:"\n",attributes:[.paragraphStyle:bar]))
@@ -486,7 +533,7 @@ private final class TranscriptScroll: NSScrollView {
                 let bar = NSMutableParagraphStyle()
                 bar.minimumLineHeight = 34
                 storage.append(NSAttributedString(string:"\n",attributes:[.paragraphStyle:bar]))
-                addRowControl(i,row.expanded ? "Show less" : "Show details","chat-expand-reply",more:true)
+                addRowControl(i,row.expanded ? "Show less" : "Read full reply","chat-expand-reply",more:true)
             } else if row.destination == nil, let title = row.action {
                 addControl(i,title:title,symbol:row.symbol,action:#selector(openRow(_:)))
             }

@@ -130,6 +130,7 @@ final class OutpaceWorkspace: StudioWorkspace {
     @Published var wireSource: String?
     var stepView: JSONObject = [:]
     @Published var unread: [String: Int] = [:]
+    @Published private(set) var arrivals = Set<String>()
     @Published var visibleChanges: [String] = []
     private var inbox = PanelInbox()
     @Published private(set) var topicUpdates: [TopicUpdate] = []
@@ -144,6 +145,7 @@ final class OutpaceWorkspace: StudioWorkspace {
     func receiveChanges(_ feed: PanelFeed) {
         inbox.receive(feed, root: AppPaths.workspace.appendingPathComponent("desktop/panel-activity"))
         if topicUpdates != inbox.updates { topicUpdates = inbox.updates }
+        if arrivals != inbox.arrivals {arrivals=inbox.arrivals}
         if unread != inbox.counts { unread = inbox.counts }
         if visibleChanges != inbox.highlights { visibleChanges = inbox.highlights }
     }
@@ -308,7 +310,8 @@ struct ReviewWindow: View {
     }
 
     private var changeFeed: PanelFeed? {
-        let reading = workspace.panel?.id ?? (chatWorkspace ? chat.topic : nil)
+        let reading = workspace.page == .assembly ? (workspace.placementChat.customID ?? workspace.panel?.id) :
+            (chatWorkspace ? chat.topic:workspace.panel?.id)
         var feed = PanelFeed(scope:selectedFile,panel:workspace.chatView == .files ? nil : reading)
         if workspace.page == .assembly {
             guard workspace.openingTitle == nil, let info = workspace.inspection else { return nil }
@@ -321,11 +324,12 @@ struct ReviewWindow: View {
                         estimate: parts.estimate?.run == run ? parts.estimate : nil,
                         checks: engineering.review?.run == run ? engineering.review : nil)
             for row in workflow.externalResults {
-                feed.add(row.topic,row.id,row.text,run:row.run,inChat:true)
+                feed.add(row.topic,row.id,row.text,run:row.run,inChat:true,chatID:"activity-" + row.id)
             }
             if !chat.running, let turn = chat.history.turn, let message = chat.history.messages.last,
-               message.role == "assistant", message.topic != nil {
-                feed.add(.topic(message.topic), "reply-" + turn, "New reply", inChat:true)
+               message.role == "assistant", message.topic != nil, message.work == nil {
+                feed.add(.topic(message.topic), "reply-" + turn, "New reply", inChat:true,
+                         chatID:"chat-" + message.id,topic:message.topicID)
             }
             if let run, state.active?.iteration == false {
                 feed.inspections(state,run:run)
@@ -780,7 +784,7 @@ struct ReviewWindow: View {
                     CADChatPane(chat: workspace.placementChat, active: nil, part: workspace.selectedPart,
                                 edge: nil, visibleRun: nil, select: { _, _ in },
                                 engineering: engineering, openProjectSection: { _ in }, activity:workspace.placementUpdates(id) + placementReplies(id),
-                                workflow: placementWorkflow, reviewingHistory: false, openCustom:{ workspace.navigate(.design,customID:$0) }, placementMode: true,showResult:workspace.show,
+                                workflow: placementWorkflow, reviewingHistory: false, arrivals:workspace.arrivals, openCustom:{ workspace.navigate(.design,customID:$0) }, placementMode: true,showResult:workspace.show,
                                 resumeWiring:{ visitWork($0,focusTrial:true) },pageFocus:placementFocus,switchClient:{ connection=true })
                         .id(id).frame(width:340).background(WorkspaceRail.chatBackground)
                     Divider()
@@ -888,7 +892,11 @@ struct ReviewWindow: View {
                                 },
                                 engineering: engineering, openProjectSection: openProjectSection,
                                 activity: conversationActivity,
-                                workflow: workflow, reviewingHistory: reviewingHistory, openCustom:{ workspace.navigate(.design,customID:$0) }, showResult:openWork,
+                                workflow: workflow, reviewingHistory: reviewingHistory, arrivals:workspace.arrivals,
+                                reviewMotion:{ turn in
+                                    workspace.navigate(.simulate)
+                                    testTurn=turn
+                                },openCustom:{ workspace.navigate(.design,customID:$0) }, showResult:openWork,
                                 resumeWiring:{ visitWork($0,focusTrial:true) },pageFocus:pageFocus,fallbackFocus:sectionSuggestion,
                                 startMarkup:{workspace.startSketch(chat)},
                                 openAssembly: chooseCAD,
@@ -908,11 +916,12 @@ struct ReviewWindow: View {
         }
     }
 
+    @State private var testTurn:String?
     private var checkSession:CheckSession? {
         guard chatWorkspace, !workspace.details, !workspace.drawingMode, !reviewingHistory,
               !workspace.allMessages, state.comparison == nil,
               workspace.panel != .simulate || motionOptions.isEmpty else {return nil}
-        return CheckSession(chat.history,topic:chat.topic,run:state.active?.id)
+        return CheckSession(chat.history,topic:chat.topic,run:state.active?.id,requested:testTurn)
     }
 
     private var canTryEnvironment:Bool {
@@ -966,8 +975,8 @@ struct ReviewWindow: View {
                 VisualCanvas(visual:visual,showOptions:showOptions,close:{workspace.enlargedVisual=nil})
             } else if page == .topic, let session {
                 CheckSessionView(session:session,title:chat.history.titleForChat(chat.topic),
-                                 model:shared ? state.model : nil,open:openWork)
-                    .id(chat.topic + (state.active?.id ?? ""))
+                                 model:shared ? state.model : nil,open:openWork,selectTurn:{testTurn=$0})
+                    .id(chat.topic + (state.active?.id ?? "") + session.turn)
             } else if page == .topic,shared,let model=state.model,let run=state.active?.id,separate=="Component List" {
                 ComponentListView(model:model,contents:state.contents,run:run) { key in
                     workspace.canvasPage = .model
@@ -985,7 +994,9 @@ struct ReviewWindow: View {
              workspace.canvasTopic=label
              state.publishContext()
          }
-         .onDisappear {workspace.canvasTopic=nil}
+         .onChange(of:chat.topic) {_,next in if next != "checks" && next != "simulate" {testTurn=nil}}
+         .onChange(of:state.active?.id) {_,_ in testTurn=nil}
+         .onDisappear {workspace.canvasTopic=nil;testTurn=nil}
     }
 
     @ViewBuilder private var topicCanvas:some View {
@@ -2435,13 +2446,15 @@ struct ReviewWindow: View {
                 return ChatFocus("The shared design is open.","Return to saved tests") { workspace.canvasPage = .topic }
             }
             if session.topic=="checks" && chat.history.messages.contains(where:{$0.topicID=="simulate" && $0.work?.isSweep==true}) {
-                return ChatFocus("See which parts move and where they lose clearance.","Review motion") {
+                return ChatFocus(session.travel==nil ? "Watch the tested movement and inspect the gaps." : "See which parts move and where they lose clearance.","Review motion") {
                     workspace.navigate(.simulate)
+                    testTurn=session.turn
                 }
             }
             if session.topic=="simulate" && session.travel != nil && chat.history.messages.contains(where:{$0.topicID=="checks" && $0.postTurn==session.sweeps.last?.workTurn}) {
                 return ChatFocus("See where the two parts sit in the complete design.","Locate parts in assembly") {
                     workspace.navigate(.checks)
+                    testTurn=session.turn
                 }
             }
         }
@@ -2451,11 +2464,18 @@ struct ReviewWindow: View {
                     workspace.canvasPage = .model
                 }
             }
+            if workspace.panel == .simulate, let session=checkSession, !session.sweeps.isEmpty {
+                return ChatFocus("Use Play or drag the slider. Switch to Isolate to hide surrounding parts.")
+            }
             if workspace.panel == .parts && !parts.showBed && state.model != nil {
                 return ChatFocus("Select a piece in the exploded view to inspect its size and choose a specific copy.","Show costs and materials") {
                     workspace.canvasPage = .model
                 }
             }
+        }
+        if workspace.panel == .assembly, guideItem != nil, !showsAssemblyBook,guideBlock==nil,
+           !chat.history.messages.contains(where:{$0.guideReady==true && $0.cadRun==guideItem?.id}) {
+            return ChatFocus("No instructions yet. Plan the build order, tools and hardware for this version.","Generate assembly guide",perform:startGuide)
         }
         if workspace.panel == .environment, hasElements, state.canArrange, !workspace.drawingMode {
             if state.proximity != nil {return ChatFocus("This is a placement preview. Check actual clearances separately.")}
@@ -2703,7 +2723,8 @@ struct ReviewWindow: View {
                 Button("Show STEP in Finder") { state.showSTEP() }.disabled(state.operation != nil)
             }
             if let files = state.active?.fabricationFiles, !files.isEmpty {
-                DisclosureGroup("Part files and shop exports") {
+                DisclosureGroup("Find a part file or shop export") {
+                    ReviewHint("Select a file to locate it. Check the revision and units before sharing it with a shop.")
                     ForEach(files, id: \.self) { name in
                         Button(name) { state.showFabricationFile(name) }.buttonStyle(.link)
                     }
@@ -3531,6 +3552,7 @@ struct ReviewWindow: View {
             Divider()
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 9) {
+                    ReviewHint(inspector.guidance)
                     switch inspector {
                     case .issues: checks
                     case .features: features
@@ -4096,8 +4118,9 @@ struct ReviewWindow: View {
                 }.buttonStyle(.link)
                 Text("\(measures.sizes([pattern.flat_length_mm,pattern.width_mm]))")
                     .foregroundStyle(.secondary)
-                if let bends = pattern.bends {
+                if let bends = pattern.bends,!bends.isEmpty {
                     DisclosureGroup("\(bends.count) bends · \(pattern.holes?.count ?? 0) holes") {
+                        ReviewHint("Compare each bend location and direction with the flat drawing before forming the part.")
                         ForEach(bends) { bend in
                             let direction = bend.angle_deg > 0 ? "up" : "down"
                             Text("Bend \(bend.bend) \(abs(bend.angle_deg), format: size)° \(direction) at \(measures.length(bend.line_x_mm))")
@@ -4117,6 +4140,7 @@ struct ReviewWindow: View {
                     featureLabel(feature)
                 } else {
                     DisclosureGroup {
+                        ReviewHint("Check which dimensions define this feature before changing the model.")
                         featureDimensions(feature)
                         featureSteps(feature)
                     } label: { featureLabel(feature) }

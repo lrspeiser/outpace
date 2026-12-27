@@ -337,6 +337,8 @@ def receipts(tool, value, *, destination=None, title=None):
     # Empty supplier lookups are intermediate research, not an order list.
     if tool == "catalog_search" and value.get("offers") == []:
         return
+    if tool == "assembly_review_status" and value.get("candidates") == [] and len(value) == 1:
+        return
     if tool == "job_status" and value.get("state") != "complete":
         return
     topic = destination or TOOL_TOPICS[tool]
@@ -374,6 +376,8 @@ def receipts(tool, value, *, destination=None, title=None):
         summary = (
             lead["value"] if lead["label"] == "Summary" else lead["label"] + " · " + lead["value"]
         )
+        if tool == "check_environment":
+            summary = next((row["value"] for row in fields if row["label"] == "Summary"), summary)
         if tool in ("inspect_design_goals", "assembly_verify"):
             summary = _goal_summary(item) or summary
         # Keep a typed local evidence pointer out of the visible text fields.

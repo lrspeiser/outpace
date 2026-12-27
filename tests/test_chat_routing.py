@@ -346,3 +346,14 @@ def test_goal_receipt_distinguishes_probe_travel_from_empty_wall_flags():
     assert clear["summary"].startswith("Probe path clear")
     assert "5.99 mm travel" in clear["summary"] and "Review flags" in clear["summary"]
     assert any(row["value"] == "Thin wall" for row in clear["fields"])
+
+
+def test_receipts_explain_contact_without_creating_an_empty_assembly_task():
+    from mccad.chat_results import receipts
+
+    assert not list(receipts("assembly_review_status", {"candidates": []}))
+    assert list(receipts("assembly_review_status", {"candidates": [], "warnings": ["missing"]}))
+    (row,) = receipts("check_environment", {"status": "contact", "summary": "Two surfaces touch."})
+    assert row["summary"] == "Two surfaces touch."
+    (row,) = receipts("check_environment", {"status": "pending", "summary": "/private/file"})
+    assert "/private/file" not in row["summary"]

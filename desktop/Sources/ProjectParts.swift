@@ -115,7 +115,7 @@ struct ProjectPartsPane: View {
     let askRefresh: () -> Void
     var sourcing = false
     @State private var selectedItem: String?
-    @State private var showPricing = false
+    @State private var showPricing:Bool?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -167,9 +167,10 @@ struct ProjectPartsPane: View {
                     }
                     Divider()
                 }
-                DisclosureGroup("Sourcing & vendor prices",isExpanded:Binding(
-                    get:{showPricing || parts.plan?.parts.isEmpty != false},
+                DisclosureGroup("Check suppliers and missing prices",isExpanded:Binding(
+                    get:{showPricing ?? (sourcing || parts.plan?.parts.isEmpty != false)},
                     set:{showPricing = $0})) {
+                    ReviewHint("Select a line to locate its parts. Check quantity and supplier before using the subtotal.")
                     ForEach(estimate.subtotal_minor.keys.sorted(), id: \.self) { currency in
                         if let value = estimate.subtotal_minor[currency] {
                             Text((Double(value) / 100).formatted(.currency(code: currency)) + " priced subtotal")
@@ -200,7 +201,7 @@ struct ProjectPartsPane: View {
                             row(item)
                         }
                     } else if !other.isEmpty {
-                        DisclosureGroup("CAD parts · \(other.count)") {
+                        DisclosureGroup("Review \(other.count) parts outside the buy list") {
                             ForEach(other) { item in
                                 Divider()
                                 row(item)
@@ -214,8 +215,8 @@ struct ProjectPartsPane: View {
             }
         }
         .font(.callout)
-        .onChange(of: run) { _, _ in selectedItem = nil }
-        .onChange(of: sourcing, initial:true) { _, active in showPricing = active }
+        .onChange(of: run) { _, _ in selectedItem = nil;showPricing=nil }
+        .onChange(of: sourcing) { _, _ in showPricing=nil }
     }
 
     private func row(_ item: ProjectEstimate.Item) -> some View {

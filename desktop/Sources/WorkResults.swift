@@ -79,7 +79,9 @@ struct ResultLink: Identifiable {
     var revision: String? = nil
     var layout: PlateLayout? = nil
 
-    init(_ message:CADChatMessage) {
+    var checks=[WorkResult]()
+    init(_ message:CADChatMessage,batch:ReviewBatch?=nil) {
+        if let batch,batch.id==message.id,batch.messages.count>1 {checks=batch.results}
         id = "chat-" + message.id
         panel = .topic(message.topicID)
         run = message.cadRun
@@ -106,6 +108,12 @@ struct ResultLink: Identifiable {
         if result.bed != nil { return "View sliced bed" }
         if let quantity = result.quantity { return "View costs · " + quantity.formatted() + " ×" }
         if result.tool == "exports" { return "View " + tag + "exports" }
+        if result.tool=="assembly_verify" {return "Review assembly fit"}
+        if result.tool=="check_environment" {return "Review contacts"}
+        if result.tool=="drawing_inspect" {return "Review dimensions"}
+        if result.tool=="feature_plan" {return "Inspect modeling steps"}
+        if result.tool=="inspect_design_goals" {return "Inspect test evidence"}
+        if !result.fields.isEmpty {return "Review " + result.title.lowercased()}
         return "Open in " + panel.threadTitle
     }
 }
@@ -116,7 +124,37 @@ struct ResultPage: View {
     let unavailable: Bool
     let visit: () -> Void
     let close: () -> Void
-    private var data:WorkResult { link.result }
+    @State private var check:Int?
+    @State private var query=""
+    @State private var expanded=false
+    private var data:WorkResult {
+        if let check, link.checks.indices.contains(check) {return link.checks[check]}
+        return link.result
+    }
+    private var compare:some View {
+        VStack(alignment:.leading,spacing:8) {
+            ReviewHint("Select a check to inspect its evidence below. The newest is first. Each check can cover a different part or position.")
+            ScrollView {
+                LazyVStack(alignment:.leading,spacing:4) {
+                    ForEach(link.checks.indices.reversed(),id:\.self) { i in
+                        let result=link.checks[i]
+                        let active=(check ?? link.checks.count-1)==i
+                        Button {
+                            check=i;query="";expanded=false
+                        } label: {
+                            HStack(alignment:.top) {
+                                Image(systemName:active ? "checkmark.circle.fill":"circle")
+                                Text("\(i+1) · " + result.takeaway).fixedSize(horizontal:false,vertical:true)
+                                Spacer()
+                            }.padding(7).contentShape(Rectangle())
+                                .foregroundStyle(active ? OutpacePalette.teal:Color.primary)
+                                .background(Color.teal.opacity(active ? 0.15:0),in:RoundedRectangle(cornerRadius:6))
+                        }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected:[])
+                    }
+                }
+            }.frame(maxHeight:170)
+        }
+    }
 
     private func resultFields(_ fields:[WorkResult.Field]) -> some View {
         ForEach(fields.indices,id:\.self) { i in
@@ -147,11 +185,13 @@ struct ResultPage: View {
                     if data.title != link.panel.threadTitle {
                         Text(data.title).font(.title2.bold())
                     }
+                    if !link.checks.isEmpty {compare}
                     if data.tool == "workspace" {
                         ResultText(text:data.summary).font(.system(size:14))
                     } else {
-                        Text(data.summary).font(.body).fixedSize(horizontal:false,vertical:true)
+                        Text(data.takeaway).font(.body).fixedSize(horizontal:false,vertical:true)
                     }
+                    ReviewHint(data.guidance(link.panel))
                     if let wires = data.schematic, !wires.isEmpty {
                         WiringDiagram(wires:wires)
                     }
@@ -166,10 +206,25 @@ struct ResultPage: View {
                         Label("Saved result only. The original view is unavailable.",systemImage:"clock")
                             .foregroundStyle(.secondary)
                     }
-                    if data.limited { Text("Excerpt from a larger result").font(.callout).foregroundStyle(.secondary) }
-                    let fields=data.fields.filter { $0.value != data.summary && !$0.value.isEmpty }
+                    if data.limited { ReviewHint("Only part of the result was saved here. Ask in chat for any missing measurement.") }
+                    let fields=data.fields.filter { $0.value != data.takeaway && !$0.value.isEmpty }
                     if fields.count>4 {
-                        DisclosureGroup("Technical details · \(fields.count) fields") { resultFields(fields) }
+                        let priority=fields.filter { ["Scope","Access · Scope","Contact count","Overlap count","Issues","Flags","Warnings","Access · Status","Assembly check · Status","Partial","Usage · Occurrences","Usage · Features"].contains($0.label) && $0.value != "None" }
+                        if !expanded {resultFields(Array(priority.prefix(4)))}
+                        DisclosureGroup(data.evidenceTitle,isExpanded:$expanded) {
+                            VStack(alignment:.leading,spacing:9) {
+                                if fields.count>8 {
+                                    TextField("Find a part, measurement or value",text:$query)
+                                        .textFieldStyle(.roundedBorder).accessibilityIdentifier("search-evidence")
+                                }
+                                let matches=fields.filter{query.isEmpty || $0.label.localizedCaseInsensitiveContains(query) || $0.value.localizedCaseInsensitiveContains(query)}
+                                if !query.isEmpty {
+                                    Text("\(matches.count) matches in this result").font(.caption)
+                                    Button("Clear search"){query=""}
+                                }
+                                resultFields(matches)
+                            }.padding(.top,6)
+                        }
                     } else { resultFields(fields) }
                 }.frame(maxWidth:.infinity,alignment:.leading).textSelection(.enabled).padding(22)
             }
@@ -180,7 +235,7 @@ struct ResultPage: View {
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("open-routed-cad")
                 } else if !unavailable && data.tool != "placement_wiring" {
-                    Button("Show " + link.panel.threadTitle + " tools",action:visit)
+                    Button(link.panel.toolTitle,action:visit)
                         .accessibilityIdentifier("result-tools")
                 }
                 Spacer()

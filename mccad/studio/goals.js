@@ -165,7 +165,7 @@ function inspectionSetup(expanded = $("criteria")?.open ?? false) {
       '<div class="panel pad"><h2>What to check</h2><p class="inspection-summary">' +
       esc(plan.mission) +
       '</p><details id="criteria"' + (expanded ? " open" : "") + '>' +
-      '<summary id="customize">Customize inspection checks</summary>' +
+      '<summary id="customize">Choose what a repair must preserve</summary>' +
       '<div class="mission"><h3>Inspection goal</h3><textarea rows="2" id="mission" placeholder="Which features should the repair preserve?">' +
       esc(plan.mission) +
       '</textarea></div><div class="row priority"><h3>Ranked objectives</h3><span class="grow"></span><button id="add" class="quiet" ' +

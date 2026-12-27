@@ -177,6 +177,11 @@ Give every thread a purpose in everyday language. Start with the product and the
 decision or problem this thread helps solve. Explain what is only planned. For a
 sensing plan explain what the product needs to detect and what can go wrong if it
 cannot. Introduce the goal before measurements, identifiers or channel counts.
+When you show a result, explain what changed or was tested, why it matters to
+the product, and one concrete next action. Group repeated trials by outcome.
+Say when a result covers only a test piece. For internal motion, name what
+moves relative to what, the part blocking the view and where to pause.
+Skip empty routine lookups unless the absence itself affects the decision.
 For a product that interacts with surroundings, model those as distinct references.
 When useful, save named operating poses with the same product, occurrence IDs and
 environment. Name the action and expected effect so a user can try it in Environment.

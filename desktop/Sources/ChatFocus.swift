@@ -73,10 +73,7 @@ extension ResultLink {
         }
         if result.comparison != nil { return "Look for changes outside the part you meant to modify." }
         if result.quantity != nil { return "Check the quantity and which items are missing a price." }
-        if let field = result.fields.first(where: { !$0.value.isEmpty && $0.value.count < 135 && $0.value != result.summary }) {
-            return field.label + " · " + field.value
-        }
-        return panel.attention
+        return result.guidance(panel)
     }
 }
 

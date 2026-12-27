@@ -170,7 +170,7 @@ struct CandidateCard: View {
         VStack(alignment:.leading,spacing:7) {
             HStack {
                 Button { expanded.toggle() } label: {
-                    Label(review.label + " · \(count)/\(review.roles.count)",
+                    Label(review.label + " · \(count)/\(review.roles.count) accepted",
                           systemImage:expanded ? "chevron.down" : "chevron.right")
                 }.buttonStyle(.plain).font(.headline)
                 Spacer()
@@ -181,6 +181,7 @@ struct CandidateCard: View {
             } else if let problem = review.problem {
                 Text(problem).foregroundStyle(.orange)
             } else if expanded, let role = active {
+                ReviewHint("Review each team’s change against the checked CAD. Accept it or explain what needs revision.")
                 Picker("Subsystem",selection:Binding(get:{role.id},set:{roleID=$0;note=""})) {
                     ForEach(review.roles) { row in
                         Text(row.title + " · " + row.decision.capitalized).tag(row.id)

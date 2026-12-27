@@ -129,7 +129,7 @@ struct HistoryPane: View {
             }
             if let detail = step.detail {
                 if detail.count > 180 || detail.contains("\n") {
-                    DisclosureGroup("Details") { Text(detail).font(.caption).textSelection(.enabled) }
+                    DisclosureGroup("Read the full change note") { Text(detail).font(.caption).textSelection(.enabled) }
                 } else {
                     Text(detail).font(.caption).foregroundStyle(.secondary)
                 }

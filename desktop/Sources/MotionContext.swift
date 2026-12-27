@@ -118,7 +118,7 @@ struct MotionEvidence {
                   let report=try? JSONSerialization.jsonObject(with:bytes) as? JSONObject,matches(report),
                   let moving=report["moving"] as? [String],moving==motion["moving"] as? [String] else {continue}
             guard result==nil else {return nil}
-            var ancestor=session.run
+            var ancestor=session.locationRun
             var seen=Set<String>()
             while let current=ancestor, seen.count<64, seen.insert(current).inserted {
                 if current==target {break}
@@ -226,8 +226,11 @@ struct MotionWalkthrough:View {
                     if expanded != 1 {picture(location.assembly,"1  ·  In the assembly",index:0)}
                     if expanded != 0 {picture(location.detail,"2  ·  Parts up close",index:1)}
                 }
-                Text("Shared CAD for location only. Highlighted parts show through other components.")
+                Text(session.earlierLocation ? "The assembly saved with this test provides the location. Your current CAD stays unchanged." : "Shared CAD for location only. Highlighted parts show through other components.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            if loaded && location==nil {
+                ReviewHint("The matching assembly could not be located. Use the recorded test below to inspect the pair.")
             }
             if let setup=finding.setup {Text(setup).fixedSize(horizontal:false,vertical:true)}
             if let evidence {Text(evidence.label).foregroundStyle(.white.opacity(0.86)).font(.callout.bold())}
@@ -258,13 +261,21 @@ struct MotionWalkthrough:View {
             let root=AppPaths.workspace.appendingPathComponent("v2")
             let task=Task.detached(priority:.userInitiated) { [session] in
                 let evidence=MotionEvidence.load(session,root:root)
-                return (evidence, evidence?.canLocate==true ? ComponentGraph.load(session.run,root:root):nil)
+                var archived:Data?
+                if session.earlierLocation,evidence?.canLocate==true,let run=session.locationRun,
+                   run.wholeMatch(of:#/[a-f0-9]{32}/#) != nil,
+                   let item=ReviewItem.load(folder:root.appendingPathComponent(run),sample:false),
+                   item.id==run,item.projectID==session.key.project,item.branch==session.key.branch {
+                    archived=try? item.checkedViewer()
+                }
+                return (evidence,evidence?.canLocate==true ? ComponentGraph.load(session.locationRun,root:root):nil,archived)
             }
-            let (record,graph)=await withTaskCancellationHandler(operation:{await task.value},onCancel:{task.cancel()})
+            let (record,graph,archived)=await withTaskCancellationHandler(operation:{await task.value},onCancel:{task.cancel()})
             guard !Task.isCancelled else {return}
             evidence=record
-            if let model, record?.canLocate==true {
-                location=MotionLocation.render(model,names:finding.names,graph:graph)
+            let context=session.earlierLocation ? archived.flatMap{try? ReviewScene(data:$0)}:model
+            if let context, record?.canLocate==true {
+                location=MotionLocation.render(context,names:finding.names,graph:graph)
             }
             loaded=true
          }

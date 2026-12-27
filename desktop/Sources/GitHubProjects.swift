@@ -4,6 +4,29 @@ import SwiftUI
 // Never infer consent for an old conversation from an empty revision or a draft flag.
 @MainActor final class GitHubProjects: ObservableObject {
     @Published var label = "Connect GitHub"
+    @Published private(set) var reviewCopies = [String:String]()
+
+    // Archived copies survive resolution. Only a live conflict needs attention.
+    static func pendingReviews(_ folder: URL, account: Int) -> [String:String] {
+        struct Binding: Decodable {
+            struct Conflict: Decodable { let branch:String }
+            let uid:Int
+            let project,branch,state:String
+            let conflict:Conflict
+        }
+        var result = [String:String]()
+        let files = try? FileManager.default.contentsOfDirectory(at:folder,includingPropertiesForKeys:nil)
+        for file in files ?? [] where file.pathExtension == "json" {
+            guard (try? file.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink) == false,
+                  let data = try? Data(contentsOf:file),
+                  let record = try? JSONDecoder().decode(Binding.self,from:data),
+                  record.uid == account, record.state == "conflict" else { continue }
+            let parent = CADProjectKey(project:record.project,branch:record.branch)
+            let copy = CADProjectKey(project:record.project,branch:record.conflict.branch)
+            result[LibraryEntry.design(parent)] = LibraryEntry.design(copy)
+        }
+        return result
+    }
     @Published var problem = ""
     @Published var running = false
     @Published var saving = false
@@ -131,8 +154,11 @@ import SwiftUI
         guard !running, Date() >= next else { return }
         next = Date().addingTimeInterval(15)
         guard let id = Self.sessionID() else {
+            reviewCopies = [:]
             label = "Connect GitHub"; problem = ""; account = nil; remote = []; return
         }
+        let pending = Self.pendingReviews(AppPaths.workspace.appendingPathComponent("sharing"),account:id)
+        if reviewCopies != pending { reviewCopies = pending }
         if account != id {
             account = id; remote = []; invitationCount = 0; nextDiscovery = .distantPast
             errors.removeAll(); awaiting.removeAll(); label = "Checking GitHub…"

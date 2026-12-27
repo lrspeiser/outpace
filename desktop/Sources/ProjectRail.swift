@@ -76,13 +76,36 @@ struct ProjectNode: Identifiable {
     let kind:DesignLink.Kind?
     var id:String { entry.id }
     var updated: TimeInterval = 0
-    var dateLabel: String {
-        guard updated > 0 else { return "Date unavailable" }
+    var dateLabel: String { label(at: Date()) }
+
+    func label(at now:Date) -> String {
+        guard updated > 0, updated.isFinite else { return "Date unavailable" }
         let date = Date(timeIntervalSince1970:updated)
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "Today · " + date.formatted(date:.omitted,time:.shortened) }
-        if calendar.isDateInYesterday(date) { return "Yesterday · " + date.formatted(date:.omitted,time:.shortened) }
-        return date.formatted(date:.abbreviated,time:.omitted)
+        let day:String
+        if calendar.isDate(date,inSameDayAs:now) { day = "Today" }
+        else if let yesterday = calendar.date(byAdding:.day,value:-1,to:now),
+                calendar.isDate(date,inSameDayAs:yesterday) { day = "Yesterday" }
+        else if calendar.isDate(date,equalTo:now,toGranularity:.year) {
+            day = date.formatted(.dateTime.month(.abbreviated).day())
+        } else { day = date.formatted(date:.abbreviated,time:.omitted) }
+        return day + " · " + date.formatted(date:.omitted,time:.shortened)
+    }
+
+    struct Groups {
+        let visible:[ProjectNode]
+        let copies:[String:[ProjectNode]]
+        init(_ nodes:[ProjectNode]) {
+            let ids = Set(nodes.map(\.id))
+            var main = [ProjectNode](), saved = [String:[ProjectNode]]()
+            for node in nodes {
+                if let copy = node.entry.savedCopy, ids.contains(copy.owner) {
+                    saved[copy.owner,default:[]].append(node)
+                } else { main.append(node) }
+            }
+            visible = main
+            copies = saved
+        }
     }
 
     static func tree(_ entries:[LibraryEntry], projects:[CADChatProject], activity:[String:TimeInterval] = [:]) -> [Self] {
@@ -98,7 +121,10 @@ struct ProjectNode: Identifiable {
         var dates = activity
         for project in projects {
             let id = LibraryEntry.design(project.id)
-            dates[id] = max(dates[id] ?? 0, project.updated)
+            // Installing a preview on a second Mac gives its manifest a new file date.
+            // A received conversation carries the actual send times across devices.
+            if project.received && project.updated > 0 { dates[id] = project.updated }
+            else { dates[id] = max(dates[id] ?? 0, project.updated) }
         }
         for entry in entries {
             var id = entry.id, visited = Set<String>()
@@ -132,6 +158,9 @@ struct WorkspaceRail: View {
     @ObservedObject var chat:CADChatState
     @ObservedObject var stepChat:CADChatState
     let snapshot:FileSnapshot
+    let conflicts:[String:String]
+    let reviewConflict:(LibraryEntry)->Void
+    @State private var expandedCopies = Set<String>()
     let activity:[WorkflowActivityRow]
     var cadDates: [String:TimeInterval] = [:]
     let environment:Bool
@@ -223,7 +252,7 @@ struct WorkspaceRail: View {
             .help(count>0 ? "Go to the highlighted updates in " + title : title+" · "+row.title)
     }
 
-    private func project(_ node:ProjectNode, saved:ProjectThreads?, duplicate:Bool) -> some View {
+    private func project(_ node:ProjectNode, saved:ProjectThreads?, duplicate:Bool, copyTitle:String? = nil) -> some View {
         let row=node.entry
         let active=row.id == snapshot.active
         let shown = !collapsed.contains(row.id)
@@ -246,14 +275,20 @@ struct WorkspaceRail: View {
                     open(row,.design,false,nil)
                 } label:{
                     HStack(spacing:6) {
-                        Image(systemName:node.kind?.icon ?? (row.kind == .step ? "cube" : row.kind == .review ? "eye" : "folder"))
+                        Image(systemName:row.savedCopy != nil ? "doc.on.doc" :
+                            node.kind?.icon ?? (row.kind == .step ? "cube" : row.kind == .review ? "eye" : "folder"))
                             .foregroundStyle(active ? OutpacePalette.teal : .secondary)
                         VStack(alignment:.leading,spacing:2) {
-                            Text(row.title).font(.system(size:13,weight:.semibold)).lineLimit(2)
+                            Text(copyTitle ?? row.title).font(.system(size:13,weight:.semibold)).lineLimit(2)
                                 .truncationMode(.middle).multilineTextAlignment(.leading)
-                            Text(node.dateLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(node.dateLabel).font(.caption).foregroundStyle(.secondary)
+                                .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal:false,vertical:true)
                                 .accessibilityLabel("Last updated " + node.dateLabel)
-                            if duplicate {Text(row.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)}
+                            if conflicts.values.contains(row.id) {
+                                Text("For review").font(.caption.bold()).foregroundStyle(.orange)
+                            } else if duplicate && copyTitle == nil {
+                                Text(row.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            }
                         }
                     }.frame(maxWidth:.infinity,minHeight:32,alignment:.leading).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityIdentifier("file/"+row.id)
@@ -295,20 +330,61 @@ struct WorkspaceRail: View {
         }.padding(.leading,8+CGFloat(min(3,node.ancestors.count))*12).padding(.bottom,5)
     }
 
+    @ViewBuilder private func recovery(_ owner:ProjectNode, copies:[ProjectNode], saved:[String:ProjectThreads]) -> some View {
+        let shown = expandedCopies.contains(owner.id)
+        if conflicts[owner.id] != nil {
+            Button { reviewConflict(owner.entry) } label: {
+                Label("Review sync conflict",systemImage:"exclamationmark.triangle")
+                    .font(.callout.bold()).foregroundStyle(.orange)
+            }.buttonStyle(.plain).disabled(!canChange)
+                .help("Both copies changed. Review the differences before deciding which to keep.")
+                .padding(.leading,32).accessibilityIdentifier("review-sync/"+owner.id)
+        }
+        if !copies.isEmpty {
+            Button {
+                if shown { expandedCopies.remove(owner.id) } else { expandedCopies.insert(owner.id) }
+            } label: {
+                HStack(spacing:6) {
+                    Image(systemName:shown ? "chevron.down" : "chevron.right")
+                    Text("Saved copies (\(copies.count))")
+                }.font(.caption).foregroundStyle(.secondary).frame(minHeight:24)
+            }.buttonStyle(.plain).padding(.leading,32)
+                .help("Outpace kept these copies when edits overlapped. Opening one leaves your current work intact.")
+                .accessibilityIdentifier("saved-copies/"+owner.id)
+            if shown {
+                Text("Saved when edits overlapped. Open a copy to read its chat without replacing your work.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    .padding(.leading,32).padding(.trailing,10)
+                ForEach(Array(copies.enumerated()), id:\.element.id) { index,copy in
+                    let label = copy.entry.savedCopy?.label ?? "Saved copy"
+                    project(copy,saved:saved[copy.id],duplicate:false,
+                            copyTitle:copies.count == 1 ? label : label + " " + String(copies.count-index))
+                        .padding(.leading,14).id(copy.id)
+                }
+            }
+        }
+    }
+
     var body: some View {
         let nodes=ProjectNode.tree(snapshot.files,projects:chat.projects,activity:cadDates)
+        let groups=ProjectNode.Groups(nodes)
         let saved=Dictionary(chat.projects.map {(LibraryEntry.design($0.id),$0.threads)} +
             stepChat.projects.map {(LibraryEntry.board($0.id),$0.threads)},uniquingKeysWith:{a,_ in a})
-        let names=Dictionary(grouping:snapshot.files,by:\.title)
+        let names=Dictionary(grouping:groups.visible,by:{$0.entry.title})
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:2) {
                     if expanded {
                         if nodes.isEmpty { Text("No projects yet").foregroundStyle(.secondary).padding(.horizontal,18) }
-                        ForEach(nodes) { node in
+                        ForEach(groups.visible) { node in
                             if collapsed.isDisjoint(with:node.ancestors) {
                                 project(node,saved:saved[node.id],duplicate:(names[node.entry.title]?.count ?? 0)>1)
                                     .id(node.id)
+                                if !collapsed.contains(node.id) {
+                                    recovery(node,copies:groups.copies[node.id] ?? [],saved:saved)
+                                } else if conflicts[node.id] != nil {
+                                    recovery(node,copies:[],saved:saved)
+                                }
                             }
                         }
                     }
@@ -319,6 +395,11 @@ struct WorkspaceRail: View {
                 naming=nil
                 expanded=true
                 collapsed.subtract(item.ancestors+[id])
+                if let parent = item.entry.savedCopy?.owner,
+                   let owner = groups.visible.first(where:{$0.id == parent}) {
+                    expandedCopies.insert(parent)
+                    collapsed.subtract(owner.ancestors+[parent])
+                }
                 DispatchQueue.main.async {proxy.scrollTo(id,anchor:.top)}
             }
         }

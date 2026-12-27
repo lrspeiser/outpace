@@ -11,6 +11,20 @@ struct LibraryEntry: Identifiable, Codable, Equatable {
     let title: String
     let detail: String
 
+    // Only the snapshot store's reserved branch names represent recovery copies.
+    // A user's variation named "incoming-parts" is an ordinary design.
+    static func copyLabel(_ branch: String) -> String? {
+        guard branch.range(of:"^(incoming|outgoing)-[0-9a-f]{16}$",options:.regularExpression) != nil else { return nil }
+        return branch.hasPrefix("incoming-") ? "Shared copy" : "Local backup"
+    }
+
+    var savedCopy: (owner: String, label: String)? {
+        let parts = id.split(separator:"/")
+        guard kind == .design, parts.count == 3, parts[0] == "design",
+              let label = Self.copyLabel(String(parts[2])) else { return nil }
+        return (Self.design(CADProjectKey(project:String(parts[1]))), label)
+    }
+
     static func design(_ key: CADProjectKey) -> String { "design/\(key.project)/\(key.branch)" }
     static func board(_ key: CADProjectKey) -> String { "step/" + key.project }
     static func review(_ run: String) -> String { "review/" + run }

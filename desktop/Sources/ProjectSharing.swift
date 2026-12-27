@@ -288,11 +288,14 @@ struct ProjectSharing: View {
             if let conflict = details["conflict"] as? JSONObject, let branch = conflict["branch"] as? String {
                 let pin:JSONObject = details["scope"] as? String == "workspace" ?
                     ["local_marker":details["local_marker"] ?? ""] : ["revision":details["revision"] ?? ""]
-                Text("Both Macs made changes. Review \(branch) in Projects before choosing which copy to use. Both versions will be retained.").foregroundStyle(.orange)
+                Text(details["scope"] as? String == "workspace"
+                    ? "Both copies changed. In Projects, expand Saved copies and open the shared copy marked for review. Then return to the main project to choose which to use. Both copies will be kept."
+                    : "Both copies changed. Review the CAD differences before choosing a version. Both copies will be kept.")
+                    .foregroundStyle(.orange).help(branch)
                 if details["scope"] as? String == "cad", let rev = details["revision"] as? String { mergePanel(rev) }
                 HStack {
                     Button("Keep local") { ask("Publish this Mac’s version as the shared design?","resolve",pin.merging(["choice":"local"]){ _,new in new }) }
-                    Button("Use incoming") { ask("Replace main with the incoming version and keep local edits on a separate branch?","resolve",pin.merging(["choice":"remote"]){ _,new in new }) }
+                    Button("Use shared copy") { ask("Replace main with the shared version and keep local edits on a separate branch?","resolve",pin.merging(["choice":"remote"]){ _,new in new }) }
                 }
             }
             if admin { accessPanel }
@@ -350,7 +353,7 @@ struct ProjectSharing: View {
                 Picker("Use",selection:Binding(get:{ picks[path] ?? "" },set:{ picks[path]=$0 })) {
                     Text("Choose").tag("")
                     Text("Mine · " + valueLabel(field,"target")).tag("target")
-                    Text("Incoming · " + valueLabel(field,"source")).tag("source")
+                    Text("Shared copy · " + valueLabel(field,"source")).tag("source")
                 }
             }
         }

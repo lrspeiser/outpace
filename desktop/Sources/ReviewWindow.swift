@@ -1549,8 +1549,7 @@ struct ReviewWindow: View {
         var rows = projects.map { project in
             let branch = project.id.branch
             let detail: String
-            if branch.hasPrefix("incoming-") { detail = "Incoming · " + String(branch.suffix(6)) }
-            else if branch.hasPrefix("outgoing-") { detail = "Local copy · " + String(branch.suffix(6)) }
+            if let label = LibraryEntry.copyLabel(branch) { detail = label + " saved during sync" }
             else { detail = project.id.project + (branch == "main" ? "" : " / " + branch) }
             return LibraryEntry(id: LibraryEntry.design(project.id), kind: .design, title: project.title, detail:detail)
         }
@@ -1970,7 +1969,13 @@ struct ReviewWindow: View {
                     }
                 }
                 WorkspaceRail(workspace:workspace,chat:chat,stepChat:workspace.placementChat,
-                    snapshot:fileSnapshot,
+                    snapshot:fileSnapshot,conflicts:githubProjects.reviewCopies,
+                    reviewConflict:{ entry in
+                        openEntry(entry)
+                        guard activeLibraryID == entry.id else { return }
+                        workspace.joinShared = false
+                        workspace.showSharing = true
+                    },
                     activity:workspace.page == .assembly ? workspace.placementUpdates(workspace.assemblyID ?? "") : conversationActivity, cadDates:cadDates,
                     environment:hasElements,hasComponents:chatWorkspace && state.active?.projectID==chat.history.project &&
                         state.active?.branch==chat.history.key.branch && state.contents.product.count>1,

@@ -140,7 +140,7 @@ enum ProjectChatsCheck {
         print("Verified product and reference roles, nested frames, visibility, placement and single-part fallback.")
     }
 
-    static func projectTree() throws {
+    @MainActor static func projectTree() throws {
         var opener=CADChatHistory(project:"opener",isDraft:true,branch:"prototype")
         precondition(ProjectThreads(opener).topics.isEmpty && opener.projectName == "New Project")
         opener.messages=[CADChatMessage(role:"user",text:"I want to build a can opener.")]
@@ -185,6 +185,38 @@ enum ProjectChatsCheck {
         precondition(revised.last?.dateLabel == "Date unavailable")
         let today = ProjectNode.tree([lamp],projects:family,activity:[lamp.id:Date().timeIntervalSince1970])
         precondition(today[0].dateLabel.hasPrefix("Today"))
+        let day=Date(timeIntervalSince1970:1_800_000_000)
+        let time=day.formatted(date:.omitted,time:.shortened)
+        let node=ProjectNode(entry:lamp,ancestors:[],kind:nil,updated:day.timeIntervalSince1970)
+        precondition(node.label(at:day) == "Today · " + time)
+        precondition(node.label(at:Calendar.current.date(byAdding:.day,value:1,to:day)!) == "Yesterday · " + time)
+        precondition(node.label(at:day.addingTimeInterval(10*86400)).hasSuffix(" · "+time))
+        precondition(node.label(at:day.addingTimeInterval(500*86400)).hasSuffix(" · "+time))
+        var received = recent
+        received.sharedGeneration = String(repeating:"a",count:64)
+        received.composerText = "Unsent"
+        let receivedNode = ProjectNode.tree([lamp],projects:[CADChatProject(received)],activity:[lamp.id:9999])
+        precondition(receivedNode.first?.updated == 300)
+        let stamp = "incoming-0123456789abcdef"
+        let remote = LibraryEntry(id:"design/recent/"+stamp,kind:.design,title:"Review · Lamp",detail:"")
+        let backup = LibraryEntry(id:"design/recent/outgoing-1123456789abcdef",kind:.design,title:"Review · Lamp",detail:"")
+        let named = LibraryEntry(id:"design/recent/incoming-parts",kind:.design,title:"Parts",detail:"")
+        let rows = ProjectNode.tree([remote,backup,named,lamp],projects:family,activity:[remote.id:900,backup.id:600])
+        let grouped = ProjectNode.Groups(rows)
+        precondition(grouped.visible.map(\.id) == [lamp.id,named.id])
+        precondition(grouped.copies[lamp.id]?.map(\.id) == [remote.id,backup.id])
+        precondition(grouped.visible.first?.updated == 300)
+        precondition(ProjectNode.Groups(rows.filter{$0.id != lamp.id}).visible.count == 3)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        defer { try? FileManager.default.removeItem(at:folder) }
+        for state in ["conflict","synced"] {
+            let record:JSONObject=["uid":7,"state":state,"project":"recent","branch":"main","conflict":["branch":stamp]]
+            try JSONSerialization.data(withJSONObject:record).write(to:folder.appendingPathComponent("shared.json"))
+            precondition(GitHubProjects.pendingReviews(folder,account:7) == (state=="conflict" ? [lamp.id:remote.id] : [:]))
+            precondition(GitHubProjects.pendingReviews(folder,account:8).isEmpty)
+        }
+        print("Verified local update times, grouped sync copies, archived parents and unresolved reviews.")
         print("Verified project hierarchy, topic names, draft persistence and hidden empty threads.")
     }
 

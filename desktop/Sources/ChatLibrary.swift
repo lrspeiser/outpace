@@ -17,9 +17,12 @@ struct CADChatProject: Identifiable, Equatable {
     let link: DesignLink?
     let threads: ProjectThreads
     let updated: TimeInterval
+    let received: Bool
 
     init(_ history: CADChatHistory) {
-        updated = max(history.startedAt ?? 0, history.messages.compactMap(\.recorded_at).max() ?? 0)
+        received = history.sharedGeneration != nil
+        let sent = history.messages.compactMap(\.recorded_at).filter { $0.isFinite && $0 > 0 }.max()
+        updated = sent ?? history.startedAt ?? 0
         id = history.key
         title = history.projectName
         threads = ProjectThreads(history)

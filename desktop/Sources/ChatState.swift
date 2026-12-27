@@ -289,6 +289,9 @@ struct SubsystemIdea: Codable, Equatable {
 struct CADChatHistory: Codable {
     // Local interlock for a newer copy installed by the sync engine.
     var sharedGeneration: String?
+    // A new project has a date even before its first message. Merely reopening
+    // a saved project must never advance the work timestamp.
+    var startedAt: Double?
     var handoff: ChatHandoff?
     // nil allows a first offer. An empty list remembers “Keep together”.
     var subsystemIdeas: [SubsystemIdea]?
@@ -651,7 +654,7 @@ final class CADChatState: ObservableObject {
         // A closed workspace is distinct from an intentional new, empty project.
         let closed = FileManager.default.fileExists(atPath: desktopDirectory.appendingPathComponent("no-selection").path)
         let active = closed ? nil : library.active
-        history = active ?? CADChatHistory(isDraft: true)
+        history = active ?? CADChatHistory(startedAt: Date().timeIntervalSince1970, isDraft: true)
         projects = library.projects
         topic = history.restoredTopic
         turnTopic = history.messages.last?.topicID ?? "design"
@@ -727,7 +730,7 @@ final class CADChatState: ObservableObject {
         guard !running, persist() else { throw ReviewError.invalid("Could not save the current chat.") }
         try Data().write(to: closedMarker, options: .atomic)
         noSelection = true
-        switchHistory(to: CADChatHistory(isDraft:true))
+        switchHistory(to: CADChatHistory(startedAt: Date().timeIntervalSince1970, isDraft:true))
     }
 
     // Capture the originating project and thread before starting work. A late
@@ -835,7 +838,7 @@ final class CADChatState: ObservableObject {
         guard !running, !noSelection, history.queue.isEmpty, persist() else {
             throw ReviewError.invalid("Finish pending work before creating another design.")
         }
-        var child = CADChatHistory()
+        var child = CADChatHistory(startedAt: Date().timeIntervalSince1970)
         child.designLink = DesignLink(kind:kind, project:history.project, branch:history.key.branch,run:run,focus:focus,parentTitle:history.displayName)
         if let productFrame, kind != .final {
             child.designLink?.purpose = "Develop the product group " + productFrame +
@@ -879,7 +882,7 @@ final class CADChatState: ObservableObject {
     func newChat() {
         guard !running, persist() else { return }
         noSelection = false
-        switchHistory(to: CADChatHistory(isDraft: true))
+        switchHistory(to: CADChatHistory(startedAt: Date().timeIntervalSince1970, isDraft: true))
         persist()
     }
 

@@ -10,6 +10,7 @@ enum OutpacePage: String, Hashable {
 struct AssemblyLink: Identifiable {
     let id: String
     let title: String
+    var updated: TimeInterval = 0
 }
 
 class StudioWorkspace: ObservableObject {
@@ -203,15 +204,19 @@ struct DesignStudio: NSViewRepresentable {
             guard let workspace,assembly else{return}
             if let failure = message["openError"] as? String { workspace.failedOpening(failure) }
             if let rows=message["boards"] as? [[String]] {
+                let dates = message["updated"] as? [String:Double] ?? [:]
                 workspace.recent = rows.compactMap { row -> AssemblyLink? in
                     guard row.count==2 else {return nil}
-                    return AssemblyLink(id:row[0],title:row[1])
+                    return AssemblyLink(id:row[0],title:row[1],updated:dates[row[0]] ?? 0)
                 }
             }
             if let title=message["title"] as? String, let id=message["thread"] as? String {
                 workspace.finishOpening(id, title)
             }
             if let id = message["thread"] as? String, id == workspace.assemblyID {
+                if let date = message["boardUpdated"] as? Double,
+                   let i = workspace.recent.firstIndex(where: { $0.id == id }),
+                   date > workspace.recent[i].updated { workspace.recent[i].updated = date }
                 workspace.receiveSidebar(message)
             }
             if let id = message["thread"] as? String, id == workspace.assemblyID,

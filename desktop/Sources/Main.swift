@@ -135,6 +135,7 @@ struct WorkspaceCommands: Commands {
         CommandGroup(replacing:.newItem) {
             Button("New Project") { open(id:"outpace");workspace.newFile += 1 }.keyboardShortcut("n")
             Button("Open CAD…") { open(id:"outpace");workspace.openFile += 1 }.keyboardShortcut("o")
+            Button("Auto-dimming Lamp Example…") { DaylightExample.show() }
         }
     }
 }

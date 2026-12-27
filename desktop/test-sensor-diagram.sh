@@ -6,6 +6,7 @@ umask 077
 dest=${1:?Supply a new output directory}
 mkdir "$dest"
 dest=$(cd "$dest" && pwd)
+python examples/daylight/package.py "$dest"
 OUTPACE_DIAGRAM_TEST_DIR="$dest" python -m pytest -q tests/test_sensor_diagram.py
 sed 's/^@main enum Main/enum Main/' desktop/Sources/Main.swift > "$dest/Entry.swift"
 sources=()

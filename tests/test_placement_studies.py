@@ -57,6 +57,18 @@ def test_study_uses_world_offsets_and_never_commits(action):
         action("explore", target="missing")
 
 
+def test_project_date_changes_only_after_a_saved_edit(action, monkeypatch):
+    action("parts")
+    original = action("status")["boardUpdated"]
+    assert original > 0
+    pick = action("click", hits={"1": [1, 1]}, stroke=[[0.5, 0.5]])
+    draft = action("preview", token=pick["token"], target="1", stroke=[[0.5, 0.5], [6.5, 0.5]])
+    assert action("undo", token=draft["id"])["boardUpdated"] == original
+    monkeypatch.setattr(board.time, "time", lambda: original + 50)
+    assert action("wire", target="1", sink="2", label="Signal")["boardUpdated"] == original + 50
+    assert action("status")["boardUpdated"] == original + 50
+
+
 def test_path_hits_between_clear_endpoints(action):
     pick = action("click", hits={"1": [1, 1]}, stroke=[[0.5, 0.5]])
     draft = action("preview", token=pick["token"], target="1", stroke=[[0.5, 0.5], [6.5, 0.5]])

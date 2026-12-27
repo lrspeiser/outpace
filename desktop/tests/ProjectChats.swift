@@ -169,6 +169,22 @@ enum ProjectChatsCheck {
         let tree=ProjectNode.tree([nested,root],projects:projects)
         precondition(tree.map(\.id) == [root.id,nested.id] && tree.last?.ancestors == [root.id])
         precondition(ProjectNode.tree([nested],projects:projects).first?.ancestors == [])
+        var recent = CADChatHistory(startedAt:50,project:"recent")
+        recent.messages = [.init(role:"user",text:"Lamp",recorded_at:300),
+                           .init(role:"assistant",text:"Earlier",recorded_at:200)]
+        let reopened = try JSONDecoder().decode(CADChatHistory.self,from:JSONEncoder().encode(recent))
+        precondition(CADChatProject(reopened).updated == 300)
+        let lamp = LibraryEntry(id:LibraryEntry.design(recent.key),kind:.design,title:"Lamp",detail:"")
+        let board = LibraryEntry(id:"step/board",kind:.step,title:"Board",detail:"")
+        let entries = [board,root,nested,lamp]
+        let family = [CADChatProject(CADChatHistory(project:"opener",branch:"prototype")),CADChatProject(child),CADChatProject(reopened)]
+        let order = ProjectNode.tree(entries,projects:family,activity:[board.id:280,nested.id:400])
+        precondition(order.map(\.id) == [root.id,nested.id,lamp.id,board.id] && order[0].updated == 400)
+        let revised = ProjectNode.tree(entries,projects:family,activity:[board.id:500])
+        precondition(revised.map(\.id) == [board.id,lamp.id,root.id,nested.id])
+        precondition(revised.last?.dateLabel == "Date unavailable")
+        let today = ProjectNode.tree([lamp],projects:family,activity:[lamp.id:Date().timeIntervalSince1970])
+        precondition(today[0].dateLabel.hasPrefix("Today"))
         print("Verified project hierarchy, topic names, draft persistence and hidden empty threads.")
     }
 

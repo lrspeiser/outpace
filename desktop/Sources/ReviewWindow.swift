@@ -1524,6 +1524,26 @@ struct ReviewWindow: View {
             && historyBuild == nil && chat.history.queue.isEmpty && workspace.placementChat.history.queue.isEmpty
     }
 
+    private var cadDates: [String:TimeInterval] {
+        var dates = [String:TimeInterval]()
+        for item in state.options where !item.sample {
+            let stamp = item.date.timeIntervalSince1970
+            dates[LibraryEntry.review(item.id)] = stamp
+            if let id = item.editableProject {
+                let key = LibraryEntry.design(CADProjectKey(project:id,branch:item.branch))
+                dates[key] = max(dates[key] ?? 0, stamp)
+            }
+        }
+        for board in workspace.recent {
+            dates[LibraryEntry.board(workspace.placementKey(board.id))] = board.updated
+        }
+        for project in workspace.placementChat.projects {
+            let key = LibraryEntry.board(project.id)
+            dates[key] = max(dates[key] ?? 0, project.updated)
+        }
+        return dates
+    }
+
     private var fileSnapshot: FileSnapshot {
         let hidden = Set(trash.entries.map(\.id))
         var rows = projects.map { project in
@@ -1951,7 +1971,7 @@ struct ReviewWindow: View {
                 }
                 WorkspaceRail(workspace:workspace,chat:chat,stepChat:workspace.placementChat,
                     snapshot:fileSnapshot,
-                    activity:workspace.page == .assembly ? workspace.placementUpdates(workspace.assemblyID ?? "") : conversationActivity,
+                    activity:workspace.page == .assembly ? workspace.placementUpdates(workspace.assemblyID ?? "") : conversationActivity, cadDates:cadDates,
                     environment:hasElements,hasComponents:chatWorkspace && state.active?.projectID==chat.history.project &&
                         state.active?.branch==chat.history.key.branch && state.contents.product.count>1,
                     hasOptions:chatWorkspace && workflow.key == chat.history.key && workflow.document.review != nil,

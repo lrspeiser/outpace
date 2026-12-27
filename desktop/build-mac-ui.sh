@@ -8,6 +8,7 @@ plist="$repo/desktop/Info.plist"
 mac_target=$(/usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' "$plist")
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$plist" "$app/Contents/Info.plist"
+python3 "$repo/examples/daylight/package.py" "$app/Contents/Resources"
 icon_work=$(mktemp -d)
 trap 'rm -rf "$icon_work"' EXIT
 iconset="$icon_work/OutpaceCAD.iconset"

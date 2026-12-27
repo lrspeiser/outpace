@@ -920,6 +920,7 @@ function refresh() {
       part: choice?.id ?? null, mode, status: scene?.job?.status ?? null,
       preview_delta_mm: draft?.delta ?? null, preview_target: draft?.target ?? null,
       preview_id: draft?.id ?? null},
+    boardUpdated: scene?.boardUpdated || 0,
     preview: !!draft && !waiting(), busy: locked, revision: scene?.revision, sha: scene?.sha,
     count: scene?.items.length, target: choice?.id ?? null, partName: choice?.name ?? null,
   });
@@ -1157,8 +1158,8 @@ async function run(fn) {
   }
 }
 async function recent() {
-  const { boards, assemblies } = await call('list');
-  hostUpdate({ boards, assemblies });
+  const { boards, assemblies, updated } = await call('list');
+  hostUpdate({ boards, assemblies, updated });
   $('recent').innerHTML =
     '<option value="">Recent assemblies</option>' +
     boards

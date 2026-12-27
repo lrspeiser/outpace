@@ -101,6 +101,7 @@ def run(thread, key):
                 (folder / key / "checked.step").replace(folder / key / "assembly.step")
                 state["history"].append(job.copy())
                 state["revision"] += 1
+                state["updated_at"] = time.time()
                 state["offsets"] = updated(state["offsets"], job["edit"])
             save(path, state)
             return folder / key, state

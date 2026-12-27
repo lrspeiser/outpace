@@ -174,6 +174,8 @@ struct SensorCanvas: View {
                         Text("Sensor locations").font(.headline)
                         ForEach(review.sensors) { sensor in block(sensor.label) }
                     }
+                    Button("Try the auto-dimming lamp example…") { DaylightExample.show() }
+                        .buttonStyle(.link).accessibilityIdentifier("open-daylight")
                 }.padding(16).frame(maxWidth:.infinity,alignment:.leading)
             }.frame(minHeight:155, maxHeight:scene == nil ? .infinity : 300)
         }.background(OutpacePalette.surface)

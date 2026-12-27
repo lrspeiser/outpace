@@ -228,6 +228,7 @@ def test_recent_assembly_preference_handles_older_studies_and_missing_sources(
             board.save(directory / "index.json", {"sha256": address, "items": [{}] * count})
     result = board.handle("menu", board.Command(op="list"))
     assert result["boards"] == [["test_1", "file1"], ["test_0", "file0"]]
+    assert result["updated"] == {"test_1": 101, "test_0": 100}
     assert result["assemblies"] == ["test_0"]
 
 

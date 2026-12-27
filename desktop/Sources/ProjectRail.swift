@@ -75,8 +75,17 @@ struct ProjectNode: Identifiable {
     var ancestors:[String]
     let kind:DesignLink.Kind?
     var id:String { entry.id }
+    var updated: TimeInterval = 0
+    var dateLabel: String {
+        guard updated > 0 else { return "Date unavailable" }
+        let date = Date(timeIntervalSince1970:updated)
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "Today · " + date.formatted(date:.omitted,time:.shortened) }
+        if calendar.isDateInYesterday(date) { return "Yesterday · " + date.formatted(date:.omitted,time:.shortened) }
+        return date.formatted(date:.abbreviated,time:.omitted)
+    }
 
-    static func tree(_ entries:[LibraryEntry], projects:[CADChatProject]) -> [Self] {
+    static func tree(_ entries:[LibraryEntry], projects:[CADChatProject], activity:[String:TimeInterval] = [:]) -> [Self] {
         let visible=Set(entries.map(\.id))
         var parent=[String:String](), kinds=[String:DesignLink.Kind]()
         for project in projects {
@@ -85,13 +94,31 @@ struct ProjectNode: Identifiable {
             kinds[id]=link.kind
             if visible.contains(owner) && owner != id { parent[id]=owner }
         }
-        let children=Dictionary(grouping:entries,by:{parent[$0.id]})
+        // Rank whole families by their latest work, retaining parents above children.
+        var dates = activity
+        for project in projects {
+            let id = LibraryEntry.design(project.id)
+            dates[id] = max(dates[id] ?? 0, project.updated)
+        }
+        for entry in entries {
+            var id = entry.id, visited = Set<String>()
+            let date = dates[id] ?? 0
+            while let next = parent[id], visited.insert(next).inserted {
+                dates[next] = max(dates[next] ?? 0, date)
+                id = next
+            }
+        }
+        let ordered = entries.sorted {
+            let a = dates[$0.id] ?? 0, b = dates[$1.id] ?? 0
+            return a == b ? $0.id < $1.id : a > b
+        }
+        let children=Dictionary(grouping:ordered,by:{parent[$0.id]})
         var rows=[Self](), seen=Set<String>()
-        for root in (children[nil] ?? [])+entries where !seen.contains(root.id) {
+        for root in (children[nil] ?? [])+ordered where !seen.contains(root.id) {
             var stack=[(root,[String]())]
             while let (row,prior)=stack.popLast() {
                 guard seen.insert(row.id).inserted else {continue}
-                rows.append(Self(entry:row,ancestors:prior,kind:kinds[row.id]))
+                rows.append(Self(entry:row,ancestors:prior,kind:kinds[row.id], updated:dates[row.id] ?? 0))
                 for child in (children[row.id] ?? []).reversed() {stack.append((child,prior+[row.id]))}
             }
         }
@@ -106,6 +133,7 @@ struct WorkspaceRail: View {
     @ObservedObject var stepChat:CADChatState
     let snapshot:FileSnapshot
     let activity:[WorkflowActivityRow]
+    var cadDates: [String:TimeInterval] = [:]
     let environment:Bool
     let hasComponents:Bool
     let hasOptions:Bool
@@ -223,11 +251,13 @@ struct WorkspaceRail: View {
                         VStack(alignment:.leading,spacing:2) {
                             Text(row.title).font(.system(size:13,weight:.semibold)).lineLimit(2)
                                 .truncationMode(.middle).multilineTextAlignment(.leading)
+                            Text(node.dateLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                .accessibilityLabel("Last updated " + node.dateLabel)
                             if duplicate {Text(row.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)}
                         }
                     }.frame(maxWidth:.infinity,minHeight:32,alignment:.leading).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityIdentifier("file/"+row.id)
-                    .help(row.title+"\n"+row.detail).disabled(!active && !canChange)
+                    .help(row.title+"\n"+row.detail+(node.updated > 0 ? "\nUpdated " + Date(timeIntervalSince1970:node.updated).formatted() : "")).disabled(!active && !canChange)
                 if active && row.kind != .review {
                     Button {
                         newTitle=""
@@ -266,7 +296,7 @@ struct WorkspaceRail: View {
     }
 
     var body: some View {
-        let nodes=ProjectNode.tree(snapshot.files,projects:chat.projects)
+        let nodes=ProjectNode.tree(snapshot.files,projects:chat.projects,activity:cadDates)
         let saved=Dictionary(chat.projects.map {(LibraryEntry.design($0.id),$0.threads)} +
             stepChat.projects.map {(LibraryEntry.board($0.id),$0.threads)},uniquingKeysWith:{a,_ in a})
         let names=Dictionary(grouping:snapshot.files,by:\.title)

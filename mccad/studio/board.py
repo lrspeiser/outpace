@@ -224,7 +224,7 @@ def index_at(path, sha):
 def snapshot(s):
     return {
         k: s[k] for k in ("title", "source", "sha", "revision", "offsets", "history", "job")
-    } | {"wires": s.get("wires", [])}
+    } | {"wires": s.get("wires", []), "boardUpdated": s.get("updated_at", 0)}
 
 
 def load_view(s):
@@ -238,7 +238,7 @@ def handle(thread, cmd):
         recent = sorted(
             (root() / "boards").glob("*/state.json"), key=lambda p: p.stat().st_mtime, reverse=True
         )
-        boards, assemblies = [], []
+        boards, assemblies, stamps = [], [], {}
         counts = {}
         for path in recent:
             try:
@@ -250,12 +250,13 @@ def handle(thread, cmd):
                 if key not in counts:
                     counts[key] = len(index_at(str(directory), state["sha"])["items"])
                 boards.append([path.parent.name, state["title"]])
+                stamps[path.parent.name] = state.get("updated_at", path.stat().st_mtime)
                 if counts[key] > 1:
                     assemblies.append(path.parent.name)
             except (KeyError, TypeError, ValueError, OSError):
                 # An unavailable import must not prevent other studies from reopening.
                 continue
-        return {"boards": boards, "assemblies": assemblies}
+        return {"boards": boards, "assemblies": assemblies, "updated": stamps}
     with board_lock(thread) as directory:
         file = directory / "state.json"
         s = load(file)
@@ -269,6 +270,7 @@ def handle(thread, cmd):
                 else cmd.title or "Imported STEP",
                 "source": cmd.source,
                 "sha": idx["sha256"],
+                "updated_at": time.time(),
                 "revision": 0,
                 "offsets": {},
                 "history": [],
@@ -296,7 +298,13 @@ def handle(thread, cmd):
                 save(file, s)
         if cmd.op == "status":
             return snapshot(s)
+        # Preserve a legacy timestamp before a selection or inspection rewrites state.
+        s.setdefault("updated_at", file.stat().st_mtime)
+        revision = s["revision"]
         result = edit(thread, directory, s, cmd)
+        # Undo can discard an unsaved preview, which leaves the model untouched.
+        if cmd.op in {"wire", "unwire"} or s["revision"] != revision:
+            result["boardUpdated"] = s["updated_at"] = time.time()
         save(file, s)
         return result
 

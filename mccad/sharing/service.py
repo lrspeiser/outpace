@@ -350,11 +350,8 @@ class ProjectSync:
         devices = team["body"]["devices"]
         if any(d["uid"] not in self.members for d in devices.values()):
             raise ValueError("Remove revoked devices before publishing new versions")
-        fingerprints = (
-            collaboration.design_markers(collaboration.inspect(plain, marker))
-            if self.codec is collaboration
-            else None
-        )
+        bundle = collaboration.inspect(plain, marker) if self.codec is collaboration else None
+        fingerprints = collaboration.design_markers(bundle) if bundle else None
         key = os.urandom(32)
         encrypted = c.encrypt(key, plain, ["outpace-v1", self.git.number])
         digest = c.sha(encrypted)
@@ -399,6 +396,8 @@ class ProjectSync:
             scope=self.kind,
             base=marker,
             design_markers=fingerprints,
+            chat_bases=collaboration.chat_bases(bundle) if bundle else None,
+            chat_marker=marker if bundle else None,
             state="synced",
             epoch=team["body"]["epoch"],
             sequence=body["sequence"],
@@ -568,6 +567,12 @@ class ProjectSync:
             if expected == self.header["marker"]:
                 if self.local.get("etag") != self.etag:
                     self.fetch("github")
+                if self.codec is collaboration and self.local.get("chat_marker") != expected:
+                    current = collaboration.capture(*destination)
+                    if collaboration.marker(current) != expected:
+                        raise Changed("An edit arrived while reading the conversation.")
+                    self.local["chat_bases"] = collaboration.chat_bases(current)
+                    self.local["chat_marker"] = expected
                 self.synced(revision=revision)
                 return {
                     "state": "current",
@@ -615,6 +620,7 @@ class ProjectSync:
                 if (
                     conflict.get("remote") == self.header["marker"]
                     and conflict.get("local") == expected
+                    and (self.codec is not collaboration or conflict.get("checked_chat_merge"))
                 ):
                     return {
                         "state": "conflict",
@@ -624,6 +630,7 @@ class ProjectSync:
                     }
         plain, details = self.fetch(req.transport)
         keep = frozenset()
+        merged = {}
         fingerprints = None
         if self.codec is collaboration:
             incoming = collaboration.inspect(plain, self.header["marker"])
@@ -633,7 +640,9 @@ class ProjectSync:
                 ours = collaboration.capture(*destination)
                 if collaboration.marker(ours) != expected:
                     raise Changed("An edit arrived during sync. Try again.")
-                separate = collaboration.independent(base, ours, incoming)
+                separate = collaboration.independent(
+                    base, ours, incoming, self.local.get("chat_bases"), merged
+                )
                 if separate is not None:
                     keep = separate
                     fork = None
@@ -646,7 +655,7 @@ class ProjectSync:
                 expected_marker=self.header["marker"],
                 allow_divergence=req.action == "resolve" and req.choice == "remote",
                 **(
-                    {"reader": self.login, "preserve_local": keep}
+                    {"reader": self.login, "preserve_local": keep, "merged_messages": merged}
                     if self.codec is collaboration
                     else {}
                 ),
@@ -662,7 +671,13 @@ class ProjectSync:
             self.save(
                 state="conflict",
                 pending_render=rev,
-                conflict={"branch": branch, "revision": rev, "remote": marker, "local": expected},
+                conflict={
+                    "branch": branch,
+                    "revision": rev,
+                    "remote": marker,
+                    "local": expected,
+                    "checked_chat_merge": True,
+                },
             )
             state = "conflict"
         else:
@@ -673,11 +688,15 @@ class ProjectSync:
                 include=include,
                 scope=self.kind,
                 design_markers=fingerprints,
+                chat_marker=self.header["marker"] if self.codec is collaboration else None,
+                chat_bases=collaboration.chat_bases(incoming)
+                if self.codec is collaboration
+                else None,
                 transport=details["transport"],
                 pending_render=rev,
             )
             state = "received"
-            if keep and req.transport != "wireguard":
+            if (keep or merged) and req.transport != "wireguard":
                 # The remote index is still pinned. GitHub rejects a concurrent write.
                 combined, rev, combined_marker = collaboration.export(
                     *destination, author=self.login

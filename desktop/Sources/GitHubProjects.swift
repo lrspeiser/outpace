@@ -7,6 +7,32 @@ import SwiftUI
     @Published var problem = ""
     @Published var running = false
     @Published var saving = false
+    private var receiver: Process?
+    private var receiverID: Int?
+    private var nextLaunch = Date.distantPast
+
+    func keepChatConnected() {
+        let id = Self.sessionID()
+        guard let id, Self.enabled(id) else {
+            if receiver?.isRunning == true { receiver?.terminate() }
+            return
+        }
+        if receiver?.isRunning == true {
+            if receiverID != id { receiver?.terminate() }
+            return
+        }
+        guard Date() >= nextLaunch, let app = Bundle.main.executableURL else { return }
+        nextLaunch = Date().addingTimeInterval(15)
+        let folder = AppPaths.workspace.appendingPathComponent("sharing")
+        guard let files = try? FileManager.default.contentsOfDirectory(atPath:folder.path),
+              files.contains(where: { $0.hasSuffix(".json") }) else { return }
+        let task = Process()
+        task.executableURL = app
+        task.arguments = ["--chat-sync"]
+        task.standardInput = FileHandle.nullDevice
+        task.standardOutput = FileHandle.nullDevice
+        do { try task.run(); receiver = task; receiverID = id } catch { return }
+    }
     private var next = Date.distantPast
     private var cursor = 0
     private var ownerCursor = 0

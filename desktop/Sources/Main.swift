@@ -146,6 +146,8 @@ struct WorkspaceCommands: Commands {
         case "--ocr-pdf":
             do { try DocumentOCR.read(Array(command.dropFirst())) }
             catch { fail("Could not render this document for text recognition.") }
+        case "--chat-sync":
+            runPython(["-m","mccad.sharing.live",String(getppid())])
         case "--studio-client":
             runPython(["-m", "mccad.studio.client"] + command.dropFirst())
         case "--studio-turn":

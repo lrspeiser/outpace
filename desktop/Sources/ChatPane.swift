@@ -747,10 +747,15 @@ struct CADChatPane: View {
                 Text("\(rows.count)").foregroundStyle(.secondary).font(.callout.monospacedDigit())
                 Spacer()
                 if let showVersions {
-                    Button("Versions", action:showVersions)
+                    let versionName = chat.history.variation != nil ? chat.history.projectName :
+                        (chat.history.key.branch == "main" ? "Main" : chat.history.key.branch)
+                    Button(action:showVersions) {
+                        Label("Versions · " + versionName, systemImage:"point.3.connected.trianglepath.dotted")
+                            .lineLimit(1).truncationMode(.middle)
+                    }
                         .buttonStyle(.borderless).foregroundStyle(OutpacePalette.teal)
                         .accessibilityIdentifier("chat-versions")
-                        .help("Try a variation, compare changes or restore earlier CAD")
+                        .help("You’re in " + versionName + ". Compare or switch versions without merging them.")
                 }
                 Button {
                     putOnClipboard(rows.map(\.source).joined(separator:"\n\n"))

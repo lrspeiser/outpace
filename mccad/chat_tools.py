@@ -787,7 +787,21 @@ def profile(path: Path):
             ):
                 raise ValueError("The brief changed. Reopen the current review.")
         write_pin(state)
+        versions = {}
+        if context.branch == "main":
+            from .project_versions import family
+            from .sharing.collaboration import read_chat
+
+            current = read_chat(context.project, context.branch)
+            if current:
+                try:
+                    mapped = family(current)
+                    if len(mapped) > 1:
+                        versions["version_family"] = mapped
+                except (OSError, ValueError, KeyError):
+                    versions["version_status"] = "Open Versions to refresh this comparison."
         return {
+            **versions,
             "notes": state["notes"],
             "pending": state.get("decision"),
             "answers": state.get("decision_answers", [])[-24:],

@@ -123,3 +123,27 @@ def test_chat_only_and_unrelated_review(tmp_path, monkeypatch):
     version("apply", ticket=review["ticket"], confirm=True)
     assert "Consider a latch." in document(PROJECT)["messages"][-1]["text"]
     assert document(PROJECT)["messages"][0]["text"] == "Try a clamp"
+
+
+def test_switch_summary_for_siblings(tmp_path, monkeypatch):
+    monkeypatch.setenv("MCCAD_OUT", str(tmp_path))
+    path = work.conversation(PROJECT, "main")
+    path.parent.mkdir(parents=True)
+    path.write_bytes(
+        work.encode(
+            {
+                "project": PROJECT,
+                "messages": [{"role": "user", "text": "Make a handle."}],
+                "options": [],
+            }
+        )
+    )
+    version("create", name="Safer grip", note="Keep hands clear.")
+    second = version("create", name="Pocket size", note="Fit in a smaller bag.")["project"]
+    page = version("list", second)
+    assert {r["name"] for r in page["family"]} == {PROJECT, "Safer grip", "Pocket size"}
+    assert [r["name"] for r in page["family"] if r["current"]] == ["Pocket size"]
+    assert (
+        next(r for r in page["family"] if r["name"] == "Safer grip")["purpose"]
+        == "Keep hands clear."
+    )

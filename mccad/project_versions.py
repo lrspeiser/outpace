@@ -130,7 +130,13 @@ def stamp(doc):
 
 
 def message(doc, text, run=None):
-    row = {"role": "assistant", "text": text, "topic": "design", "recorded_at": time.time()}
+    row = {
+        "chatID": uuid4().hex,
+        "role": "assistant",
+        "text": text,
+        "topic": "design",
+        "recorded_at": time.time(),
+    }
     if run:
         row["cadRun"] = run
     doc["messages"].append(row)
@@ -247,6 +253,137 @@ def describe(d):
     }
 
 
+def switch_effect(left, right):
+    """Describe what actually changes on switch, independently of a past merge or a goal."""
+    if left is None or right is None:
+        return "Multiple previews. Choose a specific option to compare CAD."
+    if not right:
+        return "Opens the discussion. No CAD is saved here yet."
+    if not left:
+        return "Opens the saved design and its discussion."
+    changes = delta(left.get("source"), right.get("source"), limit=4)
+    if not changes:
+        return (
+            "Same CAD source. Different design details."
+            if left != right
+            else "Same CAD and design details. Separate conversation."
+        )
+    steps = []
+    for item in changes[:3]:
+        path = item["path"].split("/")
+        if (
+            len(path) > 3
+            and path[-2] in ("origin", "size", "point_mm")
+            and path[-1] in ("0", "1", "2")
+        ):
+            label = (
+                path[-3].replace("_", " ")
+                + " "
+                + ("size " if path[-2] == "size" else "")
+                + "XYZ"[int(path[-1])]
+            )
+            try:
+                difference = float(item["after"]) - float(item["before"])
+            except ValueError:
+                steps.append(label + " changes")
+            else:
+                name = path[-3].replace("_", " ")
+                if path[-2] == "origin":
+                    direction = (
+                        ("toward −X", "toward +X"),
+                        ("toward −Y", "toward +Y"),
+                        ("down", "up"),
+                    )[int(path[-1])][difference > 0]
+                    steps.append(f"{name} moves {direction} {abs(difference):.4g} mm")
+                else:
+                    steps.append(f"{label} {item['before']} → {item['after']} mm")
+        elif len(path) > 1:
+            label = " ".join(path[-2:]).strip().replace("_", " ")
+            if max(len(item["before"]), len(item["after"])) < 24:
+                steps.append(f"{label} {item['before']} → {item['after']}")
+            else:
+                steps.append(label + " changes")
+    return " · ".join(steps) + (" · more changes" if len(changes) > 3 else "")
+
+
+def family(doc):
+    """Only follow explicit variation links. Never expose unrelated projects or private drafts."""
+    root = doc
+    seen = set()
+    while root.get("variation") and len(seen) < work.MAX_PROJECTS:
+        seen.add(root["project"])
+        parent = (root.get("designLink") or {}).get("project")
+        if not parent or parent in seen or hidden(parent, "main"):
+            break
+        other = work.read_chat(TypeAdapter(Project).validate_python(parent), "main")
+        if not other or not child_of(root, parent):
+            break
+        root = other
+    children = {}
+    for ident in sorted(work.tree(root["project"], "main") - {root["project"]}):
+        d = work.read_chat(ident, "main")
+        if d and d.get("variation") and d.get("designLink"):
+            children.setdefault(d["designLink"]["project"], []).append(d)
+    active = describe(doc)
+
+    def load_model(item):
+        try:
+            if item["ref"] is not None:
+                return content(item["project"], item["ref"])
+        except (OSError, KeyError, ValueError):
+            pass
+        return None
+
+    current = load_model(active) if children else None
+    result = []
+    queue = [(root, 0, None)]
+    seen.clear()
+    while queue and len(result) < work.MAX_PROJECTS:
+        d, depth, parent = queue.pop(0)
+        ident = d["project"]
+        if ident in seen:
+            continue
+        seen.add(ident)
+        queue[0:0] = [(child, depth + 1, d) for child in children.get(ident, [])]
+        item = describe(d)
+        here = ident == doc["project"]
+        effect = "" if here else switch_effect(current, load_model(item))
+        var = d.get("variation") or {}
+        purpose = var.get("purpose") or var.get("note", "")
+        state = "Main" if not depth else "Variation"
+        if parent:
+            last = next(
+                (r for r in reversed(parent.get("versionHistory", [])) if r.get("source") == ident),
+                {},
+            )
+            if last and last.get("sourceRef") == item["ref"]:
+                state = (
+                    "Merged"
+                    if describe(parent)["ref"] == last.get("after")
+                    else "Previously merged · original changed since"
+                )
+            elif "requested" in var and var["requested"] == item["ref"]:
+                state = "Review requested"
+            else:
+                state = "In progress"
+        elif d.get("versionHistory"):
+            last = d["versionHistory"][-1]
+            state += " · " + ("Earlier CAD restored" if last.get("restoredFrom") else last["title"])
+        if item["mode"] == "draft":
+            state += " · working preview"
+        result.append(
+            dict(
+                **item,
+                depth=depth,
+                current=here,
+                displayState=state,
+                purpose=purpose[:300],
+                effect=effect,
+            )
+        )
+    return result
+
+
 def versions(doc):
     key = doc["project"]
     entries = []
@@ -260,7 +397,11 @@ def versions(doc):
             variation = d["variation"]
             state = (
                 "Merged"
-                if last.get("sourceStamp") == stamp(d)
+                if last
+                and (
+                    last.get("sourceStamp") == stamp(d)
+                    or (info["ref"] and last.get("sourceRef") == info["ref"])
+                )
                 else "Review requested"
                 if variation.get("requested") == info["ref"]
                 else "In progress"
@@ -281,6 +422,7 @@ def versions(doc):
     return {
         **describe(doc),
         "variations": entries,
+        "family": family(doc),
         "history": steps,
         "revisions": saved,
         "parent": (doc.get("designLink") or {}).get("project") if doc.get("variation") else None,
@@ -320,9 +462,10 @@ def create(doc, req):
             "project": key,
             "branch": "main",
             "parentTitle": doc.get("title") or key,
-            "purpose": "Try changes independently, then compare with the original in Versions.",
+            "purpose": req.note.strip()
+            or "Try " + req.name.strip() + " independently, then compare with the original.",
         },
-        variation={"base": ref},
+        variation={"base": ref, "purpose": req.note.strip()},
     )
     for field in ("brief", "goalBrief"):
         if field in doc:
@@ -494,12 +637,16 @@ def compare(req, doc):
             (r for r in reversed(doc.get("versionHistory", [])) if r.get("source") == req.source),
             {},
         )
-        if req.action == "review" and last.get("sourceStamp") == other[1]:
+        if (
+            req.action == "review"
+            and last.get("sourceStamp") == other[1]
+            and last.get("after") == ref
+        ):
             raise Conflict("This variation is already merged.")
         incoming = content(req.source, selected)
         base = (
             content(req.source, last["sourceRef"])
-            if last
+            if last and last.get("after") == ref
             else content(key, child["variation"]["base"])
         )
         values, conflicts = merge_values(base, current, incoming, choices)
@@ -653,6 +800,8 @@ def apply_review(req, doc):
 
 def project_versions(request: VersionRequest) -> dict[str, object]:
     """Manage a project's Versions. List or create a named variation with its own chat.
+    Explain family.current and each switch effect in user terms. On create use note for the
+    design goal and what must stay unchanged. Switching alone never merges or approves CAD.
     Save attaches a signed working preview by run, never approving it. Request_review on
     the child, compare or review on the parent with source=child project, or review with
     restore=history ref. Resolve conflicting paths as target (original), source (variation)

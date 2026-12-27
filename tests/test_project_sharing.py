@@ -769,7 +769,11 @@ def test_workspace_preview_opens_for_recheck_before_acceptance(working_pair):
 
     with pytest.raises(ValueError, match="attached"):
         project_chat_preview(ChatPreview(project=project, run=run))
-    workflow_activity(WorkflowActivity(project=project, id="reply", text="Here is the fit study.", handle=local_handle(run)))
+    workflow_activity(
+        WorkflowActivity(
+            project=project, id="reply", text="Here is the fit study.", handle=local_handle(run)
+        )
+    )
     assert project_chat_preview(ChatPreview(project=project, run=run))["source"] == source
     chat.update(
         viewedRun=run, optionsTurn=turn, options=[{"id": run, "revision": rev, "ready": False}]
@@ -899,7 +903,12 @@ def test_concurrent_variation_and_original_chat_sync(working_pair):
     switch, move, _ = working_pair
     move()
     call("sync")
-    switch(1)
+    path = switch(1)
+    with pytest.raises(ValueError, match="queued"):
+        project_versions(VersionRequest(project=project, action="create", name="New grip"))
+    ready = json.loads(path.read_bytes())
+    ready.pop("pending")
+    crypto.save(path, ready)
     branch = project_versions(VersionRequest(project=project, action="create", name="New grip"))[
         "project"
     ]
@@ -921,3 +930,143 @@ def test_concurrent_variation_and_original_chat_sync(working_pair):
         assert work.read_chat(project, "main")["messages"][-1]["text"] == "Keep the original shape."
         assert work.read_chat(branch, "main")["variation"]["note"] == "Try this grip."
         assert "agentLink" not in work.read_chat(branch, "main")
+
+
+def test_concurrent_same_chat_retry_offline_and_authors(working_pair):
+    from mccad.sharing.live import ChatPost, project_chat_post
+
+    switch, move, _ = working_pair
+    move()
+    call("sync")
+    for uid in (1, 2):
+        switch(uid)
+        post = ChatPost(
+            project=project, confirm=True, text="Keep the grip", message_id=str(uid) * 32
+        )
+        assert project_chat_post(post)["posted"]
+        assert not project_chat_post(post)["posted"]
+        with pytest.raises(github.Changed):
+            project_chat_post(post.model_copy(update={"text": "Overwrite"}))
+    switch(2)
+    call("sync")
+    switch(1)
+    result = call("sync")
+    assert result["received_changes"]
+    for uid, name in [(2, "alice"), (1, "bob")]:
+        path = switch(uid)
+        assert call("sync")["state"] != "conflict"
+        saved = json.loads(path.read_bytes())
+        messages = saved["messages"][1:]
+        assert [row["text"] for row in messages] == ["Keep the grip"] * 2
+        assert {row["chatID"] for row in messages} == {"1" * 32, "2" * 32}
+        assert any(row.get("sharedAuthor") == name for row in messages)
+        assert ("private-unsent" in path.read_text()) == (uid == 1)
+        assert call("sync")["state"] == "current"
+
+
+def test_chat_envelopes_concurrent_delivery_and_verification(working_pair):
+    from mccad.sharing import live
+
+    switch, move, remote = working_pair
+    move()
+    call("sync")
+
+    def open_project(uid):
+        switch(uid)
+        sync = service.ProjectSync(remote, remote.identity(), repo)
+        sync.verify()
+        return sync
+
+    a = open_project(1)
+    b = open_project(2)
+    row = {"chatID": "e" * 32, "role": "user", "text": "Private note", "recorded_at": 1}
+    packet = json.loads(live.seal(a, [[project, row]]))
+    assert "Private note" not in str(packet)
+    assert not live.plain(row | {"composerText": "secret"})
+    assert not live.plain(row | {"sharedAuthor": "bob"})
+    rows = live.unseal(b, a.fp, packet)[project]
+    assert rows[0]["sharedAuthor"] == "alice"
+    assert live.append(project, "main", rows)
+    assert not live.append(project, "main", rows)
+    with pytest.raises(ValueError):
+        live.unseal(b, a.fp, json.loads(live.seal(a, [["another", row]])))
+    with pytest.raises(ValueError):
+        live.unseal(b, a.fp, packet | {"body": {}})
+    b.team["epoch"] += 1
+    with pytest.raises(ValueError):
+        live.unseal(b, a.fp, packet)
+    b.members.pop(1, None)
+    with pytest.raises((ValueError, KeyError)):
+        live.unseal(b, a.fp, packet)
+
+
+def test_same_chat_union_cannot_overwrite_edits():
+    from mccad.sharing import collaboration as work
+
+    def doc(*rows, cad=1):
+        return {"chat": {"messages": list(rows)}, "other": cad}
+
+    one = {"chatID": "1" * 32, "role": "user", "text": "Initial"}
+    two = {"chatID": "2" * 32, "role": "assistant", "text": "Another"}
+    three = {"chatID": "3" * 32, "role": "assistant", "text": "Another"}
+    base = work.chat_base(doc(one))
+    assert work.concurrent_chat(base, doc(two), doc(one, three)) is None
+    assert work.concurrent_chat(base, doc(one | {"text": "Changed"}), doc(one, three)) is None
+    assert work.concurrent_chat(base, doc(one, two), doc(one, two | {"text": "Changed"})) is None
+    assert work.concurrent_chat(base, doc(one, two, cad=3), doc(one, three, cad=2)) is None
+    assert work.concurrent_chat(base, doc(one, three, cad=2), doc(one, two)) == (
+        True,
+        [one, two, three],
+    )
+    assert work.concurrent_chat(base, doc(one, two), doc(one, three, cad=2)) == (
+        False,
+        [one, two, three],
+    )
+
+
+def test_live_delivery_does_not_change_snapshot_and_does_not_repin_other_text(working_pair):
+    from mccad.sharing import collaboration as work
+    from mccad.sharing import live
+
+    switch, move, _ = working_pair
+    move()
+    call("sync")
+    path = switch(2)
+    row = {
+        "role": "user",
+        "text": "Where would it jam?",
+        "recorded_at": 1,
+        "chatID": "e" * 32,
+        "peerDelivery": True,
+        "sharedAuthor": "alice",
+    }
+    assert live.append(project, "main", [row])
+    doc = json.loads(path.read_bytes())
+    assert doc["messages"][-1]["peerDelivery"]
+    assert "peerDelivery" not in work.chat_document(doc)["messages"][-1]
+    repinned = {**row, "cadRun": "1" * 32}
+    assert not live.append(project, "main", [repinned])
+    with pytest.raises(github.Changed):
+        live.append(project, "main", [{**row, "text": "Replace the text"}])
+    a = {"chat": {"messages": [row]}}
+    b = {"chat": {"messages": [repinned], "options": [{"id": "1" * 32}]}}
+    assert work.concurrent_chat(work.chat_base({"chat": {"messages": []}}), a, b) == (
+        False,
+        [repinned],
+    )
+
+
+def test_concurrent_chat_after_upgrade_with_legacy_markers():
+    from mccad.sharing import collaboration as work
+
+    def packet(*new):
+        return {
+            "designs": {"x": {"chat": {"messages": [{"role": "user", "text": "Legacy"}, *new]}}}
+        }
+
+    base = work.design_markers(packet())
+    ours = packet({"chatID": "1" * 32, "text": "left", "role": "user"})
+    theirs = packet({"chatID": "2" * 32, "text": "right", "role": "user"})
+    changes = {}
+    assert work.independent(base, ours, theirs, {}, changes) == set()
+    assert [r["text"] for r in changes["x"]] == ["Legacy", "left", "right"]

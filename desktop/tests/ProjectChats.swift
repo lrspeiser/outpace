@@ -189,7 +189,20 @@ enum ProjectChatsCheck {
         precondition(chat.history.revision == nil && chat.history.messages.last?.author == "@teammate")
         precondition(chat.draft == "private note" && library.active?.composerText == "private note")
         precondition(CADChatState(workspace:directory).history.messages.count == 2)
-        print("Shared chat opens before CAD, preserves the composer and blocks stale saves.")
+        var parallel = incoming
+        parallel.messages.append(CADChatMessage(role:"user",text:"Same thought",sharedAuthor:"teammate",peerDelivery:true))
+        try library.save(parallel,activate:false)
+        incoming.messages.append(CADChatMessage(role:"user",text:"Same thought"))
+        incoming.composerText = "still typing"
+        try library.save(incoming)
+        try library.save(incoming)
+        let after = library.history(key)!
+        precondition(after.messages.count == 4 && after.composerText == "still typing")
+        precondition(Set(after.messages.compactMap(\.chatID)).count == 4)
+        precondition(after.messages.suffix(2).filter { $0.sharedAuthor == "teammate" }.count == 1)
+        let old = try JSONDecoder().decode(CADChatMessage.self,from:Data(#"{"role":"user","text":"old"}"#.utf8))
+        precondition(old.chatID == nil)
+        print("Shared chat keeps both simultaneous sends and the private composer on a stale save.")
     }
 
     @MainActor static func readingLayout() {

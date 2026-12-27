@@ -2,6 +2,10 @@
 
 ## Use Versions on a Mac
 
+The chat header shows your active version. Open **Versions** to see **You’re here**, the purpose of each variation and a summary of changes from the version you have open. **Switch** opens its own chat and CAD. Switching leaves the other version intact. A past merge may have been followed by edits or a restore.
+
+When making a variation, describe the outcome you want and what should stay the same. For instance, “Try a wider grip so it’s easier to turn. Keep the mounting holes in place.” Outpace keeps this goal separate from the changes it can verify in the CAD.
+
 Open a design chat, choose **Versions** in its header or **Projects → … → Versions…**. Use a variation when two people want to explore different approaches or when you want to protect the starting point. A variation is a linked design with its own conversation. You can start with a chat, a working CAD preview or an accepted native revision.
 
 1. Name the idea and choose **Create variation**. If several options are on screen, choose the one to copy. The original discussion stays with the parent. The variation starts a separate conversation and copies the brief and available CAD.
@@ -12,9 +16,9 @@ Open a design chat, choose **Versions** in its header or **Projects → … → 
 
 ### Working together
 
-Use whole-project sharing on the parent project. Update participating Macs to 0.19.109 or later first. Sync carries each linked variation, its sent messages and its CAD. CAD-only sharing and standalone engineering branches have different scopes. A review request is a status in Versions, without an email or a GitHub pull request.
+Use whole-project sharing on the parent project. Update participating Macs to 0.19.110 or later first. Sync carries each linked variation, its sent messages and its CAD. CAD-only sharing and standalone engineering branches have different scopes. A review request is a status in Versions, without an email or a GitHub pull request.
 
-Start separate variations **before** changing the same design concurrently. Sync can reconcile edits in different linked designs when both Macs share a known baseline. Two simultaneous edits of the same conversation can still require choosing a review copy in **Share project**. The original and variation chats stay separate after a merge. Restoring CAD does not rewind chats, external source files, notes or associated accounts. Imported files without editable native CAD can be discussed in a variation. Editable field merging requires a native model.
+Two people can post to the same conversation. A repeated delivery of the same send appears once. Two separate sends with identical wording both appear. For competing changes to geometry, create separate variations first and compare them before merging. The original and variation chats stay separate after a merge. Restoring CAD does not rewind chats, external source files, notes or associated accounts. Imported files without editable native CAD can be discussed in a variation. Editable field merging requires a native model.
 
 ### Desktop MCP
 

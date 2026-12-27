@@ -61,6 +61,7 @@ project_environment_check,desktop_only,Current,Analysis,read,CAD-08,Measure prod
 project_chat_motion,desktop_only,Current,Analysis,artifact,CAD-08,Run a motion sweep on an exact chat preview with no rebuild.
 project_chat_artifact,desktop_only,Current,Project,read,APP-03,Read the signed original of a file from the selected chat CAD.
 project_review_export,desktop_only,Current,Project,artifact,APP-03,Bundle a selected preview with chat and guide for offline review.
+project_chat_post,desktop_only,Current,Project,write,APP-03,Post a confirmed note to an existing shared chat without triggering a model turn.
 project_versions,desktop_only,Current,Project,write,APP-03,Create and compare synced variations with reviewed merge and rollback.
 project_chat_preview,desktop_only,Current,Project,read,APP-03,Inspect a saved local chat checkpoint or option without applying it.
 project_chat_progress,available,Current,Project,read,APP-03,Show timed public steps from the latest project chat.

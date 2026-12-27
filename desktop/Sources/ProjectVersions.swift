@@ -12,6 +12,7 @@ struct ProjectVersions: View {
     @State private var option = ""
     @State private var name = ""
     @State private var note = ""
+    @State private var purpose = ""
     @State private var busy = ""
     @State private var error = ""
     @State private var source = ""
@@ -98,12 +99,18 @@ struct ProjectVersions: View {
         }
     }
     @ViewBuilder private var overview:some View {
-        if let parent=page["parent"] as? String {
+        if let family = page["family"] as? [JSONObject], !family.isEmpty {
+            Text("Switching opens that version’s chat and CAD. Your work stays in its current version.")
+                .foregroundStyle(.secondary)
+            ForEach(family.indices,id:\.self) { index in branch(family[index]) }
+            Divider()
+        }
+        if page["parent"] as? String != nil {
             Text("You’re in a variation. Changes stay here until you merge them into the original.").font(.headline)
             TextField("What should the reviewer look for?",text:$note,axis:.vertical).lineLimit(1...4)
             HStack {
                 Button("Request review") { send("request_review",["note":note]) }.buttonStyle(.borderedProminent)
-                Button("Open original") { show(parent) }
+
             }
             Divider()
         }
@@ -117,15 +124,11 @@ struct ProjectVersions: View {
                 }
             }
         }
+        TextField("Name the change you want to try",text:$name)
         HStack {
-            TextField("Name the change you want to try",text:$name)
-            Button("Create variation") { send("create",["name":name]) }.buttonStyle(.borderedProminent)
+            TextField("What should be different, and why? (optional)",text:$purpose,axis:.vertical).lineLimit(1...3)
+            Button("Create variation") { send("create",["name":name,"note":purpose]) }.buttonStyle(.borderedProminent)
                 .disabled(name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || (options.count>1 && option.isEmpty))
-        }
-        if !rows.isEmpty {
-            Divider()
-            Label("Original",systemImage:"circle.fill").font(.headline).foregroundStyle(OutpacePalette.teal)
-            ForEach(rows.indices,id:\.self) { index in branch(rows[index]) }
         }
         if !previous.isEmpty {
             Divider()
@@ -160,19 +163,38 @@ struct ProjectVersions: View {
         return result
     }
     private func branch(_ row:JSONObject) -> some View {
-        let key=row["project"] as? String ?? ""
-        let status=row["state"] as? String ?? ""
-        return HStack(spacing:12) {
-            Image(systemName:"arrow.turn.down.right").foregroundStyle(.secondary)
-            VStack(alignment:.leading) {
-                Text(row["name"] as? String ?? key).font(.headline)
-                Text(status+" · "+String(row["messages"] as? Int ?? 0)+" messages").font(.caption).foregroundStyle(.secondary)
+        let key = row["project"] as? String ?? ""
+        let selected = key == project
+        let child = rows.contains { $0["project"] as? String == key }
+        let title = row["name"] as? String ?? key
+        let status = row["displayState"] as? String ?? ""
+        return HStack(alignment:.center,spacing:12) {
+            Image(systemName:selected ? "checkmark.circle.fill" : "arrow.turn.down.right")
+                .foregroundStyle(selected ? OutpacePalette.teal : Color.secondary)
+            VStack(alignment:.leading,spacing:5) {
+                HStack {
+                    Text(title).font(.headline).lineLimit(2)
+                    if selected { Text("You’re here").font(.caption.bold()).foregroundStyle(OutpacePalette.teal) }
+                }
+                Text(status + " · " + String(row["messages"] as? Int ?? 0) + " messages")
+                    .font(.caption).foregroundStyle(.secondary)
+                if let why = row["purpose"] as? String, !why.isEmpty {
+                    Text(why).fixedSize(horizontal:false,vertical:true).textSelection(.enabled)
+                }
+                if let effect = row["effect"] as? String, !effect.isEmpty {
+                    Text(effect).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                }
             }
             Spacer()
-            Button("Open chat") { show(key) }
-            Button("Compare") { clearReview(); source=key; send("compare",["source":key]) }
-                .disabled(options.count>1 && option.isEmpty)
-        }.padding(.leading,10)
+            if !selected { Button("Switch") { show(key) }.accessibilityLabel("Switch to " + title) }
+            if child {
+                Button("Compare") { clearReview(); source=key; send("compare",["source":key]) }
+                    .disabled(options.count>1 && option.isEmpty)
+            }
+        }
+        .padding(12).background(selected ? OutpacePalette.teal.opacity(0.10) : Color.white.opacity(0.035),
+                                 in:RoundedRectangle(cornerRadius:10))
+        .padding(.leading,CGFloat(min(3,row["depth"] as? Int ?? 0))*12)
     }
     private func readable(_ path:String) -> String {
         let keys=path.split(separator:"/").map(String.init)

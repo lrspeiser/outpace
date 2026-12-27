@@ -7,6 +7,10 @@ struct CADChatMessage: Codable, Identifiable {
     let role: String
     var text: String
     var sharedAuthor: String?
+    // Old transcripts decode a missing ID as nil. Never regenerate IDs on load.
+    var chatID: String? = UUID().uuidString.lowercased().replacingOccurrences(of:"-",with:"")
+    var peerDelivery: Bool?
+    var viaMCP: Bool?
     var sketch: String?
     var decision: CADDesignQuestion?
     var intake: String?
@@ -57,7 +61,7 @@ struct CADChatMessage: Codable, Identifiable {
              topic:"make",postedFrom:source == "make" ? nil : source)
     }
     var author: String {
-        if role == "user" { return sharedAuthor.map { "@" + $0 } ?? "You" }
+        if role == "user" { return (sharedAuthor.map { "@" + $0 } ?? "You") + (viaMCP == true ? " · MCP" : "") }
         if let resultTitle { return "Outpace · " + resultTitle }
         if quickModel != nil { return "Luna · Quick take · Preliminary" }
         return isUpdate ? "Outpace · Update" : "Outpace"
@@ -65,7 +69,7 @@ struct CADChatMessage: Codable, Identifiable {
     var iteration: CADIteration? = nil
     var recorded_at: Double? = Date().timeIntervalSince1970
 
-    enum CodingKeys: String, CodingKey { case role, text, sharedAuthor, sketch, decision, intake, visual, threadTitle, purpose, diagram, research, manufacturing, makePlan, suggestedMachines, materialReview, guideReady, guidePosition, equipmentSaved, cadRun, topic, postedFrom, postTurn, work, workTurn, progressUpdate, quickModel, resultTitle, comparison, iteration, recorded_at }
+    enum CodingKeys: String, CodingKey { case role, text, sharedAuthor, chatID, peerDelivery, viaMCP, sketch, decision, intake, visual, threadTitle, purpose, diagram, research, manufacturing, makePlan, suggestedMachines, materialReview, guideReady, guidePosition, equipmentSaved, cadRun, topic, postedFrom, postTurn, work, workTurn, progressUpdate, quickModel, resultTitle, comparison, iteration, recorded_at }
 }
 
 struct CADIteration: Codable, Identifiable {
@@ -659,6 +663,20 @@ final class CADChatState: ObservableObject {
 
     private var lastAgentArrival: Date?
     func refreshLibrary() { projects = library.projects }
+
+    // A text arrival must never reset the current draft, agent, selected part or open preview.
+    private var lastArrival: Date?
+    func receiveLiveMessages() {
+        let file = AppPaths.workspace.appendingPathComponent("desktop/message-arrival")
+        guard let stamp = try? file.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate,
+              stamp != lastArrival else { return }
+        lastArrival = stamp
+        refreshLibrary()
+        guard !noSelection, let saved = library.history(history.key),
+              history.sharedGeneration == saved.sharedGeneration else { return }
+        let rows = history.includingDeliveries(from:saved)
+        if rows.count != history.messages.count { history.messages = rows }
+    }
 
     @discardableResult
     func openSharedConversation(_ key: CADProjectKey) -> Bool {
@@ -1921,7 +1939,7 @@ final class CADChatState: ObservableObject {
             // Pin messages from this turn, including drawings sent before the preview.
             // Later options in the same turn get their own subsequent updates.
             if !progress.hasPreview, turnStart < history.messages.count {
-                for i in turnStart..<history.messages.count where history.messages[i].work == nil && history.messages[i].manufacturing == nil {
+                for i in turnStart..<history.messages.count where history.messages[i].peerDelivery != true && history.messages[i].viaMCP != true && history.messages[i].work == nil && history.messages[i].manufacturing == nil {
                     history.messages[i].cadRun = option.id
                 }
             }

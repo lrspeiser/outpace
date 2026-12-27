@@ -294,6 +294,7 @@ struct ReviewWindow: View {
     @State private var dimensionEdit: SketchDimensionEdit?
     @State private var mateEdit: MatePositionEdit?
     @State private var pathEdit: CADPathAction?
+    private let messagesTick = Timer.publish(every:0.28,on:.main,in:.common).autoconnect()
     private let tick = Timer.publish(every: 1.4, on: .main, in: .common).autoconnect()
 
     @ViewBuilder private func panelContents(_ panel: WorkspacePanel) -> some View {
@@ -474,6 +475,7 @@ struct ReviewWindow: View {
         .onChange(of: chat.reviewedEstimate) { _, estimate in
             if let estimate, estimate.run == pricingRun { parts.show(estimate) }
         }
+        .onReceive(messagesTick) { _ in if !purging { chat.receiveLiveMessages() } }
         .onReceive(tick) { _ in
             progressText = LibraryManager.status
             guard !purging else { return }
@@ -483,6 +485,7 @@ struct ReviewWindow: View {
             if let id = workspace.assemblyID {
                 placementWorkflow.open(workspace.placementKey(id))
             }
+            githubProjects.keepChatConnected()
             chat.discoverAgentProjects()
             refreshSharedConversation()
             checkSharedUpdates()

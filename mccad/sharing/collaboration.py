@@ -107,6 +107,7 @@ def chat_document(data):
     if not isinstance(doc["messages"], list) or not isinstance(doc["options"], list):
         raise TypeError("Invalid shared conversation")
     for row in doc["messages"]:
+        row.pop("peerDelivery", None)
         if row["role"] not in ("user", "assistant", "system", "tool") or not isinstance(
             row["text"], str
         ):
@@ -120,6 +121,8 @@ def chat_document(data):
                 raise ValueError("Invalid chat markup")
             # Handles are signed independently by each device.
             row["sketch"] = drawing[:33] + "0" * 64
+        if "chatID" in row and not RUN.fullmatch(row["chatID"]):
+            raise ValueError("Invalid message ID")
     for t in ("turn", "optionsTurn", "viewedRun"):
         if t in doc and not RUN.fullmatch(doc[t]):
             raise ValueError("Invalid shared preview identifier")
@@ -310,7 +313,82 @@ def design_markers(bundle):
     return {key: marker({"designs": {key: doc}}) for key, doc in bundle["designs"].items()}
 
 
-def independent(base, local_bundle, incoming):
+def message_hash(row):
+    return sha(encode({k: v for k, v in row.items() if k not in ("sharedAuthor", "peerDelivery")}))
+
+
+def chat_base(doc):
+    chat = doc.get("chat")
+    if not chat:
+        return None
+    fixed = {k: v for k, v in chat.items() if k not in ("messages", "viewedRun", "turn")}
+    rows = chat["messages"]
+    return {
+        "fixed": sha(encode({**doc, "chat": fixed})),
+        "legacy": sha(encode([message_hash(m) for m in rows if not m.get("chatID")])),
+        "sent": {m["chatID"]: message_hash(m) for m in rows if m.get("chatID")},
+    }
+
+
+def chat_bases(bundle):
+    return {k: chat_base(v) for k, v in bundle["designs"].items()}
+
+
+def without_preview(row):
+    return message_hash({k: v for k, v in row.items() if k != "cadRun"})
+
+
+def combine_rows(left, right, *, prefer_preview=False):
+    """Keep existing legacy rows in place and order identified sends identically on each Mac."""
+    seen = {}
+    for rows in (left, right):
+        ids = set()
+        for row in rows:
+            ident = row.get("chatID")
+            if not ident:
+                continue
+            if ident in ids or (
+                ident in seen
+                and message_hash(seen[ident]) != message_hash(row)
+                and not (prefer_preview and without_preview(seen[ident]) == without_preview(row))
+            ):
+                raise Changed("Two different messages claim the same ID. Both copies retained.")
+            ids.add(ident)
+            seen.setdefault(ident, row)
+    ordered = iter(sorted(seen.values(), key=lambda m: (m.get("recorded_at") or 0, m["chatID"])))
+    return [next(ordered) if m.get("chatID") else m for m in left] + list(ordered)
+
+
+def concurrent_chat(base, ours, theirs):
+    """Merge only provable additions. Never guess about an edit, removal or competing geometry."""
+    if not base:
+        return None
+    a, b = chat_base(ours), chat_base(theirs)
+    for candidate in (a, b):
+        if (
+            not candidate
+            or candidate["legacy"] != base["legacy"]
+            or not base["sent"].items() <= candidate["sent"].items()
+        ):
+            return None
+    if a["fixed"] != b["fixed"] and base["fixed"] not in (a["fixed"], b["fixed"]):
+        return None
+    local = a["fixed"] != base["fixed"] and a["fixed"] != b["fixed"]
+    try:
+        # A reply can be delivered just before its preview finishes. Only the side
+        # with the new design may re-pin that same text to its new CAD run.
+        first, second = (ours, theirs) if local else (theirs, ours)
+        rows = combine_rows(
+            first["chat"]["messages"],
+            second["chat"]["messages"],
+            prefer_preview=a["fixed"] != b["fixed"],
+        )
+    except Changed:
+        return None
+    return local, rows
+
+
+def independent(base, local_bundle, incoming, chat_history=None, merged=None):
     # Never silently discard a deletion, a moved link, or two edits of the same design.
     if not base:
         return None
@@ -318,11 +396,42 @@ def independent(base, local_bundle, incoming):
     if not base.keys() <= ours.keys() & theirs.keys():
         return None
     changed = {k for k, v in ours.items() if v != base.get(k)}
-    if any(theirs.get(k) not in (base.get(k), ours[k]) for k in changed):
-        return None
     if len(ours.keys() | theirs.keys()) > MAX_PROJECTS:
         return None
-    return changed
+    additions = {}
+    keep = set(changed)
+    for k in changed:
+        if theirs.get(k) in (base.get(k), ours[k]):
+            continue
+        if k not in base or merged is None:
+            return None
+        baseline = (chat_history or {}).get(k)
+        if not baseline:
+            # First sync after upgrading a workspace with no message IDs. Require
+            # an exact match to the previously signed design before inferring a base.
+            for bundle in (local_bundle, incoming):
+                original = bundle["designs"][k]
+                chat = original.get("chat")
+                if chat:
+                    legacy = {
+                        **original,
+                        "chat": {
+                            **chat,
+                            "messages": [m for m in chat["messages"] if not m.get("chatID")],
+                        },
+                    }
+                    if marker({"designs": {k: legacy}}) == base[k]:
+                        baseline = chat_base(legacy)
+                        break
+        result = concurrent_chat(baseline, local_bundle["designs"][k], incoming["designs"][k])
+        if result is None:
+            return None
+        local, additions[k] = result
+        if not local:
+            keep.remove(k)
+    if merged is not None:
+        merged.update(additions)
+    return keep
 
 
 def current(project, branch, include):
@@ -681,6 +790,7 @@ def apply(
     expected_marker=None,
     allow_divergence=False,
     preserve_local=frozenset(),
+    merged_messages=None,
     reader=None,
 ):
     import fcntl
@@ -755,6 +865,18 @@ def apply(
             db.execute("BEGIN IMMEDIATE")
             for key, doc in bundle["designs"].items():
                 if key in preserve_local:
+                    if key in (merged_messages or {}):
+                        # Keep the local CAD, handles and private fields intact.
+                        chat = dict(prior[key])
+                        chat["messages"] = combine_rows(chat["messages"], merged_messages[key])
+                        chat["sharedGeneration"] = expected_marker
+                        raw = encode(chat)
+                        replace(conversation(key, branch), raw, undo)
+                        if (
+                            active_doc.get("project") == key
+                            and active_doc.get("branch", "main") == branch
+                        ):
+                            replace(active, raw, undo)
                     continue
                 request = WorkflowProject(project=key, branch=branch)
                 row = tip_or_none(db, key, branch)
@@ -799,6 +921,8 @@ def apply(
                     (key, branch, encode(flow).decode()),
                 )
                 restore_receipts(key, branch, doc["receipts"], undo)
+                if key in (merged_messages or {}):
+                    doc["chat"]["messages"] = merged_messages[key]
                 chat = restore_chat(doc, key, branch, expected_marker, prior[key], reader=reader)
                 if chat:
                     for message in chat["messages"]:

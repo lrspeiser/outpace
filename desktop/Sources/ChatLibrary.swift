@@ -70,10 +70,13 @@ struct CADChatLibrary {
         guard fd >= 0 else { throw CocoaError(.fileWriteNoPermission) }
         defer { close(fd) }
         guard flock(fd, LOCK_EX) == 0 else { throw CocoaError(.fileWriteUnknown) }
-        if let generation = load(file)?.sharedGeneration, generation != history.sharedGeneration {
+        let saved = load(file)
+        if let generation = saved?.sharedGeneration, generation != history.sharedGeneration {
             throw ReviewError.invalid("A shared update arrived. Reopen this chat before saving.")
         }
-        let bytes = try JSONEncoder().encode(history)
+        var latest = history
+        if let saved { latest.messages = history.includingDeliveries(from:saved) }
+        let bytes = try JSONEncoder().encode(latest)
         try bytes.write(to: file, options: .atomic)
         // Preserve the active snapshot so older McCAD versions can still open this conversation.
         if activate { try bytes.write(to: activeFile, options: .atomic) }
@@ -90,5 +93,23 @@ struct CADChatLibrary {
     private func load(_ file: URL) -> CADChatHistory? {
         guard let data = try? Data(contentsOf: file) else { return nil }
         return try? JSONDecoder().decode(CADChatHistory.self, from: data)
+    }
+}
+
+extension CADChatHistory {
+    func includingDeliveries(from saved: Self) -> [CADChatMessage] {
+        var ids = Set(messages.compactMap(\.chatID))
+        let new = saved.messages.filter { row in
+            guard (row.peerDelivery == true || row.viaMCP == true), let id = row.chatID else { return false }
+            return ids.insert(id).inserted
+        }
+        guard !new.isEmpty else { return messages }
+        var result = messages + new
+        let indices = result.indices.filter { result[$0].chatID != nil }
+        let ordered = indices.map { result[$0] }.sorted {
+            ($0.recorded_at ?? 0, $0.chatID ?? "") < ($1.recorded_at ?? 0, $1.chatID ?? "")
+        }
+        for (i,row) in zip(indices,ordered) { result[i] = row }
+        return result
     }
 }

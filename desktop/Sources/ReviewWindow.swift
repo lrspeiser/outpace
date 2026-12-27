@@ -365,7 +365,7 @@ struct ReviewWindow: View {
             } message: { Text(signOutError ?? "") }
     }
 
-    private var reviewContent: some View {
+    private var reviewLayout: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 sidebar
@@ -455,6 +455,10 @@ struct ReviewWindow: View {
         .textSelection(.enabled)
         .background(Color(nsColor: .windowBackgroundColor))
         .frame(minWidth: 1040, minHeight: 690)
+    }
+
+    private var reviewContent: some View {
+        reviewLayout
         .task(id: (state.active?.id ?? "") + chat.engineeringRefresh) {
             await engineering.load(state.active?.sample == false ? state.active?.id : nil)
         }

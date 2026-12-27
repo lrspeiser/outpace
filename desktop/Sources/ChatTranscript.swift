@@ -70,7 +70,8 @@ struct ChatTranscript: NSViewRepresentable {
         view.maxSize = NSSize(width:CGFloat.greatestFiniteMagnitude,height:CGFloat.greatestFiniteMagnitude)
         view.isVerticallyResizable = true
         view.isHorizontallyResizable = false
-        view.autoresizingMask = [.width]
+        // Resize in fit(to:) after recording the line the reader is on.
+        view.autoresizingMask = []
         view.textContainerInset = NSSize(width:12,height:14)
         view.drawsBackground = false
         view.isEditable = false
@@ -99,19 +100,49 @@ struct ChatTranscript: NSViewRepresentable {
     }
 }
 
-private final class TranscriptScroll: NSScrollView {
+final class TranscriptScroll: NSScrollView {
+    private lazy var latest: NSButton = {
+        let button = NSButton(title:"↓ Latest",target:self,action:#selector(goToLatest))
+        button.bezelStyle = .rounded
+        button.controlSize = .small
+        button.setAccessibilityIdentifier("chat-latest")
+        button.setAccessibilityLabel("Jump to latest message")
+        button.toolTip = "Jump to the newest message and follow replies"
+        button.sizeToFit()
+        button.isHidden = true
+        addSubview(button)
+        return button
+    }()
+    override init(frame frameRect:NSRect) {
+        super.init(frame:frameRect)
+        // Unlike clip-view bounds notifications this excludes window resizing,
+        // layout changes and divider drags that occur while the mouse is down.
+        NotificationCenter.default.addObserver(self,selector:#selector(userScrolled),
+            name:NSScrollView.didLiveScrollNotification,object:self)
+    }
+    required init?(coder: NSCoder) { fatalError("Create the transcript in code") }
+
+    @objc private func userScrolled() {
+        (documentView as? TranscriptView)?.trackPosition()
+    }
+    @objc private func goToLatest() {
+        (documentView as? TranscriptView)?.resumeFollowing()
+    }
+    func showLatest(_ show:Bool) { latest.isHidden = !show }
     override func reflectScrolledClipView(_ clipView:NSClipView) {
         super.reflectScrolledClipView(clipView)
-        switch NSApp.currentEvent?.type {
-        case .scrollWheel, .leftMouseDragged, .keyDown:
-            (documentView as? TranscriptView)?.trackPosition()
-        default: break
-        }
+        if let event = NSApp.currentEvent, event.type == .keyDown,
+           [115,116,119,121,125,126].contains(event.keyCode),
+           window?.firstResponder === documentView { userScrolled() }
     }
-
     override func layout() {
         super.layout()
         (documentView as? TranscriptView)?.fit(to:contentSize)
+        if !latest.isHidden {
+            let area = contentView.frame
+            latest.setFrameOrigin(.init(x:area.midX - latest.frame.width/2,
+                y:isFlipped ? area.maxY-latest.frame.height-8 : area.minY+8))
+        }
     }
 }
 
@@ -188,9 +219,14 @@ private final class TranscriptScroll: NSScrollView {
     private var jumpPending=false
     func requestJump(_ id:String?,ticket:UUID?) {
         if jumpID != id || ticket != jumpTicket {
-            jumpID=id;jumpTicket=ticket
-            jumpPending=id != nil
-            if jumpPending {visualAnchor=nil;enclosingScrollView?.needsLayout=true}
+            let explicit = ticket != jumpTicket
+            jumpID=id; jumpTicket=ticket
+            jumpPending = id != nil && (explicit || followReplies)
+            if jumpPending {
+                readingLine = nil
+                visualAnchor = nil
+                enclosingScrollView?.needsLayout = true
+            }
         }
     }
 
@@ -228,9 +264,42 @@ private final class TranscriptScroll: NSScrollView {
         expand?(visual)
     }
 
-    func trackPosition() {
+    private struct ReadingLine {
+        let id: String
+        let offset: Int
+        let inset: CGFloat
+    }
+    private var readingLine: ReadingLine?
+    private var fitting = false
+
+    func resumeFollowing() {
+        followReplies = true
+        pendingScroll = true
+        readingLine = nil
         visualAnchor = nil
-        followReplies = visibleRect.maxY >= bounds.height - 40
+        jumpPending = false
+        enclosingScrollView?.needsLayout = true
+    }
+
+    private func currentLine() -> ReadingLine? {
+        guard let layoutManager, let textContainer, layoutManager.numberOfGlyphs > 0 else { return nil }
+        let point = NSPoint(x:0,y:max(0,visibleRect.minY-textContainerOrigin.y+1))
+        let glyph = min(layoutManager.numberOfGlyphs-1,layoutManager.glyphIndex(for:point,in:textContainer))
+        let character = layoutManager.characterIndexForGlyph(at:glyph)
+        guard let index = offsets.lastIndex(where:{ $0 <= character }), rows.indices.contains(index) else {return nil}
+        let line = layoutManager.lineFragmentRect(forGlyphAt:glyph,effectiveRange:nil)
+        return ReadingLine(id:rows[index].id,offset:character-offsets[index],
+                           inset:line.minY+textContainerOrigin.y-visibleRect.minY)
+    }
+
+    func trackPosition() {
+        guard !fitting else { return }
+        visualAnchor = nil
+        pendingScroll = false
+        jumpPending = false
+        followReplies = visibleRect.maxY >= bounds.height - 12
+        readingLine = followReplies ? nil : currentLine()
+        (enclosingScrollView as? TranscriptScroll)?.showLatest(!followReplies)
     }
 
     override func copy(_ sender: Any?) {
@@ -316,6 +385,7 @@ private final class TranscriptScroll: NSScrollView {
         button.identifier = NSUserInterfaceItemIdentifier(id)
         button.setAccessibilityIdentifier(id)
         button.setAccessibilityLabel(title)
+        button.toolTip = title
         button.bezelStyle = .rounded
         button.controlSize = .small
         button.font = NSFont.systemFont(ofSize:12,weight:.medium)
@@ -339,6 +409,12 @@ private final class TranscriptScroll: NSScrollView {
 
     func fit(to size:CGSize) {
         guard size.width > 80, size.height > 0, let layoutManager, let textContainer else { return }
+        guard !fitting else { return }
+        fitting = true
+        defer {
+            fitting = false
+            (enclosingScrollView as? TranscriptScroll)?.showLatest(!followReplies && visibleRect.maxY < bounds.height - 12)
+        }
         if frame.width != size.width { setFrameSize(NSSize(width:size.width,height:frame.height)) }
         layoutManager.ensureLayout(for:textContainer)
         // The trailing newline's extra insertion line inherits a research panel's
@@ -411,11 +487,23 @@ private final class TranscriptScroll: NSScrollView {
             let y=layoutManager.lineFragmentRect(forGlyphAt:first,effectiveRange:nil).minY+textContainerOrigin.y-12
             jumpPending=false;pendingScroll=false
             scroll(NSPoint(x:0,y:max(0,min(height-size.height,y))))
-            followReplies=visibleRect.maxY>=height-40
+            followReplies=visibleRect.maxY>=height-12
+            readingLine = followReplies ? nil : currentLine()
         } else if let anchor = visualAnchor, let index = rows.firstIndex(where: { $0.id == anchor.id }),
            let panel = panels[index] {
             let y = max(0,min(height-size.height,panel.frame.minY-anchor.inset))
             if abs(visibleRect.minY-y) > 0.5 { scroll(NSPoint(x:0,y:y)) }
+        } else if !followReplies, let anchor = readingLine,
+                  let i = rows.firstIndex(where: { $0.id == anchor.id }) {
+            // A pixel offset alone would land on a different message when long
+            // paragraphs rewrap, or when an older request expands above the reader.
+            let end = i+1 < offsets.count ? offsets[i+1] : textStorage?.length ?? 0
+            if end > offsets[i] {
+                let glyph = layoutManager.glyphIndexForCharacter(at:min(offsets[i]+anchor.offset,end-1))
+                let line = layoutManager.lineFragmentRect(forGlyphAt:glyph,effectiveRange:nil)
+                let y = max(0,min(height-size.height,line.minY+textContainerOrigin.y-anchor.inset))
+                if abs(visibleRect.minY-y) > 0.5 { scroll(NSPoint(x:0,y:y)) }
+            }
         } else if pendingScroll || (resize && followReplies && selectedRange().length == 0) {
             pendingScroll = false
             scroll(NSPoint(x:0,y:max(0,height-size.height)))
@@ -429,6 +517,8 @@ private final class TranscriptScroll: NSScrollView {
         if switched || rows.last(where: { $0.mine })?.id != next.last(where: { $0.mine })?.id {
             followReplies = true
             visualAnchor = nil
+            readingLine = nil
+            if switched { jumpID = nil; jumpTicket = nil; jumpPending = false }
         }
         // Append or re-render just the streaming tail. Preserve existing selection
         // and the reader's position when replies arrive above an open composer.

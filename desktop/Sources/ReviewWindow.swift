@@ -216,6 +216,7 @@ struct ReviewWindow: View {
 
     @StateObject private var githubProjects = GitHubProjects()
     @State private var syncNotice = ""
+    @AppStorage("Outpace.layout.chatOnly") private var chatOnly = false
     @AppStorage(ChatDestination.providerKey) private var sketchProvider: CADChatProvider = .codex
     @AppStorage("codexModelChoice") private var sketchModel = ""
     @State private var inspector = Inspector.issues
@@ -367,18 +368,21 @@ struct ReviewWindow: View {
 
     private var reviewLayout: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
+            WorkspaceSplit(.projects) {
                 sidebar
-                if let panel = workspace.panel, panels.contains(panel), !chatWorkspace, panel != .files,
-                   !(workspace.page == .assembly && panel == .design),
-                   !(workspace.page == .design && panel == .design && standaloneResult?.hasCableReview == true) {
-                    VStack(spacing: 0) {
-                        PanelHighlights(workspace: workspace)
-                        panelRegion(panel)
-                    }.frame(width: workspace.page == .assembly || standaloneResult != nil ? 256 : 268)
-                    Divider()
+            } trailing: {
+                HStack(spacing:0) {
+                    if let panel = workspace.panel, panels.contains(panel), !chatWorkspace, panel != .files,
+                       !(workspace.page == .assembly && panel == .design),
+                       !(workspace.page == .design && panel == .design && standaloneResult?.hasCableReview == true) {
+                        VStack(spacing: 0) {
+                            PanelHighlights(workspace: workspace)
+                            panelRegion(panel)
+                        }.frame(width: workspace.page == .assembly || standaloneResult != nil ? 256 : 268)
+                        Divider()
+                    }
+                    editorRegion()
                 }
-                editorRegion()
             }
             .onChange(of: workspace.visibleResult?.id) { _,_ in state.publishContext() }
             .onChange(of: changeFeed, initial: true) { _, feed in
@@ -522,7 +526,7 @@ struct ReviewWindow: View {
             if !workspace.placementChat.draft.isEmpty { _ = workspace.placementChat.saveDraft() }
         }
         .onChange(of: workspace.drawingMode) { _, active in
-            if active { state.endPlacement() }
+            if active { chatOnly = false; state.endPlacement() }
             state.publishContext()
         }
         .task(id: routeStudy?.run) {
@@ -784,6 +788,11 @@ struct ReviewWindow: View {
             workflow.document.evidence.isEmpty && !chat.history.messages.contains(where:{$0.iteration != nil})
     }
 
+    private var hasAssemblyChat: Bool {
+        guard let id = workspace.assemblyID, workspace.openingTitle == nil else { return false }
+        return workspace.placementChat.history.key == workspace.placementKey(id)
+    }
+
     private var editors: some View {
         ZStack {
             if chat.noSelection && standaloneResult == nil {
@@ -799,17 +808,18 @@ struct ReviewWindow: View {
             } else {
                 designContent.workspacePage(workspace.page == .design)
             }
-            HStack(spacing: 0) {
+            WorkspaceSplit(.assemblyChat, hideLeft:!hasAssemblyChat, hideRight:chatOnly) {
                 if let id = workspace.assemblyID, workspace.openingTitle == nil,
                    workspace.placementChat.history.key == workspace.placementKey(id) {
                     CADChatPane(chat: workspace.placementChat, active: nil, part: workspace.selectedPart,
                                 edge: nil, visibleRun: nil, select: { _, _ in },
                                 engineering: engineering, openProjectSection: { _ in }, activity:workspace.placementUpdates(id) + placementReplies(id),
                                 workflow: placementWorkflow, reviewingHistory: false, arrivals:workspace.arrivals, openCustom:{ workspace.navigate(.design,customID:$0) }, placementMode: true,showResult:workspace.show,
-                                resumeWiring:{ visitWork($0,focusTrial:true) },pageFocus:placementFocus,switchClient:{ connection=true })
-                        .id(id).frame(width:340).background(WorkspaceRail.chatBackground)
-                    Divider()
+                                resumeWiring:{ chatOnly=false; visitWork($0,focusTrial:true) },pageFocus:placementFocus,switchClient:{ connection=true },
+                                canvasHidden:$chatOnly)
+                        .id(id).background(WorkspaceRail.chatBackground)
                 }
+            } trailing: {
                 VStack(spacing:0) {
                     if let link=workspace.result {
                         CanvasTabs(model:"Shared CAD",topic:nil,detail:String(link.result.title.prefix(34)),
@@ -888,21 +898,22 @@ struct ReviewWindow: View {
 
     private var designContent:some View {
         VStack(spacing:0) {
-            HStack(spacing: 0) {
+            WorkspaceSplit(.chat, hideRight:wideChat || (standaloneResult == nil && chatOnly)) {
                 if let item = standaloneResult, item.hasCableReview {
                     let matching = workspace.placementChat.history.messages.contains { $0.work?.wiringRun == item.id }
                     CableServiceRail(focusTrial:trialRun == item.id,item:item,review:state,back:matching && workspace.assemblyID != nil ? {
                         workspace.page = .assembly
-                    } : nil).id(item.id).frame(width:318).background(WorkspaceRail.chatBackground)
+                    } : nil).id(item.id).background(WorkspaceRail.chatBackground)
                 } else if standaloneResult != nil {
                     ContentUnavailableView("CAD result", systemImage: "doc.text.magnifyingglass",
                         description: Text("This result has no editable project. Open a project or start a new one to chat."))
-                        .frame(width: 255)
+                        .frame(maxWidth:.infinity)
                 } else {
                     CADChatPane(chat: chat, active: state.active, part: state.part,
                                 edge: state.topology,
                                 visibleRun: state.active?.id,
                                 select: { run, iteration in
+                                    chatOnly = false
                                     if let iteration {
                                         showSituation=false
                                         reviewingHistory=false
@@ -915,6 +926,7 @@ struct ReviewWindow: View {
                                 activity: conversationActivity,
                                 workflow: workflow, reviewingHistory: reviewingHistory, arrivals:workspace.arrivals,
                                 reviewMotion:{ turn in
+                                    chatOnly = false
                                     workspace.navigate(.simulate)
                                     testTurn=turn
                                 },openCustom:{ workspace.navigate(.design,customID:$0) }, showResult:openWork,
@@ -923,14 +935,12 @@ struct ReviewWindow: View {
                                 openAssembly: chooseCAD,
                                 environment: situation == nil && earlyDecisions == nil && chat.history.openingRequest == nil ? nil : showEnvironment,
                                 firstMessage:chatStart,switchClient:{connection=true},wide:wideChat,inspectSTEP:{workspace.inspectingSTEP = true},
-                                tools:chatTools,threadMenu:AnyView(threadActions),assemblyChat:assemblyChatContext,sceneControls:sceneControls,planSubsystem:planSubsystem)
-                        .frame(width:wideChat ? nil : (workspace.panel == .files ? 295 : 420))
+                                tools:chatTools,threadMenu:AnyView(threadActions),assemblyChat:assemblyChatContext,sceneControls:sceneControls,planSubsystem:planSubsystem,
+                                canvasHidden:wideChat ? nil : $chatOnly)
                         .background(WorkspaceRail.chatBackground)
                 }
-                if !wideChat {
-                    Divider()
-                    designCanvas
-                }
+            } trailing: {
+                if !wideChat { designCanvas }
             }
             Divider()
             footer
@@ -1898,7 +1908,7 @@ struct ReviewWindow: View {
             if let progressText {
                 Text(progressText).font(.caption).foregroundStyle(.secondary).lineLimit(2).padding(8)
             }
-        }.frame(width:232).background(OutpacePalette.surface)
+        }.frame(maxWidth:.infinity,maxHeight:.infinity).background(OutpacePalette.surface)
         .onChange(of:workspace.panel) { _,panel in
             if panel == .files {projectsExpanded=true}
         }
@@ -2337,6 +2347,7 @@ struct ReviewWindow: View {
     }
 
     private func openWork(_ link:ResultLink) {
+        chatOnly = false
         if let report = link.result.comparison {
             guard canSwitchVersion,let later = originalItem(link),
                 let earlier = state.options.first(where: { $0.id == report.baseline.asset.run &&
@@ -2701,7 +2712,7 @@ struct ReviewWindow: View {
             makeModel:state.model,openExport:openExport,
             viewMaterials:{ returningFile = nil; materialFocus += 1; workspace.navigate(.make) },
             openMake:{ plan in returningFile = nil; materialFocus = 0; chosenPlan = plan; workspace.navigate(.make) },
-            expand:{ workspace.enlargedVisual = $0 })
+            expand:{ chatOnly = false; workspace.enlargedVisual = $0 })
     }
 
     private func makeContent(_ item: ReviewItem) -> some View {
@@ -2967,6 +2978,7 @@ struct ReviewWindow: View {
     }
 
     private func showEnvironment() {
+        chatOnly = false
         workspace.navigate(.environment)
         showSituation = true
     }

@@ -39,6 +39,7 @@ struct CADChatPane: View {
     var assemblyChat: AssemblyChatContext? = nil
     var sceneControls:SceneControls? = nil
     var planSubsystem: ((String) throws -> Void)? = nil
+    var canvasHidden: Binding<Bool>? = nil
     @State private var settings = false
     @State private var sharingTask: ChatHandoffDraft?
     @ObservedObject private var runner = HandoffRunner.shared
@@ -409,6 +410,7 @@ struct CADChatPane: View {
             if message.work?.simulationRun != nil { simulationReview=message; return }
             if let showResult, message.work != nil || message.postTurn != nil ||
                 (message.resultTitle != nil && !message.isComparison) {
+                canvasHidden?.wrappedValue = false
                 let batch=reviewGroups(thread).first{$0.id==message.id}
                 showResult(ResultLink(message,batch:batch))
                 return
@@ -424,6 +426,7 @@ struct CADChatPane: View {
                     guard tools.canSwitch, let item = tools.versions.first(where:{$0.id == run}) else { return }
                     tools.switchTo(item)
                 }
+                canvasHidden?.wrappedValue = false
                 if let plan = message.makePlan { tools.openMake?(plan) }
                 else if message.materialReview == true { tools.viewMaterials?() }
                 else { tools.openTopic(.assembly) }
@@ -436,6 +439,7 @@ struct CADChatPane: View {
             } else if let html = message.visual {
                 DrawingWindow.open(id:message.id,title:message.text,html:html)
             } else if let iteration = message.iteration {
+                canvasHidden?.wrappedValue = false
                 chat.viewChatPreview(iteration.id)
             } else if let showResult, message.role == "assistant",message.isDialogue,
                       message.cadRun != nil, message.sketch == nil {
@@ -446,7 +450,10 @@ struct CADChatPane: View {
         case .activity(let event):
             if let receipt = event.manufacturing {
                 if tools?.openExport?(receipt) != true { attachment = .export(receipt,from:chat.topic) }
-            } else if let showResult, event.kind != "request" { showResult(ResultLink(event)) }
+            } else if let showResult, event.kind != "request" {
+                canvasHidden?.wrappedValue = false
+                showResult(ResultLink(event))
+            }
             else if let run = event.run { select(run,nil) }
         }
     }
@@ -701,6 +708,25 @@ struct CADChatPane: View {
         }
     }
 
+    @ViewBuilder private var canvasToggle: some View {
+        if let canvasHidden {
+            let hidden = canvasHidden.wrappedValue
+            let title = hidden ? "Show view" : "Hide view"
+            Button {
+                canvasHidden.wrappedValue.toggle()
+            } label: {
+                Label(title,systemImage:hidden ? "sidebar.right" : "rectangle.righthalf.inset.filled")
+                    .font(.callout.weight(.medium)).fixedSize()
+                    .foregroundStyle(hidden ? OutpacePalette.teal : Color.primary)
+            }
+            .buttonStyle(.borderless)
+            .keyboardShortcut("0",modifiers:[.command,.option])
+            .accessibilityIdentifier("toggle-design-view")
+            .accessibilityLabel(title)
+            .help(hidden ? "Restore the right pane (⌥⌘0)" : "Use the full width for chat (⌥⌘0)")
+        }
+    }
+
     private var conversation: some View {
         let rows = transcript
         let fresh=rows.filter(\.isArrival).map(\.id)
@@ -750,7 +776,8 @@ struct CADChatPane: View {
                         .fixedSize().help("Open an earlier result from this conversation")
                         .accessibilityIdentifier("chat-results")
                 }
-            }.padding(.horizontal,16).frame(height:52)
+                canvasToggle
+            }.padding(.horizontal,12).frame(height:52)
             Divider()
             if let first=fresh.first {
                 let index=fresh.firstIndex(of:targetUpdate ?? first) ?? 0

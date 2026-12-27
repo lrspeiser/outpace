@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 
 @main
 enum ProjectChatsCheck {
@@ -191,7 +192,72 @@ enum ProjectChatsCheck {
         print("Shared chat opens before CAD, preserves the composer and blocks stale saves.")
     }
 
+    @MainActor static func readingLayout() {
+        for size:CGFloat in [1040,1180,1440,1900] {
+            let projects = WorkspaceColumn.projects.width(900,in:size)
+            let room = size - WorkspaceColumn.handle - projects
+            let chat = WorkspaceColumn.chat.width(1900,in:room)
+            precondition(projects >= 182 && projects <= 380)
+            precondition(chat >= 354 && room - WorkspaceColumn.handle - chat >= 344)
+        }
+        precondition(WorkspaceColumn.chat.width(731,in:1400) == 731)
+        precondition(WorkspaceColumn.chat.width(731,in:800) == 447)
+        precondition(WorkspaceColumn.projects.width(0,in:1040) == 232)
+
+        // Exercise actual NSTextView wrapping and NSScrollView positioning.
+        _ = NSApplication.shared
+        let scroll = TranscriptScroll(frame:NSRect(x:0,y:0,width:412,height:380))
+        let storage = NSTextStorage()
+        let layout = NSLayoutManager()
+        let box = NSTextContainer(containerSize:NSSize(width:412,height:CGFloat.greatestFiniteMagnitude))
+        box.widthTracksTextView = true
+        storage.addLayoutManager(layout)
+        layout.addTextContainer(box)
+        let text = TranscriptView(frame:NSRect(x:0,y:0,width:412,height:380),textContainer:box)
+        text.isEditable = false
+        text.isVerticallyResizable = true
+        text.textContainerInset = NSSize(width:12,height:14)
+        scroll.documentView = text
+        let body = String(repeating:"Check the draft and review each clearance before continuing. ",count:40)
+        var rows = (0..<12).map { TranscriptEntry(id:"row-\($0)",author:"Engineer",text:body) }
+        let ticket = UUID()
+        func resize(_ width:CGFloat) {
+            scroll.setFrameSize(NSSize(width:width,height:380))
+            scroll.layoutSubtreeIfNeeded()
+            text.fit(to:scroll.contentSize)
+        }
+        text.render(rows,identity:"example")
+        text.requestJump(nil,ticket:ticket)
+        resize(412)
+        precondition(abs(text.visibleRect.maxY-text.bounds.maxY)<2)
+        let index = (text.string as NSString).length/2
+        func y() -> CGFloat {
+            let glyph = layout.glyphIndexForCharacter(at:index)
+            return layout.lineFragmentRect(forGlyphAt:glyph,effectiveRange:nil).minY+text.textContainerOrigin.y
+        }
+        text.scroll(NSPoint(x:0,y:y()))
+        NotificationCenter.default.post(name:NSScrollView.didLiveScrollNotification,object:scroll)
+        let selected = NSRange(location:index,length:19)
+        text.setSelectedRange(selected)
+        resize(810)
+        precondition(abs(y()-text.visibleRect.minY)<40 && text.selectedRange() == selected)
+        text.setSelectedRange(NSRange(location:index,length:0))
+        rows.append(TranscriptEntry(id:"new",author:"Engineer",text:body,isArrival:true))
+        text.render(rows,identity:"example")
+        text.requestJump("new",ticket:ticket)
+        resize(426)
+        precondition(abs(y()-text.visibleRect.minY)<40)
+        text.requestJump("new",ticket:UUID())
+        resize(426)
+        precondition(text.visibleRect.minY > y())
+        text.resumeFollowing()
+        resize(680)
+        precondition(abs(text.visibleRect.maxY-text.bounds.maxY)<2)
+        print("Verified divider limits, selected text, line anchoring, incoming replies, explicit jumps and Latest.")
+    }
+
     static func main() throws {
+        readingLayout()
         try projectTree()
         sceneRoles()
         try manufacturingChoices()

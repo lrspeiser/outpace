@@ -1,24 +1,32 @@
 import SwiftUI
 
-// Keep policy local to this Mac and the verified numeric account. Joining a
-// teammate's repository and inviting users are always explicit sheet actions.
+// A personal sync preference is scoped to the signed-in GitHub account on this Mac.
+// Never infer consent for an old conversation from an empty revision or a draft flag.
 @MainActor final class GitHubProjects: ObservableObject {
     @Published var label = "Connect GitHub"
     @Published var problem = ""
     @Published var running = false
+    @Published var saving = false
     private var next = Date.distantPast
     private var cursor = 0
     private var ownerCursor = 0
-    private var newDrafts = [CADProjectKey:Int]()
     private var inactiveCursor = 0
     private var nextInactive = Date.distantPast
+    private var nextOwner = Date.distantPast
     private var nextDiscovery = Date.distantPast
     private var account: Int?
     private var remote = [JSONObject]()
     private var invitationCount = 0
+    private var errors = [String:String]()
+    private var awaiting = Set<String>()
 
     static func preference(_ id: Int) -> String { "Outpace.github.projects.\(id)" }
-    static func enabled(_ id: Int) -> Bool { UserDefaults.standard.bool(forKey:preference(id)) }
+    static func enabled(_ id: Int) -> Bool {
+        (UserDefaults.standard.object(forKey:preference(id)) as? Bool) ?? true
+    }
+    static func trusted(_ id: Int) -> Bool {
+        UserDefaults.standard.bool(forKey:preference(id) + ".trustOwnDevices")
+    }
     static func ignore(_ repo: String, id: Int, value: Bool) {
         UserDefaults.standard.set(value,forKey:preference(id) + "." + repo.lowercased())
     }
@@ -29,115 +37,198 @@ import SwiftUI
               info["state"] as? String == "signed_in" else { return nil }
         return info["id"] as? Int
     }
-    func refresh() { next = .distantPast; nextDiscovery = .distantPast }
+    static func configure(_ id: Int, enabled: Bool) {
+        let defaults = UserDefaults.standard
+        defaults.set(enabled,forKey:preference(id))
+        if !enabled {
+            defaults.removeObject(forKey:preference(id) + ".new")
+            defaults.removeObject(forKey:preference(id) + ".trustOwnDevices")
+        }
+    }
+    func refresh() {
+        next = .distantPast; nextDiscovery = .distantPast; nextOwner = .distantPast
+        nextInactive = .distantPast
+    }
+    // Only newly started, empty, standalone conversations are registered by the UI.
+    // Keep their IDs across a switch or restart until their first sent message.
     func track(_ key: CADProjectKey) {
         guard key.branch == "main", let id = Self.sessionID(), Self.enabled(id) else { return }
-        newDrafts[key] = id
+        let pref = Self.preference(id) + ".new"
+        let defaults = UserDefaults.standard
+        var drafts = defaults.stringArray(forKey:pref) ?? []
+        if !drafts.contains(key.project) {
+            drafts.append(key.project)
+            defaults.set(drafts,forKey:pref)
+        }
+    }
+    private func candidate(_ id: Int, saved: [JSONObject]) -> String? {
+        let pref = Self.preference(id) + ".new"
+        let defaults = UserDefaults.standard
+        let old = defaults.stringArray(forKey:pref) ?? []
+        guard !old.isEmpty else { return nil }
+        var ready: String?
+        let remaining = old.filter { project in
+            guard !project.isEmpty, !project.contains("/"), ![".",".."].contains(project),
+                  !saved.contains(where:{ $0["project"] as? String == project }) else { return false }
+            let file = AppPaths.workspace.appendingPathComponent("desktop/conversations/\(project)/main.json")
+            guard let data = try? Data(contentsOf:file),
+                  let doc = try? JSONSerialization.jsonObject(with:data) as? JSONObject,
+                  doc["project"] as? String == project, doc["designLink"] == nil,
+                  doc["sharedGeneration"] == nil, (doc["branch"] as? String ?? "main") == "main" else { return false }
+            guard ready == nil, (doc["pending"] as? [Any] ?? []).isEmpty,
+                  doc["revision"] != nil || (doc["messages"] as? [JSONObject] ?? []).contains(where:{ $0["role"] as? String == "user" })
+            else { return true }
+            ready = project
+            // Never retry a create automatically after an ambiguous network failure.
+            return false
+        }
+        if remaining != old { defaults.set(remaining,forKey:pref) }
+        return ready
     }
 
-    func check(key: CADProjectKey, revision: String?, draft: Bool, changed: @escaping () -> Void) {
-        guard !running else { return }
-        if draft && revision == nil && newDrafts[key] == nil && Date() >= next { track(key) }
-        let create = revision != nil && newDrafts[key] != nil
-        guard create || Date() >= next else { return }
+    private func exchange(_ name: String, id: Int, changed: () -> Void) async throws {
+        guard Self.sessionID() == id else { return }
+        saving = true
+        defer { saving = false }
+        let result = try await ShareCommand.call(["action":"sync","repo":name,
+            "account_id":id,"confirm":true,"render":true])
+        let state = result["state"] as? String ?? ""
+        if ["conflict","received"].contains(state) { changed() }
+        if state == "received" { awaiting.remove(name) }
+        if let error = result["render_error"] as? String { errors[name] = error }
+        else if state == "offline" { errors[name] = "Offline. Your saved changes will sync when you reconnect." }
+        else if state == "conflict" { errors[name] = "Both copies are saved. Choose a version in Share project." }
+        else { errors.removeValue(forKey:name) }
+    }
+
+    func check(key: CADProjectKey?, changed: @escaping () -> Void) {
+        guard !running, Date() >= next else { return }
         next = Date().addingTimeInterval(15)
-        let draftOwner = create ? newDrafts.removeValue(forKey:key) : nil
         guard let id = Self.sessionID() else {
             label = "Connect GitHub"; problem = ""; account = nil; remote = []; return
         }
         if account != id {
             account = id; remote = []; invitationCount = 0; nextDiscovery = .distantPast
-            label = "Checking GitHub…"
+            errors.removeAll(); awaiting.removeAll(); label = "Checking GitHub…"
+        }
+        let defaults = UserDefaults.standard
+        let since = Self.preference(id) + ".since"
+        if defaults.object(forKey:since) == nil {
+            // Fresh installations can request a user's existing private projects.
+            // On upgrade, do not automatically enroll a Mac in previously skipped projects.
+            let index = AppPaths.workspace.appendingPathComponent("desktop/conversations")
+            let existing = (try? FileManager.default.contentsOfDirectory(atPath:index.path)) ?? []
+            let fresh = existing.allSatisfy { name in
+                let file = index.appendingPathComponent(name).appendingPathComponent("main.json")
+                guard let data = try? Data(contentsOf:file),
+                      let doc = try? JSONSerialization.jsonObject(with:data) as? JSONObject else { return false }
+                return (doc["messages"] as? [Any])?.isEmpty == true && doc["revision"] == nil
+            }
+            defaults.set(fresh ? Date(timeIntervalSince1970:0) : Date(),forKey:since)
         }
         running = true
         Task {
-            defer { running = false }
+            defer { running = false; saving = false }
             do {
                 let list = try await ShareCommand.call(["action":"list"])
-                let saved = (list["projects"] as? [JSONObject] ?? []).filter { $0["uid"] as? Int == id }
-                if draftOwner == id, let revision, Self.enabled(id), !saved.contains(where: {
-                    $0["project"] as? String == key.project && $0["branch"] as? String == key.branch
-                }) {
-                    // Do not retry creation after an ambiguous network failure.
-                    label = "Saving privately…"
-                    _ = try await ShareCommand.call(["action":"create","account_id":id,
-                        "project":key.project,"revision":revision,"auto_sync":true,"confirm":true])
-                    label = "Saved to GitHub"; problem = ""; refresh(); return
+                guard Self.sessionID() == id else { return }
+                let all = list["projects"] as? [JSONObject] ?? []
+                let saved = all.filter { $0["uid"] as? Int == id }
+                let names = Set(saved.compactMap { $0["repo"] as? String })
+                awaiting.formIntersection(names)
+                errors = errors.filter { !$0.key.contains("/") || names.contains($0.key) }
+                if Self.enabled(id), let project = candidate(id,saved:all) {
+                    label = "Saving privately…"; saving = true
+                    do {
+                        _ = try await ShareCommand.call(["action":"create","account_id":id,
+                            "project":project,"scope":"workspace","auto_sync":true,"confirm":true])
+                        errors.removeValue(forKey:"create")
+                        label = "Saved to GitHub"; refresh()
+                    } catch {
+                        errors["create"] = "Open Share project to retry. " + error.localizedDescription
+                        label = "Review sync"; problem = errors["create"] ?? ""
+                    }
+                    return
+                }
+
+                // Independent jobs. A revoked link or an old pending request must not
+                // prevent another project from receiving changes.
+                let auto = saved.filter { $0["auto_sync"] as? Bool == true }
+                let synced = auto.filter { $0["state"] as? String == "synced" }
+                let inactive = synced.filter {
+                    guard let project = $0["project"] as? String else { return false }
+                    return project != key?.project
+                }
+                if Date() >= nextInactive, !inactive.isEmpty,
+                   let name = inactive[inactiveCursor % inactive.count]["repo"] as? String {
+                    nextInactive = Date().addingTimeInterval(max(12,55 / Double(inactive.count)))
+                    inactiveCursor += 1
+                    do { try await exchange(name,id:id,changed:changed) }
+                    catch { errors[name] = error.localizedDescription }
+                }
+                guard Self.sessionID() == id else { return }
+                let pending = auto.filter { $0["state"] as? String == "pending" }
+                if !pending.isEmpty, let name = pending[cursor % pending.count]["repo"] as? String {
+                    cursor += 1
+                    do {
+                        let status = try await ShareCommand.status(name)
+                        if status["approved"] as? Bool == true {
+                            try await exchange(name,id:id,changed:changed)
+                        } else { errors.removeValue(forKey:name) }
+                    } catch { errors[name] = error.localizedDescription }
+                }
+                let owned = synced.filter { row in
+                    guard let device = row["device"] as? String else { return false }
+                    return device == row["owner_device"] as? String
+                }
+                if !owned.isEmpty, Date() >= nextOwner,
+                   let name = owned[ownerCursor % owned.count]["repo"] as? String {
+                    ownerCursor += 1
+                    nextOwner = Date().addingTimeInterval(max(12,55 / Double(owned.count)))
+                    do {
+                        let status = try await ShareCommand.status(name)
+                        let requests = status["requests"] as? [JSONObject] ?? []
+                        if status["administrator"] as? Bool == true, !requests.isEmpty {
+                            awaiting.insert(name)
+                            if let fp = requests.first(where: { $0["github_id"] as? Int == id })?["device"] as? String,
+                               Self.enabled(id), Self.trusted(id), Self.sessionID() == id {
+                                _ = try await ShareCommand.call(["action":"approve","repo":name,
+                                    "account_id":id,"device":fp,"confirm":true])
+                                if requests.count == 1 { awaiting.remove(name) }
+                            }
+                        } else { awaiting.remove(name) }
+                    } catch { errors[name] = error.localizedDescription }
                 }
                 if Date() >= nextDiscovery {
+                    nextDiscovery = Date().addingTimeInterval(60)
                     let result = try await ShareCommand.grotto(["action":"shared"])
                     remote = result["projects"] as? [JSONObject] ?? []
                     invitationCount = (result["invitations"] as? [JSONObject])?.count ?? 0
-                    nextDiscovery = Date().addingTimeInterval(180)
                 }
                 guard Self.sessionID() == id else { return }
                 let unseen = remote.filter { row in
                     guard let name = row["repo"] as? String else { return false }
-                    return !saved.contains { $0["repo"] as? String == name }
+                    return !names.contains(name)
                 }
-                let pending = saved.filter { $0["state"] as? String == "pending" && $0["auto_sync"] as? Bool == true }
-                let count = unseen.count + invitationCount
-                label = !pending.isEmpty ? "Waiting for approval" : count > 0 ? "GitHub projects (\(count))" : "GitHub projects"
-                problem = ""
-                if saved.contains(where: { $0["state"] as? String == "conflict" }) { label = "Review competing edits" }
-                if !pending.isEmpty {
-                    let item = pending[cursor % pending.count]; cursor += 1
-                    if let repo = item["repo"] as? String {
-                        let status = try await ShareCommand.status(repo)
-                        if status["approved"] as? Bool == true {
-                            let result = try await ShareCommand.call(["action":"sync","repo":repo,
-                                "account_id":id,"confirm":true,"render":true])
-                            if result["state"] as? String == "received" {
-                                changed(); label = "Project downloaded"
-                                if let error = result["render_error"] as? String { problem = error }
-                            }
-                        } else if status["owner_login"] as? String == status["login"] as? String {
-                            label = "Open the original Mac"
-                        }
-                    }
-                }
-                guard Self.enabled(id), Self.sessionID() == id else { return }
-                if let name = unseen.first(where: { item in
-                    guard let name = item["repo"] as? String, item["owner_id"] as? Int == id else { return false }
-                    return !UserDefaults.standard.bool(forKey:Self.preference(id) + "." + name.lowercased())
+                let start = defaults.object(forKey:since) as? Date ?? .distantFuture
+                if Self.enabled(id), let name = unseen.first(where: { item in
+                    guard let name = item["repo"] as? String, item["owner_id"] as? Int == id,
+                          let stamp = item["updated"] as? String,
+                          let updated = ISO8601DateFormatter().date(from:stamp), updated >= start else { return false }
+                    return !defaults.bool(forKey:Self.preference(id) + "." + name.lowercased())
                 })?["repo"] as? String {
                     _ = try await ShareCommand.call(["action":"join","repo":name,"account_id":id,
                         "auto_sync":true,"confirm":true,"render":true])
                     changed(); next = .distantPast
                 }
-                // Closed CAD designs can exchange accepted revisions. Whole conversation
-                // projects still require the open, idle editor to protect unsent changes.
-                if Date() >= nextInactive {
-                    nextInactive = Date().addingTimeInterval(60)
-                    let inactive = saved.filter {
-                        $0["scope"] as? String == "cad" && $0["state"] as? String == "synced" &&
-                        $0["auto_sync"] as? Bool == true && $0["project"] as? String != key.project
-                    }
-                    if !inactive.isEmpty, let repo = inactive[inactiveCursor % inactive.count]["repo"] as? String {
-                        inactiveCursor += 1
-                        let result = try await ShareCommand.call(["action":"sync","repo":repo,
-                            "account_id":id,"confirm":true,"render":true])
-                        if ["conflict","received"].contains(result["state"] as? String ?? "") { changed() }
-                        if let error = result["render_error"] as? String { problem = error }
-                    }
-                }
-                let owned = saved.filter { row in
-                    guard let device = row["device"] as? String else { return false }
-                    return device == row["owner_device"] as? String &&
-                    row["state"] as? String == "synced" && row["auto_sync"] as? Bool == true &&
-                    row["uid"] as? Int == id
-                }
-                guard !owned.isEmpty else { return }
-                let item = owned[ownerCursor % owned.count]; ownerCursor += 1
-                guard let name = item["repo"] as? String else { return }
-                let status = try await ShareCommand.status(name)
-                guard status["administrator"] as? Bool == true else { return }
-                let requests = status["requests"] as? [JSONObject] ?? []
-                if let fp = requests.first(where: { $0["github_id"] as? Int == id })?["device"] as? String,
-                   Self.enabled(id), Self.sessionID() == id {
-                    _ = try await ShareCommand.call(["action":"approve","repo":name,
-                        "account_id":id,"device":fp,"confirm":true])
-                } else if !requests.isEmpty { label = "Review device requests" }
+                let count = unseen.count + invitationCount
+                problem = errors.values.sorted().first ?? ""
+                if saved.contains(where: { $0["state"] as? String == "conflict" }) { label = "Review competing edits" }
+                else if !errors.isEmpty { label = "Review sync" }
+                else if !awaiting.isEmpty { label = "Approve a Mac" }
+                else if !pending.isEmpty { label = "Waiting for approval" }
+                else if count > 0 { label = "GitHub projects (\(count))" }
+                else { label = "GitHub projects" }
             } catch {
                 label = "GitHub needs attention"
                 problem = error.localizedDescription

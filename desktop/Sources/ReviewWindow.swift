@@ -483,7 +483,9 @@ struct ReviewWindow: View {
             checkSharedUpdates()
         }
         .onChange(of: chat.history.key, initial: true) { _, key in
-            if chat.history.isDraft == true && chat.history.revision == nil { githubProjects.track(key) }
+            if !chat.noSelection, chat.history.isDraft == true, chat.history.revision == nil,
+               chat.history.messages.isEmpty, chat.history.options.isEmpty, chat.history.designLink == nil,
+               chat.history.sharedGeneration == nil { githubProjects.track(key) }
             nextSharedCheck = .distantPast
         }
         .onChange(of: chat.history.revision) { _,_ in nextSharedCheck = .distantPast }
@@ -1355,14 +1357,16 @@ struct ReviewWindow: View {
     }
 
     private func checkSharedUpdates() {
-        guard !syncingProject, !workspace.showSharing, canSwitchProject, chat.draft.isEmpty, libraryReady, workspace.page == .design,
-              standaloneResult == nil, !reviewingHistory else { return }
+        guard !syncingProject, !workspace.showSharing, libraryReady, canSwitchProject else { return }
         let key = chat.history.key
-        githubProjects.check(key:key,revision:chat.history.revision,draft:chat.history.isDraft == true) {
+        // A closed project can sync while another project, the library or an assembly
+        // is visible. Do not replace the frontmost editor or its unsent draft.
+        githubProjects.check(key:chat.noSelection ? nil : key) {
             state.refresh(followResults:false)
             chat.refreshLibrary()
         }
-        guard !githubProjects.running, Date() >= nextSharedCheck else { return }
+        guard !githubProjects.running, Date() >= nextSharedCheck, chat.draft.isEmpty,
+              workspace.page == .design, standaloneResult == nil, !reviewingHistory else { return }
         nextSharedCheck = Date().addingTimeInterval(5)
         guard let (repo,automatic) = ShareCommand.background(key), !chat.noSelection else { syncNotice = ""; return }
         nextSharedCheck = Date().addingTimeInterval(60)
@@ -1824,6 +1828,12 @@ struct ReviewWindow: View {
             !state.delta.contains(where:{$0 != 0}) && !workspace.isOpening
     }
 
+    private var syncTitle: String {
+        if !syncNotice.isEmpty { return "Review sync" }
+        if syncingProject || githubProjects.saving { return "Syncing…" }
+        return githubProjects.label
+    }
+
     private var sidebar: some View {
         VStack(alignment:.leading,spacing:0) {
             HStack(spacing:6) {
@@ -1864,11 +1874,17 @@ struct ReviewWindow: View {
                         workspace.joinShared = syncNotice.isEmpty
                         workspace.showSharing = true
                     } label: {
-                        Label(syncNotice.isEmpty ? githubProjects.label : "Review sync", systemImage:"icloud")
+                        Label(syncTitle, systemImage:syncNotice.isEmpty ? "icloud" : "exclamationmark.icloud")
                             .lineLimit(1).frame(maxWidth:.infinity,alignment:.leading)
                     }.buttonStyle(.plain).padding(.horizontal,16).padding(.bottom,6)
                      .help(syncNotice.isEmpty ? githubProjects.problem : syncNotice)
                      .disabled(!libraryReady || syncingProject)
+                    if chat.history.messages.isEmpty, chat.history.isDraft == true, !chat.noSelection,
+                       let id = GitHubProjects.sessionID(), GitHubProjects.enabled(id) {
+                        Text("New chats sync privately to GitHub. Change this in GitHub projects.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                            .padding(.horizontal,16).padding(.bottom,6)
+                    }
                 }
                 WorkspaceRail(workspace:workspace,chat:chat,stepChat:workspace.placementChat,
                     snapshot:fileSnapshot,

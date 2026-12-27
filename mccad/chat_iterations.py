@@ -145,7 +145,15 @@ def project_chat_preview(request: ChatPreview) -> dict[str, object]:
         *(row.get("iteration") for row in chat.get("messages", [])),
     ]
     if not any(isinstance(item, dict) and item.get("id") == request.run for item in versions):
-        raise ValueError("Select a checkpoint or preview attached to this chat")
+        # Agent responses can attach a signed CAD result directly to the thread.
+        # Only a visible event in this project qualifies. The manifest and project
+        # ownership are verified below, including after transfer to a second Mac.
+        from .design_workflow import WorkflowProject, workflow_read
+        from .project_chat import activity_rows
+
+        flow = workflow_read(WorkflowProject(project=request.project, branch=request.branch))
+        if not chat or not any(item.get("cadRun") == request.run for item in activity_rows(flow)):
+            raise ValueError("Select a checkpoint or preview attached to this chat")
     record = read_design_preview(BundleRef(handle=local_handle(request.run)))
     manifest = record["preview"]
     if (manifest.get("project"), manifest.get("branch", "main"), manifest.get("run")) != (

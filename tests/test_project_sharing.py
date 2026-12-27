@@ -763,6 +763,14 @@ def test_workspace_preview_opens_for_recheck_before_acceptance(working_pair):
             "brief_checks": {"status": "unverified"},
         },
     )
+    # A CAD response posted by an external agent is a visible chat preview too.
+    from mccad.design_workflow import WorkflowActivity, workflow_activity
+    from mccad.design_review import local_handle
+
+    with pytest.raises(ValueError, match="attached"):
+        project_chat_preview(ChatPreview(project=project, run=run))
+    workflow_activity(WorkflowActivity(project=project, id="reply", text="Here is the fit study.", handle=local_handle(run)))
+    assert project_chat_preview(ChatPreview(project=project, run=run))["source"] == source
     chat.update(
         viewedRun=run, optionsTurn=turn, options=[{"id": run, "revision": rev, "ready": False}]
     )

@@ -612,7 +612,7 @@ final class TranscriptScroll: NSScrollView {
                     if receipt.printFile != nil { addRowControl(i,"Open in Bambu Studio","chat-open-bambu") }
                     addRowControl(i,"All files…","chat-export-formats",more:true)
                 }
-            } else if (row.buttonID == "chat-simulation" || row.buttonID == "chat-motion-session" ||
+            } else if (row.buttonID == "daylight-chat-preview" || row.buttonID == "chat-simulation" || row.buttonID == "chat-motion-session" ||
                        (row.isArrival && ["chat-return-activity","chat-return-result"].contains(row.buttonID))),
                       let title = row.button {
                 let bar = NSMutableParagraphStyle()

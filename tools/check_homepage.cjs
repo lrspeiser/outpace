@@ -28,10 +28,17 @@ async function check() {
       await page.locator('.playlist [data-film=daylight]').click();
       await page.waitForFunction(()=>!document.querySelector('[data-player=daylight] video').paused);
       await film.locator('video').evaluate(v=>{v.muted=true;v.textTracks[0].mode='showing'});
-      await page.waitForFunction(()=>document.querySelector('[data-player=daylight] video').textTracks[0]?.cues?.length===28);
+      await page.waitForFunction(()=>document.querySelector('[data-player=daylight] video').textTracks[0]?.cues?.length===33);
+      assert.equal(await film.locator('[data-prompt]').count(),3);
       for(const button of await film.locator('[data-seek]').all()){
         const sec=Number(await button.getAttribute('data-seek'));
         await button.click();
+        const prompt=await button.getAttribute('data-prompt');
+        if(prompt){
+          const sample=page.locator('.lesson .sample:visible');
+          assert.equal(await sample.locator('p').innerText({timeout:2000}),prompt);
+          assert(await sample.locator('button.copy').isVisible());
+        }
         await page.waitForFunction(t=>{
           const v=document.querySelector('[data-player=daylight] video');
           return !v.seeking && Math.abs(v.currentTime-t)<1 && v.readyState>=2;
@@ -53,11 +60,29 @@ async function check() {
       }
       await page.click('#auto');
       assert.equal(await page.locator('#power').innerText(),'90%');
+      await page.click('#ghost');
+      assert.equal(await page.locator('#ghost').getAttribute('aria-pressed'),'false');
+      await page.click('#ghost');
       await page.click('[data-tab=board]');
       await page.getByRole('button',{name:'LIGHT',exact:true}).click();
       assert.match(await page.locator('#route').innerText(),/U1\.2/);
       await page.click('[data-tab=build]');
       await page.waitForSelector('#physical canvas');
+      assert.equal(await page.locator('#extent').innerText(),'0%');
+      assert(await page.evaluate(()=>{
+        const keys=Object.keys(wiringScene.items);
+        return keys.length===11 && keys.every(id=>{
+          const a=wiringScene.items[id],b=kitScene.items[id];
+          return a.matrixWorld.equals(b.matrixWorld) &&
+            ['position','index'].every(key=>{
+              const data=m=>(key==='index'?m.geometry.index:m.geometry.attributes[key]).array;
+              const left=data(a),right=data(b);
+              return left.length===right.length && left.every((v,i)=>v===right[i]);
+            });
+        });
+      }));
+      await page.click('#explode');
+      assert.equal(await page.locator('#extent').innerText(),'100%');
       await page.click('#assemble');
       assert.equal(await page.locator('#extent').innerText(),'0%');
       await save('#kit');

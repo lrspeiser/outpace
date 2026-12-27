@@ -75,7 +75,9 @@ def test_complete_lamp_kit_and_website(tmp_path):
         assert manifest["status"] == "prototype"
         for name, digest in manifest["sha256"].items():
             assert hashlib.sha256(read(name)).hexdigest() == digest
-            source = ROOT / ("mechanical/model.py" if name == "model.py" else name)
+            source = (
+                (ROOT.parents[1] / "mccad/daylight_model.py") if name == "model.py" else ROOT / name
+            )
             if source.is_file():
                 assert read(name) == source.read_bytes(), name
         assert base64.b64encode(read("assembly.glb")) in html
@@ -103,3 +105,103 @@ def test_user_local_kicad(tmp_path, monkeypatch):
     executable = tmp_path / "Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"
     monkeypatch.setattr(eda.shutil, "which", lambda path: path if path == str(executable) else None)
     assert eda.cli_path() == str(executable)
+
+
+def test_template_in_cad_chat(tmp_path, monkeypatch):
+    import hashlib
+
+    from mccad import daylight
+    from mccad.chat_agent import report_tool
+    from mccad.chat_tools import Context
+    from mccad.sensor_diagram import SensorDiagram
+
+    monkeypatch.setenv("MCCAD_OUT", str(tmp_path))
+    monkeypatch.setenv("MCCAD_TOKEN", "daylight-test")
+    context = Context(project="daylight-test")
+    with pytest.raises(ValueError):
+        daylight.build(context, "test", 101)
+    with pytest.raises(ValueError):
+        daylight.build(context, "custom", 50)
+    monkeypatch.setenv("MCCAD_TEAM", "1")
+    with pytest.raises(ValueError):
+        daylight.build(context, "base", 90)
+    monkeypatch.delenv("MCCAD_TEAM")
+    diagram = SensorDiagram.model_validate(daylight.wiring_post()["diagram"])
+    assert [b.occurrence for b in diagram.blocks if b.role == "sensor"] == ["photocell"]
+    for stage, count in [("base", 6), ("assembly", 11), ("test", 11)]:
+        step = daylight.build(context, stage, 90)
+        events = []
+        report_tool(
+            "daylight_lamp", step, lambda event, events=events, **p: events.append((event, p))
+        )
+        assert events == [("iteration", {"checkpoint": step})]
+        assert step["solids"] == count and step["interference_count"] == 0
+        folder = tmp_path / "v2" / step["id"]
+        assert json.loads((folder / "source.json").read_text())["stage"] == stage
+        checks = json.loads((folder / "mechanical-checks.json").read_text())
+        assert len(checks["intersection_volumes_mm3"]) == count * (count - 1) // 2
+        archive = folder / "daylight-kit.zip"
+        if stage == "base":
+            assert not archive.exists() and "daylight_limit" not in step
+            continue
+        assert step["daylight_limit"] == 90
+        with ZipFile(archive) as kit:
+            for name, sha in json.loads(kit.read("Daylight/manifest.json"))["sha256"].items():
+                assert hashlib.sha256(kit.read("Daylight/" + name)).hexdigest() == sha
+            for file in ("assembly.glb", "assembly.step"):
+                assert kit.read("Daylight/" + file) == (folder / file).read_bytes()
+            if stage == "test":
+                result = json.loads(kit.read("Daylight/simulation.json"))
+                assert result["hardware"] == "untested"
+                assert result["pwm_percent"] == {
+                    "ceiling": 90,
+                    "night": 90,
+                    "office": 53,
+                    "sunlight": 5,
+                    "manual": 90,
+                }
+                assert ("parity passed" if eda.cli_path() else "unavailable") in result["board"]
+                monkeypatch.setattr(eda, "cli_path", lambda: None)
+                design = {
+                    p: kit.read("Daylight/" + p)
+                    for p in ("board/board.kicad_sch", "board/board.kicad_pcb")
+                }
+                assert "unavailable" in daylight.check_board(design)
+
+
+def test_template_prompt_and_dial():
+    from examples.daylight.video.record import PROMPTS
+    from mccad.daylight import simulate
+
+    page = (ROOT.parents[1] / "website/index.html").read_text()
+    assert len(PROMPTS) == 3
+    for prompt in PROMPTS:
+        assert page.count(f'data-prompt="{prompt}"') == 1
+    for limit in range(101):
+        result = simulate(limit)
+        assert result["manual"] == result["night"] == limit
+        assert result["office"] >= result["sunlight"]
+
+
+def test_daylight_guidance_scope(monkeypatch, tmp_path):
+    from mccad.daylight import guidance
+    from mccad.desktop_chat import Prompt
+
+    monkeypatch.setenv("MCCAD_OUT", str(tmp_path))
+    ordinary = Prompt(
+        action="prompt",
+        turn="c" * 32,
+        text="Create a passive shelf",
+        agent_mode=True,
+        context={"project": "daylight-scope"},
+    )
+    assert not guidance(ordinary)
+    lamp = ordinary.model_copy(update={"text": "Use the Daylight lamp template."})
+    assert "daylight_lamp" in guidance(lamp)
+    assert not guidance(lamp.model_copy(update={"agent_mode": False}))
+    path = tmp_path / "v2" / ("a" * 32)
+    path.mkdir(parents=True)
+    (path / "source.json").write_text('{"kind": "daylight.template"}')
+    followup = ordinary.model_copy(update={"text": "Test the attached board."})
+    followup.context.viewed_run = path.name
+    assert "daylight_lamp" in guidance(followup)

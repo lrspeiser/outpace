@@ -72,6 +72,8 @@ def cli_arguments(
     }
     # Codex starts MCP with a filtered environment. Keep isolated design tests
     # from installing libraries into the user's default first-run cache.
+    if (cli := os.getenv("MCCAD_KICAD_CLI")) and os.path.isabs(cli):
+        config["mcp_servers.mccad.env.MCCAD_KICAD_CLI"] = cli
     if cache := os.getenv("OUTPACE_COMPONENT_CACHE"):
         config["mcp_servers.mccad.env.OUTPACE_COMPONENT_CACHE"] = cache
     if discovery:

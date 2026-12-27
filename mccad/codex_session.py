@@ -16,6 +16,7 @@ from .chat_agent import (
     SOURCE_GUIDANCE,
     SUBSYSTEM_GUIDANCE,
     THREAD_GUIDANCE,
+    daylight_guidance,
     report_tool,
 )
 from .chat_routing import routing_hint
@@ -559,6 +560,7 @@ async def run_session(request, path, binary, env, config, workflow, emit):
                 "model": model,
                 "approvalPolicy": "on-request",
                 "developerInstructions": SYSTEM
+                + daylight_guidance(request)
                 + extra_guidance(request)
                 + (design_research.GUIDANCE if research else "")
                 + (design_team.GUIDANCE if parallel else ""),

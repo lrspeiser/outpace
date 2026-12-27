@@ -22,7 +22,7 @@ Choose **Pause after each step** to follow along. The player shows the words to 
 
 | Skill and example | What to look for |
 | --- | --- |
-| [Sensors and KiCad · Daylight lamp](https://outpace.is/#daylight) | [Try the lamp](https://outpace.is/assets/daylight.html), trace the sensor input and [build a 5 V prototype](examples/daylight/BUILD.md). In Outpace for Mac, choose **File → Auto-dimming Lamp Example…**. |
+| [Sensors and KiCad · Daylight lamp](https://outpace.is/#daylight) | [Rebuild it in three chat prompts](examples/daylight/README.md#rebuild-it-in-design-chat) in the development build. In Outpace for Mac, choose **File → Auto-dimming Lamp Example…**. [Try the lamp](https://outpace.is/assets/daylight.html) or [build a 5 V prototype](examples/daylight/BUILD.md). |
 | [Assembly fit · Robot battery](https://outpace.is/#chassis) | Check the straps against the chassis braces. |
 | [CAD conflicts · Sensor mount](https://outpace.is/#fixture) | Compare the interfering plates and the corrected model. |
 | [Motion studies · Pickup arm](https://outpace.is/#motion) | Watch the roller approach the tube and identify what still needs testing. |

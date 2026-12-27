@@ -311,6 +311,10 @@ struct CADChatPane: View {
                     row.expanded = expandedReplies.contains(entry.id)
                 }
                 else if message.sketch != nil { row.action = "Open sketch"; row.symbol = "pencil.tip" }
+                else if message.iteration?.daylight_limit != nil {
+                    row.button = "Open wiring & build kit"
+                    row.buttonID = "daylight-chat-preview"
+                }
                 else if message.iteration != nil { row.action = "View checkpoint"; row.symbol = "cube" }
                 else if let targets = replies[message.id] {
                     row.expanded = expandedReplies.contains(entry.id)
@@ -442,6 +446,9 @@ struct CADChatPane: View {
             } else if let iteration = message.iteration {
                 canvasHidden?.wrappedValue = false
                 chat.viewChatPreview(iteration.id)
+                if let ceiling = iteration.daylight_limit {
+                    DaylightExample.openCheckpoint(iteration.id, ceiling:ceiling)
+                }
             } else if let showResult, message.role == "assistant",message.isDialogue,
                       message.cadRun != nil, message.sketch == nil {
                 var link = ResultLink(message)
@@ -1281,7 +1288,7 @@ struct OptionThumbnail: View {
             let imageData = await Task.detached(priority: .utility) { () -> Data? in
                 guard let data = try? item.checkedViewer(),
                       let model = try? ReviewScene(data: data) else { return nil }
-                model.setAssemblyColors(nil, muted:true)
+                model.setAssemblyColors(nil, muted:!item.isDaylight)
                 let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
                 renderer.scene = model.scene
                 renderer.pointOfView = model.camera
@@ -1387,6 +1394,23 @@ private struct CADPromptInput: NSViewRepresentable {
             field.string = text
             field.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
             field.revealCaret()
+        }
+    }
+}
+
+private extension DaylightExample {
+    static func openCheckpoint(_ checkpoint:String, ceiling:Int) {
+        let folder = AppPaths.workspace.appendingPathComponent("v2").appendingPathComponent(checkpoint)
+        do {
+            guard checkpoint.range(of:"^[0-9a-f]{32}$",options:.regularExpression) != nil,
+                  let item = ReviewItem.load(folder:folder,sample:false),
+                  (0...100).contains(ceiling) else { throw CocoaError(.fileReadCorruptFile) }
+            let mesh = try item.checkedViewer()
+            let kit = try item.checkedFile(folder.appendingPathComponent("daylight-kit.zip"))
+            show(checkpoint:checkpoint, ceiling:ceiling, mesh:mesh, kit:kit)
+        } catch {
+            NSAlert(error:error).runModal()
+            return
         }
     }
 }

@@ -53,6 +53,18 @@ final class ReviewState: ObservableObject {
     @Published private(set) var comparison: ViewerComparison?
     @Published private(set) var display: ModelDisplay = .solid
     @Published private(set) var assemblyColors: AssemblyColors = .contrast
+    private var beforeDaylight: AssemblyColors?
+
+    // Match the sample’s wiring viewer without changing color preferences for other projects.
+    private func useSampleColors(_ isDaylight: Bool) {
+        if isDaylight && beforeDaylight == nil {
+            beforeDaylight = assemblyColors
+            assemblyColors = .materials
+        } else if !isDaylight, let saved = beforeDaylight {
+            assemblyColors = saved
+            beforeDaylight = nil
+        }
+    }
     @Published private(set) var scaleReference = UserDefaults.standard.string(forKey:"OutpaceScaleReference")
         .flatMap(ScaleReference.init(rawValue:)) ?? .automatic
     var shownScale:ScaleReference {
@@ -126,6 +138,7 @@ final class ReviewState: ObservableObject {
         reviewingChatOption = false
         draftProject = project
         active = nil
+        useSampleColors(false)
         model = nil
         comparison = nil
         evidence = ReviewEvidence()
@@ -275,6 +288,7 @@ final class ReviewState: ObservableObject {
             }
             draftProject = nil
             active = item
+            useSampleColors(item.isDaylight)
             var report = ReviewEvidence(item)
             if let summary = thermalReview?.summary {
                 let location = [summary.occurrence]

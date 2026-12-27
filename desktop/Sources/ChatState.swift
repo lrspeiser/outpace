@@ -91,6 +91,8 @@ struct CADIteration: Codable, Identifiable {
     var issues: [EngineeringReview.Issue]? = nil
     var repaired_pairs: [EngineeringReview.Issue]? = nil
     var removed_occurrences: [String]? = nil
+    var daylight_limit: Int? = nil
+    var daylight_report: String? = nil
 
     var text: String {
         let solidLabel = solids == 1 ? "solid" : "solids"
@@ -102,6 +104,7 @@ struct CADIteration: Codable, Identifiable {
             result.append(interference_count == 0 ? "No solid overlaps measured"
                           : "\(interference_count) solid overlap(s)")
         }
+        if let report = daylight_report { result.append(report) }
         let pairs = (issues ?? []) + (repaired_pairs ?? [])
         result += pairs.prefix(3).map { $0.summary() }
         if pairs.count > 3 { result.append("More pairs in Engineering checks") }

@@ -68,6 +68,7 @@ struct ReviewItem: Identifiable, Equatable {
     let iterationPhase: String?
     var iteration: Bool { iterationPhase != nil }
     var hasCableReview:Bool = false
+    var isDaylight: Bool = false
     var isFlowLayout: Bool {
         guard iteration, let label=json(folder.appendingPathComponent("manifest.json"))["label"] as? String else { return false }
         return label.hasPrefix("Space claim · ")
@@ -185,6 +186,7 @@ struct ReviewItem: Identifiable, Equatable {
                 (files["machining-review.json"] != nil || files["cam-sequence.json"] != nil || files["design-checks.json"] != nil || files["image-check.json"] != nil || files["robot-comparison.json"] != nil ? .cad : nil),
              studyRow: StudyRow(run: run, manifest: manifest), iterationPhase: manifest["iteration_phase"] as? String,
              hasCableReview: files["wire-review.json"] != nil,
+             isDaylight: manifest["daylight"] != nil,
              date: values?.contentModificationDate ?? .distantPast,
              versionLabel: isPreview ? (manifest["label"] as? String ?? title) :
                 (project != nil && manifest["status"] as? String == "exploratory" ? title : nil))

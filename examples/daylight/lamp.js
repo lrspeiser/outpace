@@ -18,7 +18,13 @@ for(const b of all('[data-tab]')) b.onclick=()=>{
     press(n,n===b);
     $(n.dataset.tab).hidden=n!==b;
   }
-  if(tab==='build') drawKit(); else redraw();
+  if(tab==='build') {
+    drawKit();
+    if(kitScene && wiringScene) matchView(kitScene,wiringScene);
+  } else {
+    redraw();
+    if(tab==='lamp' && kitScene && wiringScene) matchView(wiringScene,kitScene);
+  }
 };
 $('zoom').onclick=()=>document.querySelector('.sheet svg').style.width='185%';
 $('fit').onclick=()=>document.querySelector('.sheet svg').style.width='100%';
@@ -77,89 +83,96 @@ function update(){
 }
 for(const id of ['light','limit','auto']) $(id).oninput=update;
 all('[data-light]').forEach(b=>b.onclick=()=>{$('light').value=b.dataset.light;update()});
+if(Number.isInteger(window.daylightLimit)) $('limit').value=window.daylightLimit;
 update();
+function loadParts(T,scene){
+  const bytes=Uint8Array.from(atob(window.daylightMesh || buildMesh),c=>c.charCodeAt(0));
+  const end=20+new DataView(bytes.buffer).getUint32(12,true);
+  const doc=JSON.parse(new TextDecoder().decode(bytes.subarray(20,end)));
+  function buffer(id,Type,width){
+    const acc=doc.accessors[id],view=doc.bufferViews[acc.bufferView];
+    return new T.BufferAttribute(new Type(bytes.buffer,end+8+(view.byteOffset||0),acc.count*width),width);
+  }
+  const items={};
+  for (const node of doc.nodes.filter(n=>n.mesh!==undefined)){
+    const primitive=doc.meshes[node.mesh].primitives[0],key=node.name.split(' ')[0];
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',buffer(primitive.attributes.POSITION,Float32Array,3));
+    g.setIndex(buffer(primitive.indices,Uint32Array,1));g.computeVertexNormals();g.rotateX(-Math.PI/2);
+    const [r,gc,b]=doc.materials[primitive.material].pbrMetallicRoughness.baseColorFactor;
+    const m=new T.MeshStandardMaterial({color:new T.Color().setRGB(r,gc,b,T.SRGBColorSpace),roughness:.56,metalness:.18});
+    const mesh=new T.Mesh(g,m);scene.add(mesh);items[key]=mesh;
+  }
+  scene.add(new T.HemisphereLight(0xffffff,0x708ab0,1.6));
+  for(const [x,y,z,intensity,color] of [[110,200,110,2.25,0xfff2da],[-100,100,-190,2.7,0xc9ebff],[-50,-80,80,.65,0xbcd8ff]]){
+    const light=new T.DirectionalLight(color,intensity);light.position.set(x,y,z);scene.add(light);
+  }
+  return items;
+}
 function sceneView(){
   const T=THREE, host=$('model'), renderer=new T.WebGLRenderer({alpha:true,antialias:true});
   renderer.setPixelRatio(Math.min(2,devicePixelRatio));host.appendChild(renderer.domElement);
-  const scene=new T.Scene(), camera=new T.PerspectiveCamera(30,1,.05,80);
+  const scene=new T.Scene(), camera=new T.PerspectiveCamera(35,1,1,3000);
   const orbit=new T.OrbitControls(camera,renderer.domElement);
-  orbit.enablePan=false;orbit.maxPolarAngle=1.56;orbit.minDistance=4;orbit.maxDistance=22;
+  orbit.enablePan=false;orbit.minDistance=100;orbit.maxDistance=1300;
   function mesh(geo,mat,x,y,z){
     const m=new T.Mesh(geo,mat);m.position.set(x,y,z);scene.add(m);return m;
   }
-  const metal=(color,roughness=.35,metalness=.45)=>new T.MeshStandardMaterial({color,roughness,metalness});
+  const items=loadParts(T,scene);
+  const shells=['base','housing','arm','cover','shade'].map(id=>items[id].material);
+  const wires=new T.Group();scene.add(wires);
+  // The board model and this overlay share the PCB origin and 1.27 mm grid.
+  // Intermediate bends illustrate routing, not cut lengths or bend radii.
+  const board=(x,y)=>[x*1.27-27.94,27.78-y*1.27,9.6];
+  const world=([x,y,z])=>new T.Vector3(x,z,-y);
   const flat=color=>new T.MeshBasicMaterial({color});
-  const shell=metal(0xaec2cd,.24,.45), rim=metal(0x7899a4), dark=metal(0x18282f), gold=metal(0xeeb762), sensor=flat(0x44e6d0);
-  const cyl=(x,y,z,r,h,m,r2=r)=>mesh(new T.CylinderGeometry(r,r2,h,80),m,x,y,z);
-  const box=(x,y,z,w,h,d,m)=>mesh(new T.BoxGeometry(w,h,d),m,x,y,z);
-  const ring=(x,y,z,r,t,m)=>{let a=mesh(new T.TorusGeometry(r,t,10,90),m,x,y,z);a.rotation.x=Math.PI/2;return a};
-  const tube=(points,r,m)=>mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),Math.max(30,points.length*10),r,10,false),m,0,0,0);
-  const sun=new T.DirectionalLight(0xfff8e9,3.4);sun.position.set(-4,6,3);scene.add(sun);
-  const edge=new T.DirectionalLight(0x9fcfff,3.2);edge.position.set(2,2,-6);scene.add(edge);
-  scene.add(new T.HemisphereLight(0xf3ffff,0x526478,1.65));
-  const pool=new T.PointLight(0xffcd75,4,6);pool.position.set(.98,2.9,0);scene.add(pool);
-  // The optical head, tubular arm and weighted enclosure share a removable shell.
-  cyl(-.32,.08,0,1.28,.12,dark);cyl(-.32,.31,0,1.23,.37,shell,1.28);
-  ring(-.32,.49,0,1.22,.025,rim);ring(-.32,.14,0,1.275,.018,rim);
-  const neck=[[-1.12,.48,0],[-1.12,1,0],[-1.12,3.69,0],[-1.05,4,0],[-.81,4.14,0],[.8,4.14,0],[1.06,4.03,0],[1.1,3.7,0]];
-  tube(neck,.126,shell);cyl(-1.12,.59,0,.18,.19,rim);
-  for(let y of [.52,.65,3.41,3.48])ring(-1.12,y,0,.128,.017,rim);
-  cyl(1.1,3.78,0,.25,.22,rim);cyl(1.1,3.47,0,.35,.5,shell,.99);cyl(1.1,3.18,0,.99,.08,shell);
-  ring(1.1,3.14,0,.99,.025,rim);ring(1.1,3.72,0,.35,.018,rim);
-  const emitter=flat(0xffdc99);
-  cyl(1.1,3.18,0,.82,.045,emitter);
-  cyl(1.1,3.33,0,.18,.15,gold);ring(1.1,3.26,0,.24,.024,emitter);
-  // The photocell faces upward, outside the beam.
-  cyl(1.1,4.05,0,.153,.37,dark);cyl(1.1,4.25,0,.158,.06,gold);
-  ring(1.1,4.29,0,.146,.017,sensor);
-  tube([[-.09,-.05],[.08,-.05],[.08,0],[-.08,0],[-.08,.05],[.09,.05]].map(([x,z])=>[1.1+x,4.29,z]),.011,dark);
-  // A board-space grid unit is 1.27 mm. Reuse the PCB pad positions in the enclosure.
-  const bx=-.38,bz=-.16,s=.032;
-  const px=x=>bx+(x-22)*s,pz=z=>bz+(z-14)*s;
-  box(bx,.22,bz,44*s,.05,28*s,metal(0x098479));
+  function route(points,r,color){
+    const path=new T.CatmullRomCurve3(points.map(world));
+    wires.add(new T.Mesh(new T.TubeGeometry(path,points.length*10,r,8,false),flat(color)));
+  }
   const pads={};
   for(const [ref,part] of Object.entries(layout.parts)){
-    pads[ref]=part.pads.map(([x,z])=>[px(x),.303,pz(z)]);
-    for(const [x,y,z] of pads[ref])cyl(x,.268,z,.019,.07,gold);
-    const p=pads[ref][0];
-    if(ref[0]==='J')box(p[0],.26,(p[2]+pads[ref].at(-1)[2])/2,.068,.045,part.pads.length*.064,dark);
-    if(ref[0]==='R')box(p[0]+3*s,.27,p[2],.14,.048,.05,metal(0x8ed8fb));
+    pads[ref]=part.pads.map(([x,y])=>board(x,y));
+    for(const [x,y,z] of pads[ref]){
+      const contact=new T.Mesh(new T.CylinderGeometry(1,1,.5,20),flat(0xf5c571));
+      contact.position.copy(world([x,y,z+.2]));wires.add(contact);
+    }
   }
-  box(px(22),.299,pz(14),.16,.106,.27,dark);
-  cyl(px(26),.30,pz(6),.049,.1,metal(0xcf8052));
-  for(const [,z,path] of layout.tracks)if(!z)for(let i=1;i<path.length;i++){
+  for(const [,layer,path] of layout.tracks)if(!layer)for(let i=1;i<path.length;i++){
     const [a,b]=path[i-1],[c,d]=path[i];
-    box(px((a+c)/2),.247,pz((b+d)/2),s*Math.abs(c-a)+.008,.005,s*Math.abs(b-d)+.008,gold);
+    const strip=new T.Mesh(new T.BoxGeometry(Math.abs(c-a)*1.27+.28,.1,Math.abs(d-b)*1.27+.28),flat(0xb49b5f));
+    strip.position.copy(world(board((a+c)/2,(b+d)/2)));strip.position.y+=.1;wires.add(strip);
   }
-  const wireColors=[0x38dbc8,0x58ffdf,0xffb43d,0xffe0a2];
+  const colors=[0x18ceb5,0x65ffdb,0xffac2e,0xffdd89];
   for(let i=0;i<4;i++){
-    const offset=(i-1.5)*.045, input=i<2;
-    const start=pads[input?'J2':'J5'][i%2];
-    const route=[start,[start[0],.353,start[2]],[-1.09,.4,offset],...neck.slice(0,-1).map(([x,y])=>[x-offset*.65,y+offset*.65,offset*.8])];
-    if(input)route.push([1.1,4.23,offset]);else route.push([1.1,3.78,offset],[1.1,3.33,offset]);
-    tube(route,.018,flat(wireColors[i]));
+    const input=i<2, p=pads[input?'J2':'J5'][i%2], y=10+(i-1.5)*1.8;
+    const a=-43+(i-1.5)*1.7, h=input?170:166;
+    const x=46+i%2*2;
+    route([p,[p[0],p[1],16],[a+7,y,18],[a,y,24],[a,y,36],[a,y,110],
+      [a,y,h-9],[a+2,y,h-2],[a+9,y,h],[15,y,h],[40,y,h],
+      [x,10,h],[x,10,input?175:160]],.76,colors[i]);
   }
-  const cable=metal(0x586e80);
-  pads.J1.forEach((p,i)=>tube([p,[p[0],.31,-.7],[-.75,.29,-1.22],[-.82,.14,-1.6],[-2,.05,-1.98],[-3,.05,-1.99]].map(([x,y,z],k)=>[x+(k?i*.05:0),y,z]),.025,cable));
-  pads.J3.forEach((p,i)=>tube([p,[p[0],.36,p[2]],[.39,.4,.12+i*.06],[.42,.48,.18+i*.03]],.013,flat(0xb5c0fc)));
-  pads.J4.forEach((p,i)=>tube([p,[p[0],.36,p[2]],[-.32+i*.06,.41,.52],[-.32+i*.06,.5,.66]],.012,flat(0xc2a1fe)));
-  cyl(.42,.56,.18,.19,.15,rim);ring(.42,.63,.18,.179,.012,gold);
-  const dial=box(.42,.643,.18,.022,.012,.12,dark);
+  pads.J1.forEach((p,i)=>route([p,[p[0],p[1],15],[-21+i*2,39,13],[-21+i*2,54,6],[-21+i*2,66,5],[-56+i*2,90,2],[-112,105+i*2,2]],.94,0x748ca3));
+  pads.J3.forEach((p,i)=>route([p,[p[0],p[1],15],[26+i*2,-13,15],[28+i*2,-20,18]],.63,0xb5c0fc));
+  pads.J4.forEach((p,i)=>route([p,[p[0],p[1],16],[-15+i*2,-13,20],[-15+i*2,-21,26]],.62,0xc2a1fe));
+  const sensor=mesh(new T.TorusGeometry(3.25,.6,8,48),flat(0x40f7d1),47,176.5,-10);
+  sensor.rotation.x=Math.PI/2;
+  const dial=mesh(new T.BoxGeometry(.75,.3,2.5),flat(0xffcf75),30,50.1,20);
+  const pool=new T.PointLight(0xffcd75,0,205);pool.position.set(47,124,-10);scene.add(pool);
   const oled=document.createElement('canvas');oled.width=384;oled.height=128;
   const ctx=oled.getContext('2d'),texture=new T.CanvasTexture(oled);texture.colorSpace=T.SRGBColorSpace;
-  box(-.31,.513,.68,.85,.035,.36,dark);
-  const lcd=mesh(new T.PlaneGeometry(.8,.31),new T.MeshBasicMaterial({map:texture}),-.31,.535,.68);
+  const lcd=mesh(new T.PlaneGeometry(29,11),new T.MeshBasicMaterial({map:texture}),-10,32.2,27);
   lcd.rotation.x=-Math.PI/2;
   const glow=document.createElement('canvas');glow.width=glow.height=256;const g=glow.getContext('2d');
   const grad=g.createRadialGradient(128,128,0,128,128,128);grad.addColorStop(0,'#ffdc8c');grad.addColorStop(.46,'#ffc4759f');grad.addColorStop(1,'#ffc47500');g.fillStyle=grad;g.fillRect(0,0,256,256);
-  const light=mesh(new T.PlaneGeometry(5,5),new T.MeshBasicMaterial({map:new T.CanvasTexture(glow),transparent:true,depthWrite:false,blending:T.AdditiveBlending}),1.1,0,0);light.rotation.x=-Math.PI/2;
-  const cone=cyl(1.1,1.57,0,.82,3.12,new T.MeshBasicMaterial({color:0xffce79,transparent:true,depthWrite:false,blending:T.AdditiveBlending}),1.78);
+  const light=mesh(new T.PlaneGeometry(156,156),new T.MeshBasicMaterial({map:new T.CanvasTexture(glow),transparent:true,depthWrite:false,blending:T.AdditiveBlending}),47,.2,-10);light.rotation.x=-Math.PI/2;
+  const cone=mesh(new T.CylinderGeometry(11,69,130,64),new T.MeshBasicMaterial({color:0xffce79,transparent:true,depthWrite:false,blending:T.AdditiveBlending}),47,65,-10);
   const notes=[
-    ['J2 · LDR','Ambient sensor',[1.1,4.28,0],55,-45],
-    ['J5 · LED','Lamp',[1.1,3.23,0],104,0],
-    ['U1 · PWM','Controller',[-.53,.31,0],-190,-85],
-    ['J3 · LIMIT','Brightness dial',[.42,.62,.18],64,-68],
-    ['J4 · OLED','Display',[-.31,.53,.68],30,29]
+    ['J2 · LDR','Ambient sensor',[47,176.5,-10],55,-45],
+    ['J5 · LED','Lamp',[47,152,-10],104,0],
+    ['U1 · PWM','Controller',[0,20.6,-10],-190,-85],
+    ['J3 · LIMIT','Brightness dial',[30,50,20],64,-68],
+    ['J4 · OLED','Display',[-10,32.2,27],30,29]
   ].map(([ref,name,pos,dx,dy])=>{
     const el=document.createElement('div');el.className='pin';el.innerHTML='<b>'+ref+'</b>'+name+'<i></i>';$('tags').append(el);
     return {el,pos:new T.Vector3(...pos),dx,dy};
@@ -179,34 +192,39 @@ function sceneView(){
   }
   let ghost=true;
   function shade(){
-    shell.transparent=ghost;shell.opacity=ghost?.19:1;shell.depthWrite=!ghost;shell.needsUpdate=true;
+    for(const shell of shells){
+      shell.transparent=ghost;shell.opacity=ghost?.19:1;shell.depthWrite=!ghost;shell.needsUpdate=true;
+    }
+    wires.visible=ghost;
     press($('ghost'),ghost);render();
   }
   $('ghost').onclick=()=>{ghost=!ghost;shade()};
   $('labels').onclick=()=>{$('tags').hidden=!$('tags').hidden;press($('labels'),!$('tags').hidden);render()};
   function reset(){
-    camera.position.set(3.3,5.95,10.8);orbit.target.set(.06,2.1,0);orbit.update();render();
+    camera.position.set(210,248,388);orbit.target.set(8,86,0);orbit.update();render();
   }
   $('reset').onclick=reset;orbit.addEventListener('change',render);
   redraw=()=>{
     if(!host.clientWidth||!host.clientHeight)return;
     camera.aspect=host.clientWidth/host.clientHeight;
-    camera.fov=30/Math.min(1,Math.max(.56,camera.aspect*1.19));
+    camera.fov=35/Math.min(1,Math.max(.55,camera.aspect*1.16));
     camera.updateProjectionMatrix();renderer.setSize(host.clientWidth,host.clientHeight);render();
   };
   new ResizeObserver(redraw).observe(host);
   changeLight=(ratio,limit)=>{
-    pool.intensity=ratio*5;light.material.opacity=ratio*.86;cone.material.opacity=ratio*.082;
-    emitter.color.setRGB(.055+.945*ratio,.048+.75*ratio,.042+.36*ratio);
+    pool.intensity=ratio*7500;light.material.opacity=ratio*.86;cone.material.opacity=ratio*.082;
+    items.led.material.emissive.setRGB(.055+.945*ratio,.048+.75*ratio,.042+.36*ratio);
     ctx.fillStyle='#0c151b';ctx.fillRect(0,0,384,128);ctx.fillStyle='#54ffcc';ctx.font='bold 87px monospace';ctx.fillText(pct(ratio),18,91);
     for(let i=0;i<5;i++){ctx.fillStyle=i<Math.round(5*ratio)?'#77ffe1':'#203e44';ctx.fillRect(271+i*19,84-i*13,12,17+i*13)}
-    texture.needsUpdate=true;dial.rotation.y=(50-limit)*.048;dial.position.x=.42-.1*Math.sin(dial.rotation.y);dial.position.z=.18-.1*Math.cos(dial.rotation.y);
+    texture.needsUpdate=true;dial.rotation.y=(50-limit)*.048;dial.position.x=30-1.45*Math.sin(dial.rotation.y);dial.position.z=20-1.45*Math.cos(dial.rotation.y);
     notes[1].el.childNodes[1].nodeValue='LED · '+pct(ratio);notes[4].el.childNodes[1].nodeValue='Output · '+pct(ratio);
     render();
   };
   reset();shade();redraw();update();
+  return {camera,items,orbit,render};
 }
-try {sceneView()} catch(error) {
+let wiringScene;
+try {wiringScene=sceneView()} catch(error) {
   $('model').innerHTML='<p style="margin:90px 24px">3D needs WebGL 2. The schematic, board and controls are available.</p>';
   console.error(error);
 }
@@ -229,27 +247,7 @@ function makeKitScene(){
   renderer.setPixelRatio(Math.min(devicePixelRatio,2));host.appendChild(renderer.domElement);
   const camera=new T.PerspectiveCamera(32,1,1,3000),orbit=new T.OrbitControls(camera,renderer.domElement);
   orbit.enablePan=false;orbit.minDistance=100;orbit.maxDistance=1300;
-  const bytes=Uint8Array.from(atob(buildMesh),c=>c.charCodeAt(0));
-  const end=20+new DataView(bytes.buffer).getUint32(12,true);
-  const doc=JSON.parse(new TextDecoder().decode(bytes.subarray(20,end)));
-  function buffer(id,Type,width){
-    const acc=doc.accessors[id],view=doc.bufferViews[acc.bufferView];
-    return new T.BufferAttribute(new Type(bytes.buffer,end+8+(view.byteOffset||0),acc.count*width),width);
-  }
-  const items={};
-  for (const node of doc.nodes.filter(n=>n.mesh!==undefined)){
-    const primitive=doc.meshes[node.mesh].primitives[0],key=node.name.split(' ')[0];
-    const g=new T.BufferGeometry();
-    g.setAttribute('position',buffer(primitive.attributes.POSITION,Float32Array,3));
-    g.setIndex(buffer(primitive.indices,Uint32Array,1));g.computeVertexNormals();g.rotateX(-Math.PI/2);
-    const [r,gc,b]=doc.materials[primitive.material].pbrMetallicRoughness.baseColorFactor;
-    const m=new T.MeshStandardMaterial({color:new T.Color().setRGB(r,gc,b,T.SRGBColorSpace),roughness:.56,metalness:.18});
-    const mesh=new T.Mesh(g,m);scene.add(mesh);items[key]=mesh;
-  }
-  scene.add(new T.HemisphereLight(0xffffff,0x708ab0,1.6));
-  for(const [x,y,z,intensity,color] of [[110,200,110,2.25,0xfff2da],[-100,100,-190,2.7,0xc9ebff],[-50,-80,80,.65,0xbcd8ff]]){
-    const light=new T.DirectionalLight(color,intensity);light.position.set(x,y,z);scene.add(light);
-  }
+  const items=loadParts(T,scene);
   const offsets={base:[0,-42,0],controller:[-64,-3,20],socket_and_mcu:[-64,6,20],screen:[-64,42,39],dial:[58,10,25],housing:[42,26,-10],arm:[0,75,0],cover:[-80,75,-20],shade:[62,40,0],photocell:[0,109,0],led:[34,60,0]};
   function render(){if(tab==='build')renderer.render(scene,camera)}
   function draw(){
@@ -271,4 +269,9 @@ function makeKitScene(){
   orbit.addEventListener('change',render);new ResizeObserver(draw).observe(host);
   reset();
   return {camera,items,orbit,draw,render};
+}
+
+function matchView(to,from){
+  to.camera.position.copy(from.camera.position);to.orbit.target.copy(from.orbit.target);
+  to.orbit.update();to.render();
 }

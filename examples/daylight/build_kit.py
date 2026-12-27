@@ -11,9 +11,7 @@ import subprocess
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from mccad import eda
-
-from .mechanical.model import build as mechanical
+from mccad import daylight_model, eda
 
 HERE = Path(__file__).resolve().parent
 
@@ -88,8 +86,8 @@ def build(work):
         check=True,
     )
     (cc / "daylight.elf").unlink()
-    mechanical(root)
-    shutil.copyfile(HERE / "mechanical/model.py", root / "model.py")
+    daylight_model.build(root)
+    shutil.copyfile(daylight_model.__file__, root / "model.py")
     hashes = {
         p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
         for p in sorted(root.rglob("*"))

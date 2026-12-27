@@ -112,18 +112,17 @@
                 <a href="/assets/daylight.mp4">Open the lamp walkthrough</a>
               </video>
               <div class="chapters" role="group" aria-label="Daylight chapters">
-                <button data-seek="0" data-tip="Watch the light pool shrink as the room gets brighter. Try the sample below in a browser, or use Open Daylight lamp on the welcome screen in the development build.">0:00 Daylight</button>
-                <button data-seek="4.51" data-tip="Choose Build. Drag Separation to find the board supports, display opening, wire channel and sensor above the shade.">0:05 Build</button>
-                <button data-seek="21.39" data-tip="Open 3D wiring and turn on Ghost shell. Trace the sensor pair to J2 and the LED pair to J5. This view illustrates the route. Build shows the printable shape.">0:21 Wiring</button>
-                <button data-seek="29.06" data-tip="Set a 90% ceiling. Try Night, Office and Sunlight, then disable Auto-dim to compare. The percentages show simulated PWM output.">0:29 Test dimming</button>
-                <button data-seek="40.99" data-tip="On the schematic, find J2 and R1. Switch to PCB layout and click LIGHT to see where the voltage reaches pin 2 of U1.">0:41 Trace LIGHT</button>
-                <button data-seek="51.3" data-tip="In the Mac development build, choose Download &amp; Install KiCad if needed. With KiCad installed, Check lamp in KiCad tests the bundled schematic and board. The browser sample runs without KiCad.">0:51 KiCad</button>
-                <button data-seek="61.38" data-tip="Open electrical-checks.json and mechanical-checks.json in the kit. Review the drill count, copper readback and fit checks before making anything.">1:01 Check files</button>
-                <button data-seek="69.63" data-tip="Read BUILD.md. The board shop takes the inner Daylight-fabrication.zip. Use buy.csv for all materials and DigiKey.csv for the board components.">1:10 Build kit</button>
-                <button data-seek="78.78" data-tip="Physical test still needed. Follow the low-voltage bench procedure in BUILD.md and compare the measured response with the simulation.">1:19 Bench test</button>
+                <button data-seek="0" data-tip="In the Mac development build, start a new local project. Use Agent mode in Design, send this prompt and wait for the six-part base." data-prompt="Use the Daylight lamp template. Build the base with the board, dial and display.">0:00 Base</button>
+                <button data-seek="20.05" data-tip="Stay in the same chat. Send the second prompt and wait for eleven parts. The mug beside the lamp is a scale reference." data-prompt="Add the hollow arm, shade, LED and top sensor. Show me the wiring.">0:20 Arm and shade</button>
+                <button data-seek="30.2" data-tip="Click Open wiring &amp; build kit under the wired lamp. Toggle Ghost shell twice. Follow the green pair to the sensor and the gold pair to the LED.">0:30 Ghost shell</button>
+                <button data-seek="44.45" data-tip="Close the wiring window. Use the same chat for the last prompt. The film uses KiCad 10.0.9. If it’s missing, use Download &amp; Install KiCad in the Mac example first." data-prompt="Test auto-dimming at 90%, check the board in KiCad and prepare the build kit.">0:44 Test in KiCad</button>
+                <button data-seek="60.2" data-tip="Check the new result for schematic and layout rule checks, schematic parity and fabrication readback. With KiCad missing, the kit retains its bundled board files and reports that local checks were skipped.">1:00 Board checks</button>
+                <button data-seek="65" data-tip="Open the latest wiring view. Choose Night, Office and Sunlight. Expect 90%, 53% and 5% simulated LED output. Turn Auto-dim off and verify 90%.">1:05 Dimming</button>
+                <button data-seek="79.65" data-tip="Find J2 in Schematic. In PCB layout, select LIGHT to trace the sensor signal to U1 pin 2.">1:20 Sensor signal</button>
+                <button data-seek="86.95" data-tip="Open Build and drag Separation. Save the build kit. Begin with BUILD.md, send the inner Daylight-fabrication.zip to the board shop after review and use buy.csv and DigiKey.csv to source parts.">1:27 Build kit</button>
               </div>
               <p><a href="/assets/daylight.html" target="_blank" rel="noopener">Try Daylight in your browser ↗</a> · <a href="/assets/daylight-kit.zip" download>Download the build kit ↓</a> · <a href="https://github.com/lrspeiser/outpace/blob/main/examples/daylight/BUILD.md">Build guide ↗</a></p>
-              <p>The walkthrough includes edited setup and test results. In Outpace for Mac, choose File → Auto-dimming Lamp Example… to try it. This 5 V, single-LED prototype has passed digital checks. Printing and bench testing are still pending.</p>
+              <p>Recorded in the Mac development build with three real chat prompts and shorter agent waits. The Daylight template supplies the board, firmware and dimensions. In Mac 0.19.111, choose File → Auto-dimming Lamp Example… to explore the finished sample. The three-prompt workflow requires a newer build. This 5 V prototype still needs printing and bench testing.</p>
             </article>
             <article data-player="chassis" hidden>
               <div class="lesson-topic">Assembly fit</div>
@@ -262,7 +261,7 @@
             </a>
             <a href="/assets/daylight.mp4" data-film="daylight">
               <img src="/assets/daylight.jpg" alt="" width="128" height="80">
-              <span><b>Sensors &amp; KiCad</b><span class="example">Build an auto-dimming lamp</span><small>1:25 · Narrated · CC</small></span>
+              <span><b>Sensors &amp; KiCad</b><span class="example">Build an auto-dimming lamp</span><small>1:39 · Narrated · CC</small></span>
             </a>
             <a href="/assets/chassis.mp4" data-film="chassis">
               <img src="/assets/chassis.jpg" alt="" width="128" height="80">

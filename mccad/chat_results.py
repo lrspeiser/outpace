@@ -13,6 +13,7 @@ NATIVE = frozenset(
         "set_brief_checks",
         "restore_project_brief",
         "present_operating_context",
+        "daylight_lamp",
         "goal_layout",
         "decision_reconsider",
         "design_optimize",

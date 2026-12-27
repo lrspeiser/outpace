@@ -546,6 +546,20 @@ import CryptoKit
                     let p = button.convert(NSPoint(x:button.bounds.midX,y:button.bounds.midY),to:host)
                     result["copyPoint"] = [p.x,host.isFlipped ? p.y : host.bounds.height-p.y]
                 }
+                if let button = view.subviews.last(where: {
+                    $0.identifier?.rawValue=="daylight-chat-preview" && $0.frame.intersects(view.visibleRect)
+                }) {
+                    let p = button.convert(NSPoint(x:button.bounds.midX,y:button.bounds.midY),to:host)
+                    result["daylightPoint"] = [p.x,host.isFlipped ? p.y : host.bounds.height-p.y]
+                }
+                if let panel=NSApp.windows.first(where:{$0.isVisible && $0.title=="Daylight · Auto-dimming lamp"}),
+                   let content=panel.contentView, let web=webView(content) {
+                    if let count = try? await web.evaluateJavaScript("Object.keys(wiringScene.items).length") as? Int {
+                        result["lampParts"]=count
+                        result["lampFromChat"]=(try? await web.evaluateJavaScript("!!window.daylightMesh") as? Bool) ?? false
+                    }
+                    if input["close_lamp"] as? Bool == true { panel.close() }
+                }
                 result["outputActions"]=view.rows.compactMap { $0.button == nil ? nil : $0.buttonID }
                 result["transcriptAuthors"]=view.rows.map(\.author)
                 result["inlineVisuals"]=view.rows.compactMap { $0.visual?.identifier }

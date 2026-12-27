@@ -651,6 +651,7 @@ async def run(request: Prompt | EditPreview, executable: str | None):
     posted = set()
     assembly_post = None
     completed_tools = set()
+    daylight_stage = None
     attempted_cad = False
     last_failure = ""
     active = 0
@@ -673,7 +674,9 @@ async def run(request: Prompt | EditPreview, executable: str | None):
             emit("delta", text="Layout unavailable. " + study["layout_error"] + "\n")
 
     def respond(event, **payload):
-        nonlocal attempted_cad, last_failure, active, worker_message, assembly_post
+        nonlocal attempted_cad, last_failure, active, worker_message, assembly_post, daylight_stage
+        if event == "iteration" and payload.get("checkpoint", {}).get("daylight_stage"):
+            daylight_stage = payload["checkpoint"]["daylight_stage"]
         if event == "work_result":
             payload.update(
                 turn=request.turn, project=request.context.project, branch=request.context.branch
@@ -849,11 +852,13 @@ async def run(request: Prompt | EditPreview, executable: str | None):
         raise ValueError("No CAD preview was staged. Retry from Design or revise the brief.")
     elif commentary:
         answer = commentary[-1] if local_cli else "".join(commentary)
-        await route_checklist(request, path, answer, posted, emit, completed_tools)
+        await route_checklist(request, path, answer, posted, emit, completed_tools, daylight_stage)
         emit("delta", text=answer)
 
 
-async def route_checklist(request, path, answer, posted, notify, completed_tools=()):
+async def route_checklist(
+    request, path, answer, posted, notify, completed_tools=(), daylight_stage=None
+):
     """Route one substantial answer if the model did not already post it.
 
     Scoped actions, editable previews and interactive approvals use their own UI.
@@ -865,9 +870,18 @@ async def route_checklist(request, path, answer, posted, notify, completed_tools
         or request.context.discussion_topic != "design"
     ):
         return
-    topic = destination(request.text, answer, completed_tools)
-    if topic is None:
-        return
+    if daylight_stage:
+        from .chat_routing import INLINE
+        from .daylight import wiring_post
+
+        if daylight_stage != "assembly" or INLINE.search(request.text):
+            return
+        post = wiring_post()
+    else:
+        topic = destination(request.text, answer, completed_tools)
+        if topic is None:
+            return
+        post = {"topic": topic, "text": answer}
     # Use the same scoped tool and receipt as a model call. The full answer
     # still reaches the originating chat even if the tool is unavailable.
     from mcp.server.fastmcp.exceptions import ToolError
@@ -876,9 +890,7 @@ async def route_checklist(request, path, answer, posted, notify, completed_tools
     from .chat_tools import profile
 
     try:
-        _, result = await profile(path).call_tool(
-            "post_design_update", {"topic": topic, "text": answer}
-        )
+        _, result = await profile(path).call_tool("post_design_update", post)
     except (OSError, ValueError, ToolError):
         return
     report_tool("post_design_update", result, notify)

@@ -2,11 +2,29 @@
 
 [Try the sample](https://outpace.is/assets/daylight.html) · [Watch the film](https://outpace.is/#daylight) · [Get the kit](../../website/assets/daylight-kit.zip) · [Read the build guide](BUILD.md) · [Rebuild the video](../../docs/homepage-videos.md)
 
-In the Mac development build, choose **Open Daylight lamp** on first run, **File → Auto-dimming Lamp Example…** later, or follow the link in a sensor diagram. No sign-in is needed to view this sample. The separate window keeps the active project intact. The bundled sample also supplies the assembly as a read-only review project. Mac 0.19.110 predates this feature.
+In Outpace for Mac, choose **Open Daylight lamp** on first run, **File → Auto-dimming Lamp Example…** later, or follow the link in a sensor diagram. No sign-in is needed to view this sample. The separate window keeps the active project intact. The bundled sample also supplies the assembly as a read-only review project. Mac 0.19.111 includes the earlier sample. The matching ghost shell and chat template require the newer development build.
 
-Drag to rotate the illustrative 3D wiring study. Toggle **Ghost shell** to follow the wires. Set a 90% ceiling and try Night, Office and Sunlight. The simulated outputs are 90%, 53% and 5%. Turn Auto-dim off to restore 90%. In PCB layout, select LIGHT to trace J2.2 → R1.1 → U1.2. In **Build**, drag Separation to see the printable geometry. The ghost view uses a simplified shell to explain the circuit. Use the Build view and STEP for the actual enclosure.
+Drag to rotate the 3D wiring study. Toggle **Ghost shell** to follow the wires. Set a 90% ceiling and try Night, Office and Sunlight. The simulated outputs are 90%, 53% and 5%. Turn Auto-dim off to restore 90%. In PCB layout, select LIGHT to trace J2.2 → R1.1 → U1.2. In **Build**, drag Separation to see the printable geometry. Both tabs read the same eleven meshes from the assembly GLB. Ghost shell changes the opacity of the five printable parts. Wires, light spill, labels and display readout are overlays. Check the physical wire run and bend clearance during a dry fit.
 
 **KiCad project** exports the editable [board and schematic](board/README.md). **Build kit** includes these files, five oriented STL parts, the STEP assembly, a bare-board fabrication archive, parts lists, wiring table, firmware source and HEX, reports and bench instructions. This is a small 5 V single-LED prototype. Hardware performance remains unverified.
+
+## Rebuild it in Design chat
+
+Use the Mac development build with Agent mode and ChatGPT via Codex. Start a fresh local project and wait for each reply before sending the next prompt. To repeat the board check, install KiCad first from the sample window if necessary. Leave the same chat open throughout.
+
+1. `Use the Daylight lamp template. Build the base with the board, dial and display.`
+
+   Check for six solids and a 122 mm base. The coin is a scale reference.
+
+2. `Add the hollow arm, shade, LED and top sensor. Show me the wiring.`
+
+   Expect eleven solids. The mug is a scale reference. Click **Open wiring & build kit** on the new result. Toggle **Ghost shell** twice. Follow J2 up to the top sensor and J5 to the LED, then close the window. **Sensors & wiring** also has a block diagram.
+
+3. `Test auto-dimming at 90%, check the board in KiCad and prepare the build kit.`
+
+   Look for the dimming values and KiCad report on the latest result. Open that result to test the presets and save **Build kit**. The ZIP from this checkpoint adds `simulation.json` and, on success, the new board exports. The bundled browser sample opens a finished assembly. It cannot run a local KiCad installation.
+
+The [template tool](../../mccad/daylight.py) uses the [enclosure generator](../../mccad/daylight_model.py) and the supplied KiCad circuit, firmware and sourcing list. It rebuilds the requested stage from the template each time. These are local preview checkpoints. They do not carry edits from one checkpoint to the next. A different ceiling changes the simulation, while the physical dial still sets the hardware limit. Without KiCad the report says the local recheck is unavailable and the kit keeps the bundled fabrication files. The original prompts are also in [the recording script](video/record.py). Replies, timing and scale references can vary.
 
 ## KiCad on macOS
 

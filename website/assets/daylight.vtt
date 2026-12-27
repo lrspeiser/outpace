@@ -1,97 +1,105 @@
 WEBVTT
 
-00:00.000 --> 00:03.850
-What if a desk lamp could turn itself down
-when the sun comes out?
+00:00:00.000 --> 00:00:02.560
+Start a new project in Outpace.
 
-00:04.510 --> 00:06.820
-Open the Daylight sample in Outpace.
+00:00:02.640 --> 00:00:05.350
+In the Design chat, send this message.
 
-00:07.120 --> 00:08.270
-Start with the base.
+00:00:05.440 --> 00:00:07.580
+Use the Daylight lamp template.
 
-00:08.750 --> 00:10.200
-Give the circuit board a seat,
+00:00:07.700 --> 00:00:10.880
+Build the base with the board, dial and display.
 
-00:10.530 --> 00:13.760
-leave room for the dial,
-and cut a window for the display.
+00:00:11.010 --> 00:00:13.790
+The template supplies the circuit and the dimensions.
 
-00:14.170 --> 00:16.580
-Now add a hollow arm and a shade.
+00:00:13.880 --> 00:00:17.490
+Outpace builds the base and checks
+how those six parts fit.
 
-00:17.020 --> 00:20.800
-The light sensor sits on top,
-facing away from the lamp's own beam.
+00:00:17.590 --> 00:00:20.050
+The opening on the left is for the display.
 
-00:21.390 --> 00:22.800
-Turn on the ghost shell.
+00:00:20.170 --> 00:00:21.800
+In the same chat, type,
 
-00:23.310 --> 00:25.790
-Follow the green wires down to the controller.
+00:00:21.900 --> 00:00:26.410
+Add the hollow arm, shade, LED and top sensor.
 
-00:26.130 --> 00:28.650
-The gold pair goes back up to the LED.
+00:00:26.510 --> 00:00:28.600
+Show me the wiring.
 
-00:29.060 --> 00:30.970
-Set the dial to 90%.
+00:00:30.250 --> 00:00:32.100
+Now we have eleven parts.
 
-00:31.340 --> 00:32.870
-At night, we get 90.
+00:00:32.170 --> 00:00:34.810
+Click Open wiring & build kit.
 
-00:33.100 --> 00:34.750
-In the office, 53.
+00:00:34.910 --> 00:00:36.490
+Toggle Ghost shell.
 
-00:35.060 --> 00:36.950
-In sunlight, just 5.
+00:00:36.590 --> 00:00:39.380
+Watch the outline of the shade. It stays put.
 
-00:37.310 --> 00:40.600
-Turn off automatic dimming,
-and the dial takes over again.
+00:00:39.470 --> 00:00:42.250
+The green wires run up the arm to the sensor.
 
-00:40.990 --> 00:41.940
-Here's how it works.
+00:00:42.340 --> 00:00:44.410
+The gold pair powers the light.
 
-00:42.250 --> 00:46.930
-On the schematic, the photocell
-and a resistor turn light into a voltage.
+00:00:44.510 --> 00:00:45.700
+Close that window.
 
-00:47.130 --> 00:50.850
-On the board, select LIGHT
-to trace that signal to the chip.
+00:00:45.730 --> 00:00:47.430
+Send one last message.
 
-00:51.300 --> 00:53.570
-Outpace looks for KiCad on your Mac.
+00:00:47.530 --> 00:00:49.800
+Test auto-dimming at 90%,
 
-00:53.790 --> 00:56.840
-If it's missing, one click
-downloads and installs it.
+00:00:49.860 --> 00:00:53.300
+check the board in KiCad
+and prepare the build kit.
 
-00:57.200 --> 01:01.050
-Then it checks the schematic, the board,
-and whether they agree.
+00:00:54.520 --> 00:00:58.450
+With KiCad installed, Outpace checks
+the schematic and the board,
 
-01:01.380 --> 01:05.600
-We checked all 29 drill holes
-and 45 copper segments.
+00:00:58.540 --> 00:01:00.940
+then reads back the fabrication files.
 
-01:05.890 --> 01:09.240
-The five printable parts
-also passed a digital fit check.
+00:01:01.040 --> 00:01:05.150
+Here, all 29 holes and 45 traces match.
 
-01:09.630 --> 01:10.920
-Download the build kit.
+00:01:05.230 --> 00:01:06.990
+Open the wiring view again.
 
-01:11.130 --> 01:13.430
-Send the fabrication zip to a board shop,
+00:01:07.080 --> 00:01:10.990
+Click Night, Office, then Sunlight.
 
-01:13.650 --> 01:18.480
-use the parts list to order components,
-and program the chip with the included firmware.
+00:01:11.660 --> 00:01:16.320
+The simulated output drops from 90%,
+to 53, to 5.
 
-01:18.780 --> 01:20.790
-The last test belongs on the bench.
+00:01:16.450 --> 00:01:19.640
+Turn off Auto-dim,
+and it goes right back to 90.
 
-01:21.040 --> 01:24.930
-Cover the sensor, shine a light on it,
-and watch the output fall.
+00:01:19.720 --> 00:01:22.760
+In the schematic, find the light sensor.
+
+00:01:23.720 --> 00:01:26.910
+On the board, select LIGHT to follow its signal.
+
+00:01:27.000 --> 00:01:29.940
+Under Build, separate the parts.
+
+00:01:30.810 --> 00:01:33.380
+Download the kit for the five printable pieces,
+
+00:01:33.460 --> 00:01:36.170
+board files, firmware and shopping list.
+
+00:01:36.260 --> 00:01:38.530
+The next test is a physical prototype.

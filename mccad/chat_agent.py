@@ -2,6 +2,7 @@
 
 from .chat_extensions import EXTRA_LABELS
 from .chat_routing import routing_hint
+from .daylight import guidance as daylight_guidance
 from .goal_chat import GUIDANCE
 from .goal_chat import LABELS as GOAL_LABELS
 from .operating_context import LABELS as DISCOVERY_LABELS
@@ -25,6 +26,7 @@ PROJECT_TOOLS = {
 LABELS = {
     **PROJECT_TOOLS,
     **EXTRA_LABELS,
+    "daylight_lamp": "Building and checking the Daylight template",
     "propose_design_goals": "Drafting priorities and acceptance tests",
     "assembly_verify": "Reopening the assembly and checking how parts fit",
     "inspect_design_goals": "Checking internal paths, clearances and drawing views",
@@ -321,7 +323,7 @@ SOURCE_GUIDANCE = (
 
 
 def instructions(request):
-    return SOURCE_GUIDANCE + _instructions(request)
+    return SOURCE_GUIDANCE + _instructions(request) + daylight_guidance(request)
 
 
 def _instructions(request):
@@ -653,6 +655,9 @@ async def call_tool(session, name, arguments, emit):
 def report_tool(name, result, emit):
     from .chat_results import receipts
 
+    if name == "daylight_lamp" and result.get("id"):
+        emit("iteration", checkpoint=result)
+        return
     if name == "project_sources" and isinstance(result, dict):
         if "sources" in result:
             emit("source_help", missing=not result["sources"])

@@ -27,7 +27,7 @@ Use `phone-lift` as the asset basename. The reference session used Outpace 0.19.
 
 ### 2. [Daylight lamp](https://outpace.is/#daylight) · `daylight` · [script](../website/assets/daylight.vtt)
 
-Use the [Daylight project](../examples/daylight/README.md) and the scripted build below. The camera assembles the STEP-derived parts in order, then switches to the illustrative ghost view for the wiring. Show the dial at 90%, Night, Office, Sunlight, then manual override. Trace J2 and R1 through LIGHT to U1. Use the actual setup controls and results from the isolated KiCad run. Read back the fabrication and mechanical reports. Show the inner fabrication ZIP, component lists and firmware. End on the planned bench test, clearly labeled as simulated. Repeat the hardware tests in [BUILD.md](../examples/daylight/BUILD.md) before claiming a physical result.
+Follow the [three prompts](../examples/daylight/README.md#rebuild-it-in-design-chat). Start in an empty local project and preserve the visible prompts, the transition from six to eleven solids, and the two clicks on **Open wiring & build kit**. Use the actual checkpoint mesh for both the opaque and transparent views. Show the board and dimming results before exploring the circuit and kit. Explain that this is a fixed template with a supplied circuit and dimensions. Agent waits can be shortened. The 5 V lamp still needs a physical build and bench test.
 
 ### 3. [Robot battery](https://outpace.is/#chassis) · `chassis` · [script](../website/assets/chassis.vtt)
 
@@ -82,21 +82,37 @@ ffmpeg -ss 5 -i film.mp4 -frames:v 1 -q:v 2 film.jpg
 
 ## Render Daylight again
 
-Use a Mac with a graphical session, Swift, Google Chrome, Node, FFmpeg with libx264, and a detected KiCad CLI. Set `CHROME` or `FFMPEG` for alternate executable paths. Run the [kit and Mac checks](../examples/daylight/README.md) first. Use the narration WAV extracted above or an aligned replacement.
+Use the Mac development build from this checkout, a graphical session, the project Python environment and a signed-in ChatGPT via Codex account. This recording makes **three real agent turns** and consumes plan usage. Use the same KiCad version as the film (10.0.9) and run the [kit and Mac checks](../examples/daylight/README.md#reproduce-the-mac-tests) first. A standalone UI build lacks the engine. Use [build-mac.sh](../desktop/build-mac.sh) for a complete development app, or point `app` at an existing scratch build with a matching engine. Never modify an installed or signed copy for filming.
+
+Run from the repo root. Keep the capture private. Raw recordings may include account status and local paths. Review frames before publishing. The isolated test window uses the native composer, current engine, model responses, CAD renderer and project storage. [record.py](../examples/daylight/video/record.py) sends the three prompts, records timestamped frames and clicks both visible checkpoint buttons. It stops on an unexpected build or a window without the eleven-part chat mesh.
+
+```sh
+work=$(mktemp -d)
+app="$work/Outpace.app"
+bash desktop/build-mac.sh "$app"
+bash desktop/prepare-user-mcp.sh "$app" "$work/session"
+cp "$app"/Contents/Resources/Daylight* "$work/session/"
+# If the CLI is outside the standard Mac search locations, set MCCAD_KICAD_CLI to its absolute path.
+python examples/daylight/video/record.py "$work/session" "$app"
+```
+
+Review `base.png`, `assembly.png`, `test.png` and the event log `timeline.jsonl`. Ensure the final checkpoint provides the actual test readback. Keep `frames/` and `workspace/` with the session. Timing depends on model speed. If the agent asks a question, investigate the prompt and record a fresh session. Never substitute a fabricated reply. Edit the shared prompts in the recorder and homepage together.
+
+[render.cjs](../examples/daylight/video/render.cjs) crops and times the original native screen recordings. It compresses waits marked **Sped up**. For the two viewer cutaways, offline Chrome opens the same packaged page with the source GLB and ZIP from the respective recorded checkpoint. The script clicks the real controls, checks the local simulation and board results, then compares the downloaded kit byte for byte with the final checkpoint. The heading, pointer in the web view and last file list are editorial aids. [Capture.swift](../examples/daylight/video/Capture.swift) is an optional utility for the earlier installer cut. The current cut starts with KiCad installed.
+
+Use Chrome, Node, FFmpeg with H.264 and `unzip`. Set `CHROME` or `FFMPEG` for alternative paths. The following command reuses the existing narration without a new synthesis charge.
 
 ```sh
 npm install --prefix "$work/deps" playwright-core@1.56.1
 export NODE_PATH="$work/deps/node_modules"
-bash examples/daylight/video/build.sh "$work/render" "$work/voice.wav"
-```
-
-[build.sh](../examples/daylight/video/build.sh) packages the actual sample. [Capture.swift](../examples/daylight/video/Capture.swift) renders both native footer states with an empty search and the installed CLI. It never downloads KiCad. [render.cjs](../examples/daylight/video/render.cjs) orbits the two WebGL scenes, moves real mesh instances, drives the controls, selects LIGHT and composes the setup recap with [story.css](../examples/daylight/video/story.css). The setup sequence is an edited summary. Verify the numbers in the cards against the current reports. For a timing change, adjust the storyboard, held shots, 85.5-second frame budget and poster selection. The current cut uses 12 unique frames per second during motion, a 24 fps H.264 export and frame 290 for the poster. The build copies the manually aligned VTT. It does not transcribe a new take.
-
-```sh
-node examples/daylight/video/render.cjs "$work/render/Daylight.html" "$work/stills" preview
-# After reviewing the film, captions, mix and poster
+ffmpeg -i website/assets/daylight.mp4 -map 0:a:0 -c:a pcm_s16le "$work/voice.wav"
+node examples/daylight/video/render.cjs "$work/session" "$work/stills" preview
+bash examples/daylight/video/build.sh "$work/session" "$work/render" "$work/voice.wav"
+# After reviewing the MP4, captions and poster
 cp "$work/render/daylight.mp4" "$work/render/daylight.jpg" "$work/render/daylight.vtt" website/assets/
 ```
+
+[build.sh](../examples/daylight/video/build.sh) accepts the 98.56-second timed mix or the original 90.36-second ElevenLabs take. It adds listening pauses only to the raw take. For a new read, adjust those pauses, the renderer’s cuts and duration, the VTT cues, the cues check and the homepage chapter times together. Captions are copied from the existing track. They are not transcribed automatically. Watch the final encode at normal speed. Check prompt readability, window transitions, scale references and the sensor location. Verify that the chapter prompts still match the recorder with `python -m pytest -q tests/test_daylight.py`.
 
 ## Check and publish
 

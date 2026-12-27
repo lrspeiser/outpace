@@ -6,7 +6,7 @@ The STEP model, printed parts, board and firmware have been checked digitally. N
 
 ### 1. Review and source
 
-Open `assembly.step` in Outpace. The translucent interactive view illustrates the routing. The **Build** view, STEP and printable parts show the actual prototype geometry. The six electronics models are envelopes. Loose wires, component leads, adhesive and hardware require a dry fit. See `mechanical-checks.json` for the exact pairs tested.
+Open `assembly.step` in Outpace. The wiring and **Build** views use the same assembly as the STEP and printable parts. **Ghost shell** makes the printed parts transparent. The colored paths illustrate wire routing. The six electronics models are envelopes. Loose wires, component leads, adhesive and hardware require a dry fit. See `mechanical-checks.json` for the exact pairs tested.
 
 Use `buy.csv` for quantities, manufacturer numbers and supplier links. For a DigiKey list, import `DigiKey.csv` into [myLists](https://www.digikey.com/en/mylists), map the manufacturer part number and quantity columns, then check packaging and stock. The Adafruit lines and generic supplies are separate. Confirm the display revision, bushing, shaft, lead diameters and programmer before ordering. Use the pot's own knurled shaft. Have calipers, a soldering iron, eye protection, ventilation, heat shrink, flush cutters, a multimeter, a small screwdriver and a current-limited bench supply available.
 

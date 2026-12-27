@@ -85,6 +85,7 @@ def preview(
     *,
     brief=None,
     chat_review=False,
+    draft_only=False,
     phase=None,
     previous=None,
     label=None,
@@ -274,6 +275,19 @@ def preview(
                     "status": "incomplete",
                     "headline": "Independent fit check unavailable · inspect a smaller assembly",
                 }
+        if draft_only:
+            from .brief_checks import evidence, report
+
+            checks = list((verification or {}).get("checks", []))
+            checks.append(
+                evidence(
+                    "Working version",
+                    "unverified",
+                    "Review the project requirements before accepting this design.",
+                )
+            )
+            verification = report(checks, (verification or {}).get("step_sha256"))
+            save(root, "brief-checks.json", verification)
         save(root, "command.json", request.model_dump())
         lineage = {key: record[key] for key in ("merge_parent", "restored_from") if key in record}
         return publish(

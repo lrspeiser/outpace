@@ -350,6 +350,11 @@ class ProjectSync:
         devices = team["body"]["devices"]
         if any(d["uid"] not in self.members for d in devices.values()):
             raise ValueError("Remove revoked devices before publishing new versions")
+        fingerprints = (
+            collaboration.design_markers(collaboration.inspect(plain, marker))
+            if self.codec is collaboration
+            else None
+        )
         key = os.urandom(32)
         encrypted = c.encrypt(key, plain, ["outpace-v1", self.git.number])
         digest = c.sha(encrypted)
@@ -393,6 +398,7 @@ class ProjectSync:
             include=include,
             scope=self.kind,
             base=marker,
+            design_markers=fingerprints,
             state="synced",
             epoch=team["body"]["epoch"],
             sequence=body["sequence"],
@@ -617,6 +623,20 @@ class ProjectSync:
                         "revision": conflict["revision"],
                     }
         plain, details = self.fetch(req.transport)
+        keep = frozenset()
+        fingerprints = None
+        if self.codec is collaboration:
+            incoming = collaboration.inspect(plain, self.header["marker"])
+            fingerprints = collaboration.design_markers(incoming)
+            if fork:
+                base = self.local.get("design_markers")
+                ours = collaboration.capture(*destination)
+                if collaboration.marker(ours) != expected:
+                    raise Changed("An edit arrived during sync. Try again.")
+                separate = collaboration.independent(base, ours, incoming)
+                if separate is not None:
+                    keep = separate
+                    fork = None
         try:
             project, branch, rev, marker, include = self.codec.apply(
                 plain,
@@ -625,7 +645,11 @@ class ProjectSync:
                 fork=fork,
                 expected_marker=self.header["marker"],
                 allow_divergence=req.action == "resolve" and req.choice == "remote",
-                **({"reader": self.login} if self.codec is collaboration else {}),
+                **(
+                    {"reader": self.login, "preserve_local": keep}
+                    if self.codec is collaboration
+                    else {}
+                ),
             )
         except snapshot.Diverged:
             if not p or fork:
@@ -648,10 +672,20 @@ class ProjectSync:
                 revision=rev,
                 include=include,
                 scope=self.kind,
+                design_markers=fingerprints,
                 transport=details["transport"],
                 pending_render=rev,
             )
             state = "received"
+            if keep and req.transport != "wireguard":
+                # The remote index is still pinned. GitHub rejects a concurrent write.
+                combined, rev, combined_marker = collaboration.export(
+                    *destination, author=self.login
+                )
+                if combined_marker != marker:
+                    return self.publish(
+                        combined, combined_marker, rev, p, b, include, self.header["team"]
+                    ) | {"project": p, "branch": b, "received_changes": True}
         return {"state": state, "project": project, "branch": branch, "revision": rev, **details}
 
     def run(self, req):

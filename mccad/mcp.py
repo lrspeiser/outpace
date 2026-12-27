@@ -266,7 +266,7 @@ if os.getenv("MCCAD_DESKTOP") == "1":
             "continue the same project and branch. Share the design request and a short final result "
             "with workflow_activity_append (kind request then agent, unique IDs). Include a verified "
             "CAD handle when available. Present new CAD with desktop_present. Never copy unrelated "
-            "chats, credentials or hidden reasoning. Skip posting for setup, read-only or private work."
+            "chats, credentials or hidden reasoning. Use project_versions for independent variations, review, merge and rollback. Skip posting for setup, read-only or private work."
         ),
     )
 else:
@@ -1260,8 +1260,10 @@ if os.getenv("MCCAD_DESKTOP") == "1":
     from .chat_iterations import project_chat_preview
     from .desktop_bridge import desktop_context, desktop_present, viewer_measure_selection
     from .environment_check import project_environment_check
+    from .project_versions import project_versions
     from .review_export import project_chat_artifact, project_chat_motion, project_review_export
 
+    server.tool()(project_versions)
     server.tool()(project_chat_preview)
     server.tool()(project_chat_artifact)
     server.tool()(project_chat_motion)

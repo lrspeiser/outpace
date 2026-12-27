@@ -764,8 +764,8 @@ def test_workspace_preview_opens_for_recheck_before_acceptance(working_pair):
         },
     )
     # A CAD response posted by an external agent is a visible chat preview too.
-    from mccad.design_workflow import WorkflowActivity, workflow_activity
     from mccad.design_review import local_handle
+    from mccad.design_workflow import WorkflowActivity, workflow_activity
 
     with pytest.raises(ValueError, match="attached"):
         project_chat_preview(ChatPreview(project=project, run=run))
@@ -890,3 +890,34 @@ def test_merge_rejects_new_remote_edit(pair):
             merged_revision=preview["revision"],
         )
     assert snapshot.current(project, "main", True)[0] == local
+
+
+def test_concurrent_variation_and_original_chat_sync(working_pair):
+    from mccad.project_versions import VersionRequest, project_versions
+    from mccad.sharing import collaboration as work
+
+    switch, move, _ = working_pair
+    move()
+    call("sync")
+    switch(1)
+    branch = project_versions(VersionRequest(project=project, action="create", name="New grip"))[
+        "project"
+    ]
+    call("sync")
+    switch(2)
+    call("sync")
+    project_versions(VersionRequest(project=branch, action="request_review", note="Try this grip."))
+    path = switch(1)
+    chat = json.loads(path.read_bytes())
+    chat["messages"].append({"role": "user", "text": "Keep the original shape."})
+    crypto.save(path, chat)
+    call("sync")
+    switch(2)
+    assert call("sync")["received_changes"]
+    switch(1)
+    assert call("sync")["state"] == "received"
+    for uid in [1, 2]:
+        switch(uid)
+        assert work.read_chat(project, "main")["messages"][-1]["text"] == "Keep the original shape."
+        assert work.read_chat(branch, "main")["variation"]["note"] == "Try this grip."
+        assert "agentLink" not in work.read_chat(branch, "main")

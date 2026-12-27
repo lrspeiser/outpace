@@ -308,6 +308,20 @@ actor GoalMCP {
     return try JSONDecoder().decode(CandidateReview.self,from:JSONSerialization.data(withJSONObject:result))
   }
 
+  func versions(_ request: JSONObject) throws -> JSONObject {
+    defer { close() }
+    try launch(["--mcp"])
+    return try call("project_versions",["request":request])
+  }
+
+  func versionModel(_ project:String,_ revision:String) throws -> String {
+    defer { close() }
+    try launch(["--mcp"])
+    let result=try call("revision_build",["request":["project":project,"revision":revision]])
+    guard let run=result["run"] as? String else {throw ReviewError.invalid("Open the saved CAD first.")}
+    return run
+  }
+
   func checkAssembly(_ request: JSONObject) throws -> AssemblyReport {
     defer { close() }
     try launch(["--mcp"])

@@ -293,6 +293,8 @@ struct CADChatHistory: Codable {
         let taken = Set(titles.map { $0.lowercased() })
         return (subsystemIdeas ?? []).filter { !taken.contains($0.name.lowercased()) }
     }
+    var variation: [String:String]?
+    var versionHistory: [[String:String]]?
     var designLink: DesignLink?
     var assemblyRecord: AssemblyRecord?
     var conversationMode: ConversationMode?

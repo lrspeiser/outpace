@@ -53,6 +53,8 @@ SHARED = {
     "customChats",
     "subsystemIdeas",
     "designLink",
+    "variation",
+    "versionHistory",
     "assemblyRecord",
     "goalBrief",
     "proposedGoals",
@@ -301,6 +303,26 @@ def marker(bundle):
             ]
         docs[name] = {**doc, "chat": chat}
     return sha(encode({**bundle, "designs": docs}))
+
+
+def design_markers(bundle):
+    """Keep the last common fingerprint of each design, including its own chat."""
+    return {key: marker({"designs": {key: doc}}) for key, doc in bundle["designs"].items()}
+
+
+def independent(base, local_bundle, incoming):
+    # Never silently discard a deletion, a moved link, or two edits of the same design.
+    if not base:
+        return None
+    ours, theirs = design_markers(local_bundle), design_markers(incoming)
+    if not base.keys() <= ours.keys() & theirs.keys():
+        return None
+    changed = {k for k, v in ours.items() if v != base.get(k)}
+    if any(theirs.get(k) not in (base.get(k), ours[k]) for k in changed):
+        return None
+    if len(ours.keys() | theirs.keys()) > MAX_PROJECTS:
+        return None
+    return changed
 
 
 def current(project, branch, include):
@@ -658,6 +680,7 @@ def apply(
     fork=None,
     expected_marker=None,
     allow_divergence=False,
+    preserve_local=frozenset(),
     reader=None,
 ):
     import fcntl
@@ -697,7 +720,7 @@ def apply(
                 return root, branch, version(bundle), stamp, include
             if stamp != expected:
                 raise Changed("Local project changed. Sync again to review both versions.")
-            if existing - set(bundle["designs"]):
+            if existing - set(bundle["designs"]) - preserve_local:
                 raise Changed(
                     "A linked design is missing from the incoming copy. Keep both projects."
                 )
@@ -718,7 +741,8 @@ def apply(
 
         put_assets()
         for key, doc in bundle["designs"].items():
-            restore_options(doc, key, branch, temp, placements)
+            if key not in preserve_local:
+                restore_options(doc, key, branch, temp, placements)
         put_assets()
         # Local signing can initialize the ledger. Finish it before taking the write lock.
         drawings = {
@@ -730,6 +754,8 @@ def apply(
             db.execute("ATTACH DATABASE ? AS flow", (str(outputs() / "workflows.sqlite"),))
             db.execute("BEGIN IMMEDIATE")
             for key, doc in bundle["designs"].items():
+                if key in preserve_local:
+                    continue
                 request = WorkflowProject(project=key, branch=branch)
                 row = tip_or_none(db, key, branch)
                 rev = checked(row)["revision"] if row else None

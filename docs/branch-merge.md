@@ -1,5 +1,28 @@
 # Combine independent CAD edits
 
+## Use Versions on a Mac
+
+Open a design chat, choose **Versions** in its header or **Projects → … → Versions…**. Use a variation when two people want to explore different approaches or when you want to protect the starting point. A variation is a linked design with its own conversation. You can start with a chat, a working CAD preview or an accepted native revision.
+
+1. Name the idea and choose **Create variation**. If several options are on screen, choose the one to copy. The original discussion stays with the parent. The variation starts a separate conversation and copies the brief and available CAD.
+2. Edit the variation in its own chat. Choose **Versions → Request review** and explain what to look for. The original project lists the request under **Versions**.
+3. Go back to the original and select **Compare**. Select a change to see the affected parts in orange when Outpace can map them to the model. For each overlapping edit, keep the current value, the variation’s value or the starting value.
+4. Choose **Check combined design**. Inspect the result and any issues. Outpace blocks a result with solid interference. A passing fit check does not verify motion or operating requirements. Choose **Merge as working preview** for unfinished CAD or **Merge into original** for a checked native merge. Confirm the change. When there is only a discussion, **Link discussion** records the review note and keeps both chats.
+5. In **Earlier versions**, select **Compare & restore**, then **Preview restore**. Confirm **Restore as a new version**. You can restore the merged version again later. Chat messages and branch history survive rollback.
+
+### Working together
+
+Use whole-project sharing on the parent project. Update participating Macs to 0.19.109 or later first. Sync carries each linked variation, its sent messages and its CAD. CAD-only sharing and standalone engineering branches have different scopes. A review request is a status in Versions, without an email or a GitHub pull request.
+
+Start separate variations **before** changing the same design concurrently. Sync can reconcile edits in different linked designs when both Macs share a known baseline. Two simultaneous edits of the same conversation can still require choosing a review copy in **Share project**. The original and variation chats stay separate after a merge. Restoring CAD does not rewind chats, external source files, notes or associated accounts. Imported files without editable native CAD can be discussed in a variation. Editable field merging requires a native model.
+
+### Desktop MCP
+
+Use `project_versions` with a request containing `project` and an `action`. The default `list` returns variations, their state, working history and saved revisions. Use `create` with a name and, for multiple previews, a run ID. Use `save` with a signed local preview’s run ID and explicit confirmation to attach a working version. Use `request_review` on the child with a note. In the original use `compare` with the child’s `source` project ID or with `restore` set to an earlier reference. For `review`, pass the comparison digest and any path choices (`target`, `source` or `base`). Only a successful review returns a local ticket. Call `apply` with the ticket and `confirm: true` after approval. Tickets expire in one hour and are rejected if either design or conversation has changed.
+
+## Engineering branches
+
+
 [Review private subsystem drafts and approve a combined assembly](subsystem-review.md)
 
 [Watch the merge replay](../examples/milestones/24-branch-merge.mp4) · [Download the merged project and checked STEP](../examples/merged-fixture.zip) · [Replay script](../examples/branch_merge.py)
@@ -31,7 +54,7 @@ Apply a passing merge or restore with `change_commit`. Restoring older content c
 
 Use `desktop_present` to inspect a signed preview in the Mac viewer. When building a named branch for the Mac, pass that branch to `revision_build` to label the result and attach subsequent edits to the correct branch. The app executable accepts `--project open FILE --branch NEW_BRANCH` for an offline snapshot of a project already open in the workspace.
 
-Linear project exports use the existing v1 format. Archives with merge or restore ancestry use v2 and retain the selected revision's reachable parents and restore references. Branch names are local to each workspace. The recipient names the branch when importing. Live synchronization, shared user roles, and persistent review comments remain roadmap work.
+Linear project exports use the existing v1 format. Archives with merge or restore ancestry use v2 and retain the selected revision's reachable parents and restore references. Branch names are local to each workspace. The recipient names the branch when importing. For automatic cross-Mac sync use a linked variation under whole-project sharing as described above.
 
 ```sh
 uv run --locked python -m examples.branch_merge out/fixture-merge

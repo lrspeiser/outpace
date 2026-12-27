@@ -251,6 +251,7 @@ struct ReviewWindow: View {
     }
     @State private var connection = false
     @State private var projectSources = false
+    @State private var versionsOpen = false
     @StateObject private var workflow = WorkflowState()
     private var workflowTab: WorkflowTab { workspace.panel?.workflow ?? .brief }
     private var panels: [WorkspacePanel] {
@@ -689,6 +690,12 @@ struct ReviewWindow: View {
         }
         .sheet(isPresented: $workspace.showLibraries) { LibraryManager() }
         .sheet(item: $workspace.removal) { EmptyTrashConfirmation(removal: $0) }
+        .sheet(isPresented: $versionsOpen) {
+            ProjectVersions(project:chat.history.project) { key in
+                showSharedResult(["state":"received","conversation":true,"project":key,"branch":"main"])
+                nextSharedCheck = .distantPast
+            }
+        }
         .sheet(isPresented: $projectSources) {
             ConnectionSettings(chat:chat,close:{projectSources=false})
         }
@@ -936,7 +943,8 @@ struct ReviewWindow: View {
                                 environment: situation == nil && earlyDecisions == nil && chat.history.openingRequest == nil ? nil : showEnvironment,
                                 firstMessage:chatStart,switchClient:{connection=true},wide:wideChat,inspectSTEP:{workspace.inspectingSTEP = true},
                                 tools:chatTools,threadMenu:AnyView(threadActions),assemblyChat:assemblyChatContext,sceneControls:sceneControls,planSubsystem:planSubsystem,
-                                canvasHidden:wideChat ? nil : $chatOnly)
+                                canvasHidden:wideChat ? nil : $chatOnly,
+                                showVersions:versionAction)
                         .background(WorkspaceRail.chatBackground)
                 }
             } trailing: {
@@ -1332,7 +1340,7 @@ struct ReviewWindow: View {
 
     // External MCP clients can sync while the project window stays open.
     private func refreshSharedConversation() {
-        guard !syncingProject, !workspace.showSharing, canSwitchProject else { return }
+        guard !versionsOpen, !syncingProject, !workspace.showSharing, canSwitchProject else { return }
         let url = AppPaths.workspace.appendingPathComponent("desktop/shared-arrival")
         guard let stamp = try? url.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate,
               sharedArrival != stamp else { return }
@@ -1367,7 +1375,7 @@ struct ReviewWindow: View {
     }
 
     private func checkSharedUpdates() {
-        guard !syncingProject, !workspace.showSharing, libraryReady, canSwitchProject else { return }
+        guard !versionsOpen, !syncingProject, !workspace.showSharing, libraryReady, canSwitchProject else { return }
         let key = chat.history.key
         // A closed project can sync while another project, the library or an assembly
         // is visible. Do not replace the frontmost editor or its unsent draft.
@@ -1773,6 +1781,10 @@ struct ReviewWindow: View {
             workspace.joinShared=true
             workspace.showSharing=true
         }.disabled(!libraryReady || syncingProject).accessibilityIdentifier("shared-with-me")
+        if chatWorkspace && !chat.noSelection && chat.history.key.branch=="main" {
+            Button("Versions…",systemImage:"arrow.triangle.branch") { versionsOpen=true }
+                .disabled(!canSwitchProject || syncingProject).accessibilityIdentifier("project-versions")
+        }
         Button("Share project…",systemImage:"person.badge.plus") {
             workspace.joinShared=false
             workspace.showSharing=true
@@ -1831,6 +1843,11 @@ struct ReviewWindow: View {
             do { try await signOut() }
             catch { signOutError = error.localizedDescription }
         }
+    }
+
+    private var versionAction:(() -> Void)? {
+        guard canSwitchProject, !syncingProject, chat.history.key.branch=="main", !chat.noSelection else { return nil }
+        return {versionsOpen=true}
     }
 
     private var canSwitchProject:Bool {

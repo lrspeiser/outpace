@@ -40,6 +40,7 @@ struct CADChatPane: View {
     var sceneControls:SceneControls? = nil
     var planSubsystem: ((String) throws -> Void)? = nil
     var canvasHidden: Binding<Bool>? = nil
+    var showVersions: (() -> Void)? = nil
     @State private var settings = false
     @State private var sharingTask: ChatHandoffDraft?
     @ObservedObject private var runner = HandoffRunner.shared
@@ -745,6 +746,12 @@ struct CADChatPane: View {
                 Text(title).font(.headline).lineLimit(1).help(title)
                 Text("\(rows.count)").foregroundStyle(.secondary).font(.callout.monospacedDigit())
                 Spacer()
+                if let showVersions {
+                    Button("Versions", action:showVersions)
+                        .buttonStyle(.borderless).foregroundStyle(OutpacePalette.teal)
+                        .accessibilityIdentifier("chat-versions")
+                        .help("Try a variation, compare changes or restore earlier CAD")
+                }
                 Button {
                     putOnClipboard(rows.map(\.source).joined(separator:"\n\n"))
                     copied = true

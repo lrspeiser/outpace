@@ -576,6 +576,37 @@ final class ReviewScene {
         camera.camera?.orthographicScale=Double(max(half.y,half.x/max(aspect,0.1),0.00001))*(boxes.isEmpty ? 1.18 : 1.24)*margin
     }
 
+    func focusVersion(_ keys:Set<String>) {
+        setAssemblyColors(nil,muted:true)
+        let selected=Set(names).intersection(keys)
+        if !selected.isEmpty {
+            for (name,node) in indexed {
+                if selected.contains(name) {
+                    if let geometry=node.geometry?.copy() as? SCNGeometry {
+                        let material=SCNMaterial()
+                        material.diffuse.contents=NSColor.systemOrange
+                        material.emission.contents=NSColor.systemOrange.withAlphaComponent(0.32)
+                        material.readsFromDepthBuffer=false
+                        geometry.materials=[material]
+                        node.geometry=geometry
+                        node.renderingOrder=10
+                    }
+                } else { node.opacity=0.18 }
+            }
+        }
+        scene.background.contents=NSColor(srgbRed:0.09,green:0.145,blue:0.17,alpha:1)
+        // A diagonal camera can hide symmetric edits behind each other. Fit the
+        // selected group but keep surrounding geometry in view as a scale reference.
+        let eye=simd_normalize(SIMD3<Float>(0.42,0.62,1))
+        frameIllustration(focus:[],aspect:720.0/420.0,eye:eye)
+        if !selected.isEmpty,let whole=camera.camera?.orthographicScale {
+            frameIllustration(focus:selected,aspect:720.0/420.0,eye:eye,margin:1.28)
+            if let zoom=camera.camera?.orthographicScale {
+                camera.camera?.orthographicScale=max(whole*0.38,min(zoom,whole*1.18))
+            }
+        }
+    }
+
     func swatch(_ key: String) -> NSColor? {
         guard let hex = partShades[key] else { return nil }
         return PartContrast.color(key == emphasized ? PartContrast.selected : hex)

@@ -133,6 +133,10 @@ final class OutpaceWorkspace: StudioWorkspace {
     @Published private(set) var arrivals = Set<String>()
     @Published var visibleChanges: [String] = []
     private var inbox = PanelInbox()
+    func reloadSharedUpdates(_ feed:PanelFeed?) {
+        inbox = PanelInbox()
+        if let feed { receiveChanges(feed) }
+    }
     @Published private(set) var topicUpdates: [TopicUpdate] = []
     func updates(for key:CADProjectKey) -> [WorkflowActivityRow] {
         guard inbox.scope == key.project + "/" + key.branch else { return [] }
@@ -208,6 +212,7 @@ struct ReviewWindow: View {
     @State private var signOutError: String?
     @State private var nextSharedCheck = Date.distantPast
     @State private var syncingProject = false
+    @State private var sharedArrival: Date?
     @State private var syncNotice = ""
     @AppStorage(ChatDestination.providerKey) private var sketchProvider: CADChatProvider = .codex
     @AppStorage("codexModelChoice") private var sketchModel = ""
@@ -468,6 +473,7 @@ struct ReviewWindow: View {
                 placementWorkflow.open(workspace.placementKey(id))
             }
             chat.discoverAgentProjects()
+            refreshSharedConversation()
             checkSharedUpdates()
         }
         .onChange(of: fileSnapshot, initial: true) { _, snapshot in
@@ -659,8 +665,10 @@ struct ReviewWindow: View {
         }
         .sheet(isPresented: $workspace.showSharing) {
             ProjectSharing(key:chat.history.key,
-                revision: workspace.page == .design && standaloneResult == nil && !reviewingHistory ? chat.history.revision : nil,
-                title:currentTitle, received:showSharedResult, joining:workspace.joinShared)
+                revision: chat.history.revision, title:chat.history.projectName,
+                canShare:!chat.noSelection && standaloneResult == nil && workspace.page == .design,
+                messages:chat.history.messages.count, previews:chat.history.options.count,
+                received:showSharedResult, joining:workspace.joinShared)
         }
         .sheet(isPresented: $workspace.showLibraries) { LibraryManager() }
         .sheet(item: $workspace.removal) { EmptyTrashConfirmation(removal: $0) }
@@ -1299,14 +1307,44 @@ struct ReviewWindow: View {
         return item
     }
 
-    private func showSharedResult(_ run: String) {
+    // External MCP clients can sync while the project window stays open.
+    private func refreshSharedConversation() {
+        guard !syncingProject, !workspace.showSharing, canSwitchProject else { return }
+        let url = AppPaths.workspace.appendingPathComponent("desktop/shared-arrival")
+        guard let stamp = try? url.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate,
+              sharedArrival != stamp else { return }
+        sharedArrival = stamp
+        chat.refreshLibrary()
+        let key = chat.history.key
+        guard !chat.noSelection, workspace.page == .design,
+              let new = CADChatLibrary(workspace: AppPaths.workspace).history(key)?.sharedGeneration,
+              new != chat.history.sharedGeneration else { return }
+        showSharedResult(["state":"received","conversation":true,"project":key.project,"branch":key.branch])
+    }
+
+    private func showSharedResult(_ result: JSONObject) {
+        chat.refreshLibrary()
+        guard result["state"] as? String != "conflict" else { return }
         state.refresh(followResults:false)
-        if let item = state.options.first(where:{ $0.id == run }) { openResult(item) }
+        if result["conversation"] as? Bool == true,
+           let project = result["project"] as? String, let branch = result["branch"] as? String {
+            let key = CADProjectKey(project:project,branch:branch)
+            guard chat.openSharedConversation(key) else {
+                syncNotice = "The project arrived. Open it in Projects when chat is idle."
+                return
+            }
+            workspace.page = .design
+            showChatProject()
+            workspace.reloadSharedUpdates(changeFeed)
+            workspace.navigate(chat.currentTopic == .design ? nil : chat.currentTopic,customID:chat.customID)
+        } else if let run = result["run"] as? String, let item = state.options.first(where:{ $0.id == run }) {
+            openResult(item)
+        }
         workflow.refresh()
     }
 
     private func checkSharedUpdates() {
-        guard !syncingProject, !workspace.showSharing, libraryReady, workspace.page == .design,
+        guard !syncingProject, !workspace.showSharing, canSwitchProject, chat.draft.isEmpty, libraryReady, workspace.page == .design,
               standaloneResult == nil, !reviewingHistory, Date() >= nextSharedCheck else { return }
         nextSharedCheck = Date().addingTimeInterval(5)
         let key = chat.history.key
@@ -1326,14 +1364,17 @@ struct ReviewWindow: View {
                    ShareCommand.background(key)?.0 == repo {
                     _ = try? await ShareCommand.grotto(["action":"pulse","repo":repo,"confirm":true])
                 }
-                if result["state"] as? String == "published", ShareCommand.background(key)?.0 == repo {
+                if result["state"] as? String == "published", result["multipart"] as? Bool != true, ShareCommand.background(key)?.0 == repo {
                     // GitHub has the master even when the other Mac misses the short direct offer.
                     Task { _ = try? await ShareCommand.call(["action":"offer","repo":repo,"confirm":true,"seconds":80]) }
                 }
                 guard chat.history.key == key, workspace.page == .design else { return }
                 syncNotice = ""
-                if let run = result["run"] as? String, ["received","current"].contains(result["state"] as? String ?? ""),
-                   libraryReady, !reviewingHistory, standaloneResult == nil { showSharedResult(run) }
+                if result["state"] as? String == "received" ||
+                    (result["state"] as? String == "current" && result["conversation"] == nil && result["run"] != nil) {
+                    if libraryReady, !reviewingHistory, standaloneResult == nil { showSharedResult(result) }
+                }
+                if result["state"] as? String == "conflict" { chat.refreshLibrary() }
                 if result["state"] as? String == "conflict" { syncNotice = "Conflicting edits. Both copies are saved. Open Share to review." }
                 if result["state"] as? String == "offline" { syncNotice = "Offline. Will retry sync when this design is idle." }
                 if let error = result["render_error"] as? String { syncNotice = error }

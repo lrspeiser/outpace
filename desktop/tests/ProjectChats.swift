@@ -171,6 +171,26 @@ enum ProjectChatsCheck {
         print("Verified project hierarchy, topic names, draft persistence and hidden empty threads.")
     }
 
+    static func collaboration(_ directory: URL) throws {
+        let library = CADChatLibrary(workspace:directory)
+        let key = CADProjectKey(project:"new-idea")
+        var first = CADChatHistory(project:key.project,title:"Before CAD",isDraft:true)
+        first.messages = [CADChatMessage(role:"user",text:"What could jam?")]
+        try library.save(first)
+        let chat = CADChatState(workspace:directory)
+        chat.draft = "private note"
+        var incoming = first
+        incoming.sharedGeneration = String(repeating:"1",count:64)
+        incoming.messages.append(CADChatMessage(role:"user",text:"Try checking the fork.",sharedAuthor:"teammate",topic:"checks"))
+        try library.save(incoming,activate:false)
+        precondition((try? library.save(first)) == nil)
+        precondition(chat.openSharedConversation(key))
+        precondition(chat.history.revision == nil && chat.history.messages.last?.author == "@teammate")
+        precondition(chat.draft == "private note" && library.active?.composerText == "private note")
+        precondition(CADChatState(workspace:directory).history.messages.count == 2)
+        print("Shared chat opens before CAD, preserves the composer and blocks stale saves.")
+    }
+
     static func main() throws {
         try projectTree()
         sceneRoles()
@@ -180,6 +200,7 @@ enum ProjectChatsCheck {
         let workspace = FileManager.default.temporaryDirectory
             .appendingPathComponent("mccad-project-chats-" + UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: workspace) }
+        try collaboration(workspace.appendingPathComponent("shared"))
         try threadHistory(workspace.appendingPathComponent("threads"))
         do {
             let root = workspace.appendingPathComponent("markup")

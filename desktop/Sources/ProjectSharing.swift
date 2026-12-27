@@ -57,7 +57,10 @@ struct ProjectSharing: View {
     let key: CADProjectKey
     let revision: String?
     let title: String
-    let received: (String) -> Void
+    let canShare: Bool
+    let messages: Int
+    let previews: Int
+    let received: (JSONObject) -> Void
     @Environment(\.dismiss) private var dismiss
     @State var joining = false
     @State private var session = JSONObject()
@@ -74,7 +77,8 @@ struct ProjectSharing: View {
     private var enabled: Bool { live["compute_enabled"] as? Bool ?? details["compute_enabled"] as? Bool ?? false }
     @State private var repo = ""
     @State private var target = ""
-    @State private var include = false
+    @State private var include = true
+    @State private var wholeProject = true
     @State private var busy = ""
     @State private var message = ""
     @State private var failed = false
@@ -155,18 +159,33 @@ struct ProjectSharing: View {
     }
 
     @ViewBuilder private var createPanel: some View {
-        if let revision, key.branch == "main" {
-            Text("Share the saved main design, revision history and brief notes in a new private GitHub repository. Each teammate uses their own AI provider and plan. Chats, quotas and draft branches stay on each Mac.")
-            Toggle("Include brief attachments, including future uploads",isOn:$include)
-            Text("This shares the original documents. Removing access later cannot recall copies already downloaded.").font(.caption).foregroundStyle(.secondary)
+        if canShare {
+            if revision != nil && key.branch == "main" {
+                Picker("Include",selection:$wholeProject) {
+                    Text("Whole project").tag(true)
+                    Text("Accepted CAD and notes").tag(false)
+                }.pickerStyle(.segmented)
+            }
+            if wholeProject {
+                Label("Whole project · work together before approval",systemImage:"person.2").foregroundStyle(.teal)
+                Text("\(messages) messages · \(previews) current options").font(.callout)
+                Text("Includes sent chats, previews, open checks, saved CAD and linked designs. A teammate can help investigate a problem. Sharing never applies a preview or clears a check.")
+                Text("Review chat for private details. Unsent text, sign-ins, AI sessions and access to source repositories stay on this Mac.").font(.callout).foregroundStyle(.secondary)
+            } else {
+                Text("Share the saved main design, revision history and brief notes. Conversations and previews stay on this Mac.")
+            }
+            Toggle("Include original brief attachments and future uploads",isOn:$include)
             syncOption
             Button("Create private project") {
-                perform("create",["project":key.project,"branch":key.branch,"revision":revision,"include_attachments":include])
-            }.buttonStyle(.borderedProminent)
+                var params:JSONObject = ["project":key.project,"branch":key.branch,"scope":wholeProject ? "workspace" : "cad","include_attachments":include]
+                if let revision { params["revision"]=revision }
+                let what = wholeProject ? "sent chats, previews, checks, linked designs and saved CAD" : "accepted CAD and notes"
+                ask("Create a private GitHub project with " + what + (include ? " and brief attachments?" : "?"),"create",params)
+            }.buttonStyle(.borderedProminent).accessibilityIdentifier("create-private-project")
+            Text("After creating the project, look up a teammate’s GitHub username under Access.").font(.caption)
         } else {
-            Text("Open a saved native design on its main branch to share it. Use Shared with me to receive a teammate’s design.")
+            Text("Open the project chat you want to share. You can invite someone before the first CAD preview.")
         }
-
     }
 
     @ViewBuilder private var joinPanel: some View {
@@ -178,7 +197,7 @@ struct ProjectSharing: View {
             Button("Refresh list") { discover() }
         }
         syncOption
-        Text("Choose an invitation or a private Outpace project. Compare device fingerprints with the owner before approval.").font(.callout).foregroundStyle(.secondary)
+        Text("Whole projects can include chats, files and previews. Future saved changes sync with your team. Choose an invitation or a private Outpace project. Compare device fingerprints with the owner before approval.").font(.callout).foregroundStyle(.secondary)
         ForEach(invites.indices,id:\.self) { idx in
             let item = invites[idx]
             if let name = item["repo"] as? String, let invitation = item["invitation"] as? Int {
@@ -205,6 +224,14 @@ struct ProjectSharing: View {
     @ViewBuilder private var projectPanel: some View {
         HStack {
             Text(repo).font(.system(.body,design:.monospaced))
+        if details["scope"] as? String == "workspace" {
+            Label("Whole project · chats, previews and open checks", systemImage:"bubble.left.and.bubble.right")
+            if details["multipart"] as? Bool == true {
+                Text("Large project. Use Sync now to transfer it in verified pieces through GitHub.").font(.caption)
+            }
+        } else if linked {
+            Text("Accepted CAD and notes only. Chats and previews stay local.").font(.caption)
+        }
             Spacer()
             Button("Refresh") { perform("status") }
         }
@@ -214,7 +241,7 @@ struct ProjectSharing: View {
         if approved {
             HStack {
                 Button("Sync now") { perform("sync") }.buttonStyle(.borderedProminent)
-                if linked { Button("Offer via WireGuard") { perform("offer",["seconds":90]) } }
+                if linked && details["multipart"] as? Bool != true { Button("Offer via WireGuard") { perform("offer",["seconds":90]) } }
                 Text(details["local_changes"] as? Bool == true ? "Local edits" : details["remote_changes"] as? Bool == true ? "Updates available" : linked ? "Up to date" : "Ready to download")
             }
             if linked {
@@ -223,13 +250,15 @@ struct ProjectSharing: View {
                 }
                 Toggle("Sync every minute while this design is open and idle",isOn:Binding(get:{ automatic },set:{ perform("automatic",["enabled":$0]) }))
                 networkPanel
-                Text("Automatic sync shares activity and offers edits directly over WireGuard. GitHub keeps the encrypted copy when the other Mac is offline.").font(.callout).foregroundStyle(.secondary)
+                Text("Sync sends changes to approved teammates through a private GitHub repository. Pause automatic sync before making private edits.").font(.callout).foregroundStyle(.secondary)
             }
-            if let conflict = details["conflict"] as? JSONObject, let branch = conflict["branch"] as? String, let rev = details["revision"] as? String {
-                Text("Edits on both Macs. Review \(branch) in Projects. Both versions will be retained.").foregroundStyle(.orange)
+            if let conflict = details["conflict"] as? JSONObject, let branch = conflict["branch"] as? String {
+                let pin:JSONObject = details["scope"] as? String == "workspace" ?
+                    ["local_marker":details["local_marker"] ?? ""] : ["revision":details["revision"] ?? ""]
+                Text("Both Macs made changes. Review \(branch) in Projects before choosing which copy to use. Both versions will be retained.").foregroundStyle(.orange)
                 HStack {
-                    Button("Keep local") { ask("Publish this Mac’s version as the shared design?","resolve",["choice":"local","revision":rev]) }
-                    Button("Use incoming") { ask("Replace main with the incoming version and keep local edits on a separate branch?","resolve",["choice":"remote","revision":rev]) }
+                    Button("Keep local") { ask("Publish this Mac’s version as the shared design?","resolve",pin.merging(["choice":"local"]){ _,new in new }) }
+                    Button("Use incoming") { ask("Replace main with the incoming version and keep local edits on a separate branch?","resolve",pin.merging(["choice":"remote"]){ _,new in new }) }
                 }
             }
             if admin { accessPanel }
@@ -307,7 +336,7 @@ struct ProjectSharing: View {
         guard signedIn else { return }
         if joining { select(""); discover(); return }
         let active = saved.first { $0["project"] as? String == key.project && $0["branch"] as? String == key.branch }
-        select(joining || revision == nil ? "" : active?["repo"] as? String ?? "")
+        select(canShare ? (active?["repo"] as? String ?? "") : "")
     }
     private func perform(_ action:String, _ extra:JSONObject = [:]) {
         guard busy.isEmpty else { return }
@@ -341,9 +370,10 @@ struct ProjectSharing: View {
                 if action=="disconnect" { repo=""; details=[:]; live=[:] }
                 let captions = ["linked":"Already linked. Use Sync now to exchange edits.","pending":"Awaiting approval","published":"Published to GitHub","conflict":"Both versions saved. Resolve the conflict before syncing again.","received":"Received design","delivered":"Transfer verified","expired":"Offer expired without a verified receipt","current":"Already up to date","invited":"GitHub invitation sent","approved":"Device approved","revoked":"Access revoked","disconnected":"This Mac is disconnected","automatic":"Automatic sync enabled","manual":"Automatic sync paused","already_member":"Already a member"]
                 message = output["message"] as? String ?? captions[status] ?? (action=="inbox" ? "\(invites.count) invitations" : "")
+                if action == "create" && status == "published" { message = "Created. Invite a teammate under Access." }
                 if let via=output["transport"] as? String, via != "none" { message += " · " + (via=="github" ? "GitHub" : "Grotto WireGuard") }
                 if let error=output["render_error"] as? String { failed=true; message += " · " + error }
-                if let run=output["run"] as? String, ["received","current"].contains(status) { received(run) }
+                if ["received","current","conflict"].contains(status) { received(output) }
                 if !["identity","lookup","inbox","status","offer"].contains(action) {
                     let links=try await ShareCommand.call(["action":"list"])
                     saved=links["projects"] as? [JSONObject] ?? []
@@ -388,7 +418,7 @@ extension ProjectSharing {
     }
 
     private var syncOption: some View {
-        Toggle("Sync and share activity automatically while this design is open",isOn:$autoStart)
+        Toggle("Sync future project updates automatically when idle",isOn:$autoStart)
     }
 
     private func connect(_ action:String, existing:Bool = false) {

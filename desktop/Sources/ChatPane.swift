@@ -278,7 +278,7 @@ struct CADChatPane: View {
                         with:"Bambu Studio",options:.regularExpression)
                 }
                 var row = TranscriptEntry(id:entry.id,author:label + message.author + version,text:text,
-                                          mine:message.role == "user",
+                                          mine:message.role == "user" && message.sharedAuthor == nil,
                                           update:message.isUpdate && message.quickModel == nil && message.resultTitle == nil)
                 row.itemized = message.isComparison || message.resultTitle == "Checks to run"
                 if let card = message.research {

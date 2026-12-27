@@ -16,9 +16,9 @@ from pydantic import Field, model_validator
 from ..api import outputs
 from ..revisions import Branch, Project, Sha
 from ..validation import Strict
+from . import collaboration, link, snapshot
 from . import crypto as c
-from . import link, snapshot
-from .github import LOGIN, REPOSITORY, Changed, GitHub, Offline
+from .github import LOGIN, MAX_BYTES, REPOSITORY, Changed, GitHub, Offline
 
 INDEX = "outpace.json"
 
@@ -50,6 +50,8 @@ class SharingRequest(Strict):
     invitation: int | None = Field(default=None, gt=0)
     device: Sha | None = None
     revision: Sha | None = None
+    scope: Literal["cad", "workspace"] = "cad"
+    local_marker: Sha | None = None
     enabled: bool | None = None
     auto_sync: bool = False
     include_attachments: bool = False
@@ -87,7 +89,11 @@ class SharingRequest(Strict):
             raise ValueError("Set automatic sync when joining or creating a project")
         if self.action != "create" and self.include_attachments:
             raise ValueError("Only the owner can set document scope when creating the share")
-        if self.action == "create" and (not self.project or not self.revision):
+        if self.scope != "cad" and self.action != "create":
+            raise ValueError("Choose the project scope when creating a private project")
+        if self.action == "create" and not self.project:
+            raise ValueError("Choose a project to share")
+        if self.action == "create" and self.scope == "cad" and not self.revision:
             raise ValueError("Choose a saved native project and its current revision")
         if self.action not in ("list", "identity", "lookup", "inbox", "create") and not self.repo:
             raise ValueError("Choose a shared project repository")
@@ -95,10 +101,8 @@ class SharingRequest(Strict):
             raise ValueError("Choose whether to sync automatically")
         if self.action in ("approve", "revoke_device") and not self.device:
             raise ValueError("Confirm the entire device fingerprint")
-        if self.action == "resolve" and not (self.choice and self.revision):
-            raise ValueError(
-                "Review both versions, choose local or remote and pin the local revision"
-            )
+        if self.action == "resolve" and not (self.choice and (self.revision or self.local_marker)):
+            raise ValueError("Review both versions and confirm the local version")
         return self
 
 
@@ -130,6 +134,7 @@ def listed():
                     "revision",
                     "state",
                     "include",
+                    "scope",
                     "updated",
                     "auto_sync",
                     "last_sync",
@@ -168,6 +173,7 @@ class ProjectSync:
     def __init__(self, git, user, repo):
         self.git = git
         self.uid = user["id"]
+        self.login = user["login"]
         git.repo = repo
         git.check()
         self.path = workspace() / (c.sha(repo.lower().encode()) + ".json")
@@ -180,6 +186,11 @@ class ProjectSync:
         if self.uid not in self.members:
             raise ValueError("This GitHub account does not have project access")
         self.index, self.etag = git.read(INDEX)
+        self.codec = snapshot
+
+    @property
+    def kind(self):
+        return "workspace" if self.codec is collaboration else "cad"
 
     def save(self, **values):
         self.local.update(
@@ -230,6 +241,12 @@ class ProjectSync:
             raise Changed("The approved device list changed unexpectedly")
         if self.local.get("sequence") == header["sequence"] and self.local.get("etag") != self.etag:
             raise Changed("Conflicting GitHub indexes. Check the repository history.")
+        kind = header.get("scope", "cad")
+        if kind not in ("cad", "workspace") or (
+            self.local.get("project") and self.local.get("scope", "cad") != kind
+        ):
+            raise Changed("Project sharing scope changed. Reconnect before syncing.")
+        self.codec = collaboration if kind == "workspace" else snapshot
         self.team = team
         self.devices = devices
         self.header = header
@@ -279,6 +296,8 @@ class ProjectSync:
             "compute_enabled": self.local.get("compute_device") == self.fp,
             "include": self.local.get("include", False),
             "approved": self.fp in self.devices,
+            "scope": self.kind,
+            "multipart": bool(self.header.get("chunks")),
             "sequence": self.header["sequence"],
             "state": self.local.get("state", "unlinked"),
             "transport": self.local.get("transport"),
@@ -298,11 +317,12 @@ class ProjectSync:
             ]
         if self.local.get("project"):
             p, b = self.local["project"], self.local["branch"]
-            rev, marker = snapshot.current(p, b, self.local["include"])
+            rev, marker = self.codec.current(p, b, self.local["include"])
             result.update(
                 project=p,
                 branch=b,
                 revision=rev,
+                local_marker=marker,
                 local_changes=marker != self.local["base"],
                 remote_changes=self.header["marker"] != self.local["base"],
                 conflict=self.local.get("conflict"),
@@ -325,7 +345,19 @@ class ProjectSync:
             "digest": digest,
             "marker": marker,
         }
-        self.git.write("objects/" + digest, encrypted)
+        if self.codec is collaboration:
+            body["scope"] = self.kind
+        if len(encrypted) > MAX_BYTES:
+            if len(encrypted) > collaboration.MAX_PACK:
+                raise ValueError("Shared project is too large")
+            body["chunks"] = []
+            for start in range(0, len(encrypted), MAX_BYTES):
+                part = encrypted[start : start + MAX_BYTES]
+                name = c.sha(part)
+                self.git.write("objects/" + name, part)
+                body["chunks"].append(name)
+        else:
+            self.git.write("objects/" + digest, encrypted)
         index = c.signed(body, self.signer)
         self.etag = self.git.write(INDEX, c.encode(index), self.etag)
         self.index = index
@@ -342,6 +374,7 @@ class ProjectSync:
             branch=branch,
             revision=revision,
             include=include,
+            scope=self.kind,
             base=marker,
             state="synced",
             epoch=team["body"]["epoch"],
@@ -352,6 +385,8 @@ class ProjectSync:
         )
         return {
             "state": "published",
+            "scope": self.kind,
+            "multipart": bool(body.get("chunks")),
             "repo": self.git.repo,
             "revision": revision,
             "device": self.fp,
@@ -363,6 +398,7 @@ class ProjectSync:
     def create(self, request, exported):
         if self.index or self.git.owner != self.uid:
             raise ValueError("Create a new private repository for this project")
+        self.codec = collaboration if request.scope == "workspace" else snapshot
         plain, revision, marker = exported
         team = self.signed_team({self.fp: self.device}, 1)
         self.local["auto_sync"] = request.auto_sync
@@ -387,7 +423,27 @@ class ProjectSync:
         key = self.key()
         data = None
         details = {}
-        if transport != "github":
+        chunks = self.header.get("chunks")
+        if chunks is not None:
+            if transport == "wireguard":
+                raise ValueError("Use Sync now over GitHub for this large project.")
+            if (
+                self.codec is not collaboration
+                or not isinstance(chunks, list)
+                or not 2 <= len(chunks) <= collaboration.MAX_PACK // MAX_BYTES
+            ):
+                raise ValueError("Invalid shared project chunk list")
+            parts = []
+            for name in chunks:
+                if not collaboration.DIGEST.fullmatch(name):
+                    raise ValueError("Invalid project chunk address")
+                part = self.git.download(name)
+                if not 0 < len(part) <= MAX_BYTES or c.sha(part) != name:
+                    raise ValueError("Invalid shared project chunk")
+                parts.append(part)
+            data = b"".join(parts)
+            details.update(transport="github", bytes=len(data), sha256=self.scope["digest"])
+        elif transport != "github":
             try:
                 data, details = link.receive(
                     self.git, self.scope, key, self.fp, self.signer, self.devices
@@ -431,14 +487,20 @@ class ProjectSync:
         self.members = self.git.members()
         # Re-encrypt the *published* version. An approval never publishes local drafts.
         plain, _ = self.fetch("github")
-        notes, rows, _, include = snapshot.unpack(plain)
+        if self.codec is collaboration:
+            bundle = collaboration.inspect(plain, self.header["marker"])
+            revision = collaboration.version(bundle)
+            project, branch, include = bundle["project"], bundle["branch"], bundle["include"]
+        else:
+            notes, rows, _, include = snapshot.unpack(plain)
+            project, branch, revision = notes.project, notes.branch, rows[-1]["revision"]
         old = dict(self.local)
         result = self.publish(
             plain,
             self.header["marker"],
-            rows[-1]["revision"],
-            notes.project,
-            notes.branch,
+            revision,
+            project,
+            branch,
             include,
             self.signed_team(devices, self.team["epoch"] + 1),
         )
@@ -475,8 +537,8 @@ class ProjectSync:
         if p:
             b, include = self.local["branch"], self.local["include"]
             destination = p, b, include
-            revision, expected = snapshot.current(*destination)
-            if not revision:
+            revision, expected = self.codec.current(*destination)
+            if not revision and self.codec is snapshot:
                 raise ValueError("Local project is missing. Rejoin explicitly to restore it.")
             local_changed = expected != self.local["base"]
             other_changed = self.local["base"] != self.header["marker"]
@@ -496,7 +558,11 @@ class ProjectSync:
                 if (
                     not conflict
                     or conflict["remote"] != self.header["marker"]
-                    or revision != req.revision
+                    or (
+                        req.local_marker != expected
+                        if self.codec is collaboration
+                        else revision != req.revision
+                    )
                     or expected != conflict["local"]
                 ):
                     raise Changed("Both versions must be reviewed again before resolving")
@@ -505,7 +571,7 @@ class ProjectSync:
                     other_changed = False
                 else:
                     # Keep the outgoing branch intact too.
-                    snapshot.preserve(p, b, revision, expected, include)
+                    self.codec.preserve(p, b, revision, expected, include)
                     local_changed = False
             if local_changed and not other_changed:
                 if req.transport == "wireguard":
@@ -514,7 +580,9 @@ class ProjectSync:
                     )
                 if self.devices[self.fp].get("uid") != self.uid:
                     raise ValueError("A different GitHub account owns this device")
-                plain, revision, marker = snapshot.export(*destination)
+                plain, revision, marker = self.codec.export(
+                    *destination, **({"author": self.login} if self.codec is collaboration else {})
+                )
                 if marker != expected:
                     raise Changed("Project changed while preparing the snapshot")
                 return self.publish(plain, marker, revision, p, b, include, self.header["team"])
@@ -533,19 +601,20 @@ class ProjectSync:
                     }
         plain, details = self.fetch(req.transport)
         try:
-            project, branch, rev, marker, include = snapshot.apply(
+            project, branch, rev, marker, include = self.codec.apply(
                 plain,
                 destination,
                 None if fork else expected,
                 fork=fork,
                 expected_marker=self.header["marker"],
                 allow_divergence=req.action == "resolve" and req.choice == "remote",
+                **({"reader": self.login} if self.codec is collaboration else {}),
             )
         except snapshot.Diverged:
             if not p or fork:
                 raise
             fork = "incoming-" + self.header["marker"][:16]
-            project, branch, rev, marker, include = snapshot.apply(
+            project, branch, rev, marker, include = self.codec.apply(
                 plain, destination, None, fork=fork, expected_marker=self.header["marker"]
             )
         if fork:
@@ -561,6 +630,7 @@ class ProjectSync:
                 branch=branch,
                 revision=rev,
                 include=include,
+                scope=self.kind,
                 transport=details["transport"],
                 pending_render=rev,
             )
@@ -601,7 +671,9 @@ class ProjectSync:
                 raise Changed("Refresh project access before offering a transfer")
             if not self.local.get("project") or self.local["base"] != self.header["marker"]:
                 raise Changed("Sync before starting a direct transfer")
-            plain, _, marker = snapshot.export(
+            if self.header.get("chunks"):
+                raise ValueError("Use Sync now over GitHub for this large project.")
+            plain, _, marker = self.codec.export(
                 self.local["project"], self.local["branch"], self.local["include"]
             )
             if marker != self.local["base"]:
@@ -611,7 +683,10 @@ class ProjectSync:
             if not file.is_file() or c.sha(file.read_bytes()) != self.scope["digest"]:
                 self.fetch("github")
             data = file.read_bytes()
-            if c.decrypt(key, data, ["outpace-v1", self.git.number]) != plain:
+            if (
+                self.codec is snapshot
+                and c.decrypt(key, data, ["outpace-v1", self.git.number]) != plain
+            ):
                 raise ValueError("Local project and remote snapshot differ")
             return link.offer(
                 self.git,
@@ -652,7 +727,7 @@ def execute(request, git):
     if request.action == "create":
         if request.repo:
             raise ValueError("Create always provisions a new private repository")
-        if request.branch != "main":
+        if request.branch != "main" and request.scope == "cad":
             raise ValueError("Share the main design. Other branches can be merged before sharing.")
         if hidden(request.project, request.branch):
             raise ValueError("Restore the project before sharing")
@@ -661,8 +736,16 @@ def execute(request, git):
             for b in bindings()
         ):
             raise ValueError("This project is already linked")
-        exported = snapshot.export(request.project, request.branch, request.include_attachments)
-        if exported[1] != request.revision:
+        codec = collaboration if request.scope == "workspace" else snapshot
+        exported = codec.export(
+            request.project,
+            request.branch,
+            request.include_attachments,
+            **({"author": user["login"]} if codec is collaboration else {}),
+        )
+        if (request.revision is not None or request.scope == "cad") and exported[
+            1
+        ] != request.revision:
             raise Changed("The active revision changed. Review it before sharing.")
         repo = git.create("outpace-" + secrets.token_hex(8))
         return ProjectSync(git, user, repo).create(request, exported)
@@ -673,7 +756,7 @@ def execute(request, git):
 
 
 def project_share(request: SharingRequest) -> dict[str, object]:
-    """Share accepted native CAD and brief notes. List local bindings, look up a GitHub username, create a private project, invite by confirmed numeric ID, join and approve each Mac. Sync publishes pending local edits or receives newer CAD. Offer opens one short Grotto WireGuard session. Confirm all changes with the user. Never share credentials or chat logs."""
+    """Share a project. With explicit approval for shared chat, create with scope=workspace for sent messages, previews, checks, subordinate designs and any accepted CAD, even before applying a first option. Scope=cad keeps conversations private and requires an accepted revision. List local bindings, look up a GitHub username, create a private project, invite by confirmed numeric ID, join and approve each Mac. Sync publishes pending local edits or receives newer CAD. Offer opens one short Grotto WireGuard session. Confirm all changes with the user. Confirm attachment and chat scope. Do not post secrets or share unsent drafts."""
     if os.getenv("MCCAD_PROJECTS") or os.getenv("MCCAD_TEAM") == "1":
         raise ValueError("Project sharing requires a single local workspace")
     folder = workspace()
@@ -712,6 +795,19 @@ def project_share(request: SharingRequest) -> dict[str, object]:
             ) from error
         finally:
             git.close()
+        if result.get("state") in ("current", "received", "conflict"):
+            record = json.loads(lock.with_suffix(".json").read_bytes())
+            if record.get("scope") == "workspace":
+                result["scope"] = "workspace"
+                if result["state"] != "conflict":
+                    doc = collaboration.read_chat(result["project"], result["branch"])
+                    if doc is not None:
+                        result["conversation"] = True
+                        if run := doc.get("viewedRun"):
+                            result["run"] = run
+                        return result
+                if not result.get("revision") or result["state"] == "conflict":
+                    return result
         if request.render and result.get("state") in ("current", "received", "conflict"):
             render_received(lock.with_suffix(".json"), result)
     return result

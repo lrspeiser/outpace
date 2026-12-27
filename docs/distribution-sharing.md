@@ -44,45 +44,48 @@ Connecting a repository under **Settings → Connections** lets Outpace read sou
 
 ### Before you share
 
-- If you see **Preview only**, open Testing and check which results are missing. The conversation may have a project-specific name. Resolve the checks, review the design and choose **Apply this option** when you intend to save that version on main. A local preview alone cannot be shared this way.
+- In Outpace 0.19.106 or later, **Whole project** lets teammates start with the first saved message. It also works when a preview has open checks. Choose this when you want help diagnosing a problem. Everyone should use a compatible build. Sharing leaves every approval and requirement in place.
+- Open **Projects → … → Share project…** from the project chat. Review the conversation, linked designs and document choice. Choose **Create private project** and confirm. Under **Access**, look up a GitHub username, confirm the identity and choose **Invite**. Recipients can edit.
+- For a smaller handoff, **Accepted CAD and notes** is available on a saved main design. Existing shares retain their original scope. Upgrading the app never starts sending their conversations.
 - Share only material that everyone in the project may receive. Review the design history and brief, and decide whether to include original attachments and future uploads. Recipients need their own authorization for connected sources.
 
 ### Your second Mac
 
-1. On the first Mac, open the saved design on main, choose **Projects → … → Share project…** and sign in to GitHub if prompted. Choose **Create private project** once and note the repository name.
+1. Create the private project once on the first Mac and note its repository name. Choose **Continue with GitHub** if prompted.
 2. On the second Mac, connect your AI provider. Choose **Projects → … → Shared with me…**, sign in to the same GitHub account and choose **Refresh list**. Select the shared repository or enter its full name and choose **Request access**. You do not need to invite yourself.
 3. Compare the full device fingerprints on both machines. On the first Mac open the shared project, choose **Refresh**, then **Approve Mac** for the matching request. On the second choose **Refresh** and **Sync now**.
 4. Sync before switching Macs. Optional automatic sync runs while the design is open and idle. If both copies changed, review the conflict before choosing which version to keep on main.
 
-Project sharing is optional and experimental. **Share** exchanges accepted CAD revisions, brief notes and optionally the original brief attachments. It uses your GitHub identity and the signed Grotto Link helper on your Mac. You can continue working while a collaborator is offline. Neither person needs to host a server or turn on compute sharing.
+Project sharing is optional and experimental. It uses your GitHub identity and the signed Grotto Link helper on your Mac. Neither person needs to host a server or enable compute. Each Mac works on a local copy.
 
 ### People with different AI plans
 
-One person can own the integrated design and invite individual GitHub accounts. Membership in an existing source repository or team does not grant access here. Each person connects their own provider on their Mac. You can choose different quality levels on different Macs. The shared snapshot contains accepted main history and brief notes, plus attachments when enabled. Personal agents, conversations, quota readings, previews and unmerged branches stay local. Record agreed interface dimensions, assumptions and unresolved risks in the brief so teammates can use them.
+An owner invites GitHub accounts individually. Each person connects their own AI provider and can choose their own plan. A collaborator can open a preview, see its original checks, ask for another version and sync the new results back. A failed or unverified required check still blocks applying that preview.
 
 Assign someone to integrate changes. Sync before editing and review conflicting revisions together. Automatic sync does not combine competing geometry. For independent long-running changes, use local branches and integrate reviewed work on main, or share individual subsystems as separate projects.
 
 ### Invite someone
 
 1. Choose **Projects → ••• → Shared with me → Continue with GitHub**. Enter the one-time code on GitHub and review its permissions. Both the official GitHub CLI and Grotto Link ship in the Mac app. The browser approval is for GitHub CLI and can cover all private repositories, organization reads and gists. Existing CLI users may select **Use existing GitHub CLI sign-in**. [GitHub login documentation](https://cli.github.com/manual/gh_auth_login) and [permissions](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps).
-2. Open a saved native design on its main branch. Choose **Projects → ••• → Share project…**. Decide whether to include all current and future brief attachments. Review the entire revision history and documents before selecting **Create private project**. This creates a dedicated private repository in your personal GitHub account. It does not publish to the Outpace software repository.
+2. Open the project chat. Choose **Projects → … → Share project…**. Select the sharing scope and decide whether to include current and future brief attachments. **Create private project** creates a separate private repository in your personal GitHub account.
 3. Enter a GitHub username, click **Look up** and check the account name and numeric ID. Choose **Invite** to grant that account write access to this project's repository. Only invite people you trust to edit it.
 4. On the receiving Mac, choose **Projects → ••• → Shared with me → Refresh list**. Confirm the sender and repository before accepting. If you already have access, including on another Mac signed into the same account, choose it in the list or paste the full repository name and choose **Request access**.
 5. Compare the full device fingerprint with the other person using a separate trusted channel. Also compare the owner fingerprint with the original Mac. On the owner's original Mac, click **Refresh**, check the request and choose **Approve Mac**. Each device has its own keys.
-6. On the receiver, **Refresh** and **Sync now**. The received design opens as an editable model. Outpace generates fresh geometry locally and can download the CAD library on first use. If rendering fails, fix the library issue and sync again.
+6. On the receiving Mac, choose **Refresh** and **Sync now**. A whole project opens in chat even if it has no CAD yet. Saved previews retain their original files. The accepted-CAD option rebuilds the geometry locally.
 
 ### Exchange changes
 
-**Sync now** publishes saved edits to the encrypted GitHub master or receives a newer version. For a direct transfer, sync the sender, choose **Offer via WireGuard**, then sync the other Mac during the 90-second offer. The sender reports success only after a signed receipt for the complete encrypted object. The receiver checks the digest and decrypts and rebuilds the project separately. A receipt alone does not verify a successful CAD rebuild.
+**Sync now** publishes saved edits to the encrypted GitHub master or receives a newer version. For projects up to 32 MiB, sync the sender, choose **Offer via WireGuard**, then sync the other Mac during the 90-second offer. The sender reports success only after a signed receipt for the complete encrypted object. The receiver checks the digest and decrypts and rebuilds the project separately. A receipt alone does not verify a successful CAD rebuild.
 
-The Mac app preselects automatic sync when creating or joining a project. Clear the checkbox for manual sync. Existing preferences stay in place. Automatic sync checks roughly once a minute while that design is open and idle with the sharing sheet closed. When the app publishes an automatic update it also starts a short offer. If a direct connection fails, the receiving Mac can fetch the same encrypted snapshot from GitHub. Direct connections still need GitHub for membership, coordination and the current revision. With no internet, local edits stay on disk until a later sync. Closing the app or closing the design stops automatic checks. The MCP and HTTP servers can also request a sync explicitly.
+The Mac app preselects automatic sync when creating or joining a project. Clear the checkbox for manual sync. Existing preferences stay in place. Automatic sync checks roughly once a minute while that design is open and idle with the sharing sheet closed. When the app publishes an eligible automatic update it also starts a short offer. If a direct connection fails, the receiving Mac can fetch the same encrypted snapshot from GitHub. Direct connections still need GitHub for membership, coordination and the current revision. With no internet, local edits stay on disk until a later sync. Closing the app or closing the design stops automatic checks. The MCP and HTTP servers can also request a sync explicitly.
 
-Concurrent changes create an **Incoming** branch. Open both versions from **Files**, then return to the main design and choose **Share**. **Keep local** publishes your edits and retains the incoming branch. **Use incoming** keeps your previous version as a **Local copy**. A changed head requires review again. There is no automatic merge of CAD solids. If GitHub rejects a simultaneous write, refresh and sync again.
+Concurrent changes create a conflict. Open the incoming review copy in **Projects**, then return to the project and choose **Share project…**. **Keep local** publishes your edits. **Use incoming** preserves a copy of the outgoing work. Whole-project conflicts retain the complete snapshot locally and expose a separate review conversation. Integrate any wanted edits before choosing a copy. Outpace does not merge competing chat histories or geometry automatically.
 
 ### Scope and access
 
-- The share contains the native main revision and its portable history, including metadata saved in those revisions. Original brief attachments are opt-in at creation. Turn off automatic sync before making changes you intend to keep private. Side branches, STEP placement boards, separate viewer results, inventory, chat history, credentials, logs and local settings stay on the device. A history or attached file can itself contain sensitive text.
-- The maximum encrypted snapshot is 32 MiB including archive encoding. The usual brief file limits also apply. Each publication uploads a fresh encrypted snapshot. Repository history grows over time. This release does not implement large-file deduplication, corporate organization accounts, read-only membership or a hosted Grotto project directory.
+- **Whole project** includes the selected conversation and all its sent threads, sent sketches, decisions, previews, project-owned result files, test evidence and saved native revision history. Sharing a main project includes linked subsystems, prototypes and final designs. Separate branches, detached STEP boards, machine inventories, active agent sessions, unsent text, provider logins and connected-source grants stay local. Share the main design to sync its children. Share a branch or an independent project separately.
+- **Accepted CAD and notes** keeps chat and previews private. With either scope, review the attachment toggle and sent content. A message, drawing, revision or report may itself contain private information. Pause automatic sync before making private edits. Disconnect before resuming unrelated work.
+- Whole projects support up to 512 MiB compressed and 3 GiB expanded. The existing brief and native history limits also apply. Duplicate file contents are stored once per transfer. GitHub receives a fresh encrypted snapshot for each publication. Transfers over 32 MiB use a signed list of verified pieces through GitHub. Direct WireGuard delivery and accepted-CAD shares support up to 32 MiB.
 - GitHub stores encrypted snapshots, a signed index and device roster, public keys, GitHub identity metadata and encrypted offer messages. Commit timing and sizes are visible. Outpace uses the local CLI credential with GitHub, never as the peer credential. It signs the index with Ed25519, wraps a fresh AES-GCM snapshot key for each approved device using X25519 and HKDF, and pins the first owner fingerprint locally. Verify it on first join. A GitHub collaborator can still damage repository history or interrupt service.
 - Grotto Link serves only encrypted chunks from a temporary transfer directory. Project access grants no Grotto compute, shell, machine rental or general filesystem access. The transfer uses the bundled macOS helper. No changes to Grotto cloud or Render are required.
 - **Remove Mac** removes one device from future encryption. **Look up → Revoke** removes a user's GitHub access and associated devices. Verify the result with **Refresh**. Previously downloaded data and historical ciphertext cannot be recalled. **Disconnect** removes the local binding and cached snapshot. Empty Trash also removes those two files for purged projects. Neither operation revokes an account or deletes the remote repository.
@@ -96,7 +99,7 @@ Use `project_share` on the desktop or local stdio server. The authenticated loca
 | --- | --- |
 | `list`, `identity`, `inbox` | Local bindings, signed-in GitHub user, or filtered invitations |
 | `lookup` | `username` returns canonical login and numeric account ID |
-| `create` | `project`, pinned `revision`, optional `include_attachments` and `auto_sync`. Returns `repo` |
+| `create` | With explicit consent for chat sharing use `scope: "workspace"`, `project` and optional `branch`. The default API scope of `cad` requires the saved main `revision`. Either supports `include_attachments` and `auto_sync`. Returns `repo` |
 | `invite`, `revoke` | `repo`, `username`, confirmed `github_id` |
 | `join` | `repo` and optional numeric `invitation` and `auto_sync`. Returns the device fingerprint when pending |
 | `status` | `repo` returns devices, approval requests on the owner Mac, changes and conflicts |
@@ -104,7 +107,7 @@ Use `project_share` on the desktop or local stdio server. The authenticated loca
 | `automatic` | `repo` and `enabled`. Controls the Mac app's idle sync |
 | `offer` | `repo`, optional `seconds` from 15 to 240. Run on the sender concurrently with receiver sync |
 | `sync` | `repo`. Choose `transport` of `auto`, `github` or `wireguard`. The last requires direct delivery for an incoming revision |
-| `resolve` | `repo`, local `revision`, `choice` of `local` or `remote` |
+| `resolve` | `repo`, `choice` of `local` or `remote`, and the current `local_marker` from status for whole projects or local `revision` for accepted CAD |
 | `disconnect` | `repo`. Removes this workspace's binding and ciphertext cache |
 
 Mutations require explicit `confirm: true` after reviewing the scope. For an incoming model include `render: true` to request STEP and viewer assets. Inspect `state`, `transport`, `run` and any `render_error`. An offline state is a retry, not a published change.

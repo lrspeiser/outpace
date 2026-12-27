@@ -64,6 +64,15 @@ struct CADChatLibrary {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
+        // Coordinate the last comparison and rename with incoming project sync.
+        let lock = directory.appendingPathComponent(".conversation.lock")
+        let fd = open(lock.path, O_CREAT | O_RDWR | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else { throw CocoaError(.fileWriteNoPermission) }
+        defer { close(fd) }
+        guard flock(fd, LOCK_EX) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        if let generation = load(file)?.sharedGeneration, generation != history.sharedGeneration {
+            throw ReviewError.invalid("A shared update arrived. Reopen this chat before saving.")
+        }
         let bytes = try JSONEncoder().encode(history)
         try bytes.write(to: file, options: .atomic)
         // Preserve the active snapshot so older McCAD versions can still open this conversation.

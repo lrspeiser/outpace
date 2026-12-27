@@ -6,6 +6,7 @@ struct CADChatMessage: Codable, Identifiable {
     let id = UUID().uuidString
     let role: String
     var text: String
+    var sharedAuthor: String?
     var sketch: String?
     var decision: CADDesignQuestion?
     var intake: String?
@@ -55,7 +56,7 @@ struct CADChatMessage: Codable, Identifiable {
              topic:"make",postedFrom:source == "make" ? nil : source)
     }
     var author: String {
-        if role == "user" { return "You" }
+        if role == "user" { return sharedAuthor.map { "@" + $0 } ?? "You" }
         if let resultTitle { return "Outpace · " + resultTitle }
         if quickModel != nil { return "Luna · Quick take · Preliminary" }
         return isUpdate ? "Outpace · Update" : "Outpace"
@@ -63,7 +64,7 @@ struct CADChatMessage: Codable, Identifiable {
     var iteration: CADIteration? = nil
     var recorded_at: Double? = Date().timeIntervalSince1970
 
-    enum CodingKeys: String, CodingKey { case role, text, sketch, decision, intake, visual, threadTitle, purpose, research, manufacturing, makePlan, suggestedMachines, materialReview, guideReady, guidePosition, equipmentSaved, cadRun, topic, postedFrom, postTurn, work, workTurn, progressUpdate, quickModel, resultTitle, comparison, iteration, recorded_at }
+    enum CodingKeys: String, CodingKey { case role, text, sharedAuthor, sketch, decision, intake, visual, threadTitle, purpose, research, manufacturing, makePlan, suggestedMachines, materialReview, guideReady, guidePosition, equipmentSaved, cadRun, topic, postedFrom, postTurn, work, workTurn, progressUpdate, quickModel, resultTitle, comparison, iteration, recorded_at }
 }
 
 struct CADIteration: Codable, Identifiable {
@@ -281,6 +282,8 @@ struct SubsystemIdea: Codable, Equatable {
 }
 
 struct CADChatHistory: Codable {
+    // Local interlock for a newer copy installed by the sync engine.
+    var sharedGeneration: String?
     var handoff: ChatHandoff?
     // nil allows a first offer. An empty list remembers “Keep together”.
     var subsystemIdeas: [SubsystemIdea]?
@@ -653,6 +656,23 @@ final class CADChatState: ObservableObject {
 
     private var lastAgentArrival: Date?
     func refreshLibrary() { projects = library.projects }
+
+    @discardableResult
+    func openSharedConversation(_ key: CADProjectKey) -> Bool {
+        refreshLibrary()
+        guard !running, let saved = library.history(key) else { return false }
+        if history.key != key, !persist() { return false }
+        let same = history.key == key && !noSelection
+        var next = saved
+        if same {
+            // Keep any text typed during the transfer on this device only.
+            next.saveDraft(draft, in: topic)
+            next.lastTopic = topic
+        }
+        noSelection = false
+        switchHistory(to: next)
+        return persist()
+    }
 
     func discoverAgentProjects() {
         let marker = desktopDirectory.appendingPathComponent("agent-arrival")

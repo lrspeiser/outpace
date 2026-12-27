@@ -535,3 +535,274 @@ def test_two_accounts_keep_chat_and_plan_local(pair):
             "include",
         }
         assert b"private account meter" not in pack
+
+
+@pytest.fixture
+def working_pair(tmp_path, monkeypatch):
+    from mccad.sharing import collaboration as work
+
+    remote = Store()
+    monkeypatch.setattr(service, "GitHub", lambda: remote)
+
+    def switch(uid):
+        remote.uid = uid
+        monkeypatch.setenv("MCCAD_OUT", str(tmp_path / str(uid)))
+        return work.conversation(project, "main")
+
+    def move(*, attachments=False):
+        switch(1)
+        created = call(
+            "create", project=project, scope="workspace", include_attachments=attachments
+        )
+        switch(2)
+        request = call("join")
+        switch(1)
+        assert call("approve", device=request["device"])["state"] == "approved"
+        switch(2)
+        return created
+
+    path = switch(1)
+    crypto.save(
+        path,
+        {
+            "project": project,
+            "messages": [{"role": "user", "text": "Can we check the fit?"}],
+            "options": [],
+            "agentLink": "private-AI",
+            "providerLinks": {"claude": "private-AI"},
+            "pending": [{"text": "private-queued"}],
+            "composerText": "private-unsent",
+            "topicDrafts": {"checks": "private-note"},
+            "handoff": {"url": "private-site"},
+        },
+    )
+    return switch, move, remote
+
+
+def test_whole_project_first_message_and_teammate_round_trip(working_pair):
+    from mccad.sharing import collaboration as work
+
+    switch, move, remote = working_pair
+    path = switch(1)
+    inbox = work.inbox(project, "main")
+    crypto.save(
+        inbox,
+        {
+            "updates": [{"id": "saved-check", "text": "Open check", "panel": "checks", "date": 2}],
+            "pending": {"checks": {"saved-check": "private-read-state"}},
+        },
+    )
+    report = "9" * 64
+    crypto.save(
+        inbox.with_suffix(".results") / (report + ".json"),
+        {"id": "mcp-" + report, "text": "Motion result"},
+    )
+    child = work.conversation("gripper", "main")
+    crypto.save(
+        child,
+        {
+            "project": "gripper",
+            "messages": [],
+            "options": [],
+            "designLink": {"project": project, "branch": "main", "kind": "subsystem"},
+        },
+    )
+    crypto.save(
+        work.conversation("other", "main"),
+        {"project": "other", "messages": [{"role": "user", "text": "unrelated"}]},
+    )
+    upload_attachment(AttachmentName(project=project, filename="required.md"), b"supplier list")
+    assert move(attachments=True)["revision"] is None
+    assert not any(b"check the fit" in v for v in remote.files.values())
+    assert call("sync", render=True)["conversation"]
+    shared = switch(2)
+    assert not work.conversation("other", "main").exists()
+    assert work.conversation("gripper", "main").is_file()
+    assert "private-" not in shared.read_text()
+    inbox = work.inbox(project, "main")
+    assert "private-read-state" not in inbox.read_text()
+    assert work.receipts(project, "main")["reports"][report]["text"] == "Motion result"
+    assert work.receipts(project, "main")["updates"][0]["text"] == "Open check"
+    assert (
+        workflow_read(WorkflowProject(project=project))["attachments"][0]["filename"]
+        == "required.md"
+    )
+    message = json.loads(shared.read_bytes())
+    assert message["messages"][0]["sharedAuthor"] == "alice"
+    message["lastTopic"] = "checks"
+    message["composerText"] = "bob-private"
+    crypto.save(shared, message)
+    assert call("sync")["state"] == "current"
+    message["messages"].append(
+        {"role": "user", "topic": "checks", "text": "I will check the fork."}
+    )
+    crypto.save(shared, message)
+    assert call("sync")["state"] == "published"
+    switch(1)
+    assert call("sync", render=True)["state"] == "received"
+    arrived = json.loads(path.read_bytes())
+    assert arrived["composerText"] == "private-unsent"
+    assert (
+        arrived["agentLink"] == "private-AI" and arrived["providerLinks"]["claude"] == "private-AI"
+    )
+    assert arrived["topicDrafts"] == {"checks": "private-note"}
+    assert arrived["messages"][-1]["sharedAuthor"] == "bob"
+    assert "sharedAuthor" not in arrived["messages"][0]
+    assert call("sync")["state"] == "current"
+
+
+def test_workspace_conflicting_chats_without_cad(working_pair):
+    from mccad.sharing import collaboration as work
+
+    switch, move, _ = working_pair
+    move()
+    call("sync")
+    for uid in [1, 2]:
+        path = switch(uid)
+        doc = json.loads(path.read_bytes())
+        doc["messages"].append({"role": "user", "text": "choice" + str(uid)})
+        crypto.save(path, doc)
+    switch(1)
+    call("sync")
+    path = switch(2)
+    result = call("sync", render=True)
+    assert result["state"] == "conflict"
+    assert "choice1" in work.conversation(project, result["branch"]).read_text()
+    assert "choice2" in path.read_text()
+    with pytest.raises(github.Changed):
+        call("resolve", choice="remote", local_marker="0" * 64)
+    marker = call("status")["local_marker"]
+    assert call("resolve", choice="remote", local_marker=marker)["state"] == "received"
+    assert "choice1" in path.read_text()
+    outgoing = work.conversation(project, "outgoing-" + marker[:16])
+    assert "choice2" in outgoing.read_text()
+    assert call("sync")["state"] == "current"
+
+
+def test_workspace_with_revision_and_private_reference(working_pair):
+    switch, move, _ = working_pair
+    path = switch(1)
+    rev = edit(127)
+    crypto.save(path, {**json.loads(path.read_text()), "revision": rev})
+    upload_attachment(AttachmentName(project=project, filename="notes.md"), b"scope test")
+    move()
+    assert call("sync")["revision"] == rev
+    assert snapshot.current(project, "main", False)[0] == rev
+    assert not workflow_read(WorkflowProject(project=project))["attachments"]
+    assert call("sync")["state"] == "current"
+
+
+def test_workspace_sent_sketch_and_verified_chunks(working_pair, monkeypatch):
+    from mccad.api import outputs
+    from mccad.sketch_chat import _handle
+
+    switch, move, remote = working_pair
+    monkeypatch.setattr(service, "MAX_BYTES", 512)
+    path = switch(1)
+    chat = json.loads(path.read_bytes())
+    ink = outputs() / "desktop/sketches" / ("b" * 32)
+    crypto.save(ink / "ink.json", {"project": project, "branch": "main", "base": None})
+    (ink / "view.png").write_bytes(os.urandom(5000))
+    chat["messages"][0]["sketch"] = _handle(ink)
+    crypto.save(path, chat)
+    assert move()["multipart"]
+    chunk = "objects/" + json.loads(remote.files[service.INDEX])["body"]["chunks"][0]
+    saved = remote.files[chunk]
+    remote.files[chunk] = b"damaged"
+    with pytest.raises(ValueError, match="chunk"):
+        call("sync", transport="github")
+    assert not switch(2).exists()
+    remote.files[chunk] = saved
+    call("sync", transport="github")
+    sketch = json.loads(switch(2).read_bytes())["messages"][0]["sketch"]
+    assert sketch != chat["messages"][0]["sketch"]
+    assert sketch == _handle(outputs() / "desktop/sketches" / ("b" * 32))
+    assert call("sync")["state"] == "current"
+
+
+def test_workspace_rejects_invalid_manifest_and_cross_project_files(working_pair):
+    from mccad.api import outputs
+    from mccad.sharing import collaboration as work
+
+    switch, _, _ = working_pair
+    switch(1)
+    run = "a" * 32
+    manifest = outputs() / "v2" / run / "manifest.json"
+    crypto.save(manifest, {"project": project, "run": run, "sha256": {"../secret": "a" * 64}})
+    with pytest.raises(ValueError, match="file name"):
+        work.export(project, "main", False)
+    crypto.save(manifest, {"project": "other", "run": run, "sha256": {"../secret": "a" * 64}})
+    assert not work.capture(project, "main", False)["designs"][project]["runs"]
+    with pytest.raises(ValueError, match="revision"):
+        call("create", project=project)
+
+
+def test_workspace_preview_opens_for_recheck_before_acceptance(working_pair):
+    from mccad.api import outputs
+    from mccad.chat_iterations import Candidate, ChatPreview, project_chat_preview, read_candidate
+    from mccad.chat_tools import Context, turn_path
+    from mccad.desktop_chat import Apply, apply
+
+    switch, move, _ = working_pair
+    path = switch(1)
+    chat = json.loads(path.read_bytes())
+    run, turn, rev = "a" * 32, "b" * 32, "c" * 64
+    folder = outputs() / "v2" / run
+    source = plate_source(Plate(width_mm=90, depth_mm=45, thickness_mm=8, hole_mm=6))
+    for file, body in [("source.json", source), ("command.json", {})]:
+        crypto.save(folder / file, body)
+    files = {item.name: crypto.sha(item.read_bytes()) for item in folder.iterdir()}
+    crypto.save(
+        folder / "manifest.json",
+        {
+            "run": run,
+            "project": project,
+            "revision": rev,
+            "status": "preview",
+            "sha256": files,
+            "brief_checks": {"status": "unverified"},
+        },
+    )
+    chat.update(
+        viewedRun=run, optionsTurn=turn, options=[{"id": run, "revision": rev, "ready": False}]
+    )
+    crypto.save(path, chat)
+    move()
+    assert call("sync", render=True)["run"] == run
+    assert project_chat_preview(ChatPreview(project=project, run=run))["source"] == source
+    assert (
+        read_candidate(
+            Context(project=project), turn_path, Candidate(turn=turn, option=run, revision=rev)
+        )["source"]
+        == source
+    )
+    with pytest.raises(ValueError, match="BRIEF_CHECKS"):
+        apply(Apply(action="apply", turn=turn, option=run))
+    assert snapshot.current(project, "main", False)[0] is None
+
+
+def test_workspace_published_cad_has_scoped_provenance(working_pair):
+    from mccad.api import outputs
+
+    switch, move, _ = working_pair
+    path = switch(1)
+    rev = edit(111)
+    crypto.save(path, {**json.loads(path.read_bytes()), "revision": rev})
+    for run, key in [("a" * 32, project), ("b" * 32, "unrelated")]:
+        folder = outputs() / "v2" / run
+        crypto.save(folder / "provenance.json", {"project": key, "revision": rev})
+        crypto.save(
+            folder / "manifest.json",
+            {
+                "run": run,
+                "revision": rev,
+                "status": "exploratory",
+                "sha256": {
+                    "provenance.json": crypto.sha((folder / "provenance.json").read_bytes())
+                },
+            },
+        )
+    move()
+    call("sync")
+    assert (outputs() / "v2" / ("a" * 32) / "manifest.json").exists()
+    assert not (outputs() / "v2" / ("b" * 32)).exists()

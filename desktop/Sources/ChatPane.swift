@@ -27,6 +27,8 @@ struct CADChatPane: View {
     var pageFocus: ChatFocus?
     var fallbackFocus: ChatFocus?
     @State private var cableTrial: CableTrial?
+    @State private var acceptedSuggestion: ComposerSuggestion?
+    @State private var promptEditor = PromptEditor()
     var startMarkup:(()->Void)? = nil
     var openAssembly: (() -> Void)? = nil
     var environment: (() -> Void)? = nil
@@ -645,7 +647,7 @@ struct CADChatPane: View {
                     Text(error).foregroundStyle(.orange).textSelection(.enabled).padding(8)
                     Button("Change connection…") { switchClient?() }
                 }
-                composer
+                composer()
             }.background(Color.white.opacity(0.045),in:RoundedRectangle(cornerRadius:16))
                 .overlay(RoundedRectangle(cornerRadius:16).stroke(OutpacePalette.teal.opacity(0.32)))
             HStack(spacing:18) {
@@ -676,14 +678,16 @@ struct CADChatPane: View {
 
     private func recommendation(_ entry: ChatEntry?, rows:[TranscriptEntry]) -> ChatFocus? {
         guard !reviewingHistory, !fullThread, !chat.running, !workflow.busy, chat.error == nil,
-              chat.history.questions?.isEmpty != false, chat.history.queue.isEmpty, chat.draft.isEmpty,
+              chat.history.questions?.isEmpty != false, chat.history.queue.isEmpty,
+              chat.draft.isEmpty || acceptedSuggestion != nil, pendingTask == nil,
               chat.intakeTask == nil else { return nil }
         if chat.customID == nil, let pageFocus { return pageFocus }
         if !placementMode, chat.topic == "design" {
             if chat.history.assemblyRecord?.review != nil { return nil }
             if let option=chat.history.options.first(where:{$0.id == visibleRun}), chat.history.applied == nil {
                 if option.canApply { return nil } // approval already has its own explicit action
-                return ChatFocus("This preview has open checks. Review them before applying it.","Review checks") {
+                return ChatFocus("This preview has open checks. Review them before applying it.", "Review checks",
+                                 prompt: "Show me the open checks before I apply this preview.") {
                     tools?.openTopic(.checks)
                 }
             }
@@ -875,10 +879,7 @@ struct CADChatPane: View {
                         SubsystemPlanningChat(chat:chat,create:planSubsystem).id(chat.history.key)
                     }
                 }
-                if let focus, !sourceHelp || placementMode {
-                    ChatFocusCard(focus:focus).padding(.horizontal,12).padding(.vertical,6)
-                }
-                composer
+                composer(!sourceHelp || placementMode ? focus : nil, destination: next?.id)
             }
         }.task(id:next?.id) {
             cableTrial = nil
@@ -1087,8 +1088,21 @@ struct CADChatPane: View {
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
     }
 
-    private var composer: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func composer(_ focus: ChatFocus? = nil, destination: String? = nil) -> some View {
+        let suggestion = ComposerSuggestion(focus: focus, project: chat.history.key, topic: chat.topic,
+                                            run: visibleRun, destination: destination)
+        let hint = chat.draft.isEmpty ? suggestion : nil
+        let shortcut = suggestion?.matches(acceptedSuggestion, draft: chat.draft) == true ? suggestion?.title : nil
+        let submit: () -> Void = {
+            guard shortcut != nil, let perform = focus?.perform else { send(); return }
+            guard !chat.running, let suggestion, suggestion.matches(acceptedSuggestion, draft: chat.draft),
+                  chat.history.key == suggestion.project, chat.topic == suggestion.topic else { return }
+            acceptedSuggestion = nil
+            chat.draft = ""
+            guard chat.saveDraft() else { chat.draft = suggestion.text; return }
+            perform()
+        }
+        return VStack(alignment: .leading, spacing: 8) {
             if let handle = chat.pinnedSketch {
                 HStack {
                     Button("Pinned markup", systemImage:"pin.fill") {
@@ -1137,12 +1151,30 @@ struct CADChatPane: View {
             if chat.draft.utf8.count > ChatComposer.maxBytes {
                 Text("Over 16,000 UTF-8 bytes. Attach a text file or shorten the message.").font(.caption).foregroundStyle(.orange)
             }
-            CADPromptInput(text: $chat.draft, submit: send, focusOnOpen:firstMessage || wide)
-                .id(chat.topic)
+            CADPromptInput(text: $chat.draft, submit: submit, focusOnOpen:firstMessage || wide,
+                           editor: promptEditor, hint: hint, accept: { acceptedSuggestion = $0 })
+                .id([chat.history.project, chat.history.key.branch, chat.topic])
                 .frame(height: ChatComposer.height(chat.draft, first:firstMessage))
                 .background(.background, in: RoundedRectangle(cornerRadius: 6))
                 .overlay(alignment: .topLeading) {
-                    if chat.draft.isEmpty {
+                    if let hint {
+                        HStack(alignment:.top,spacing:6) {
+                            Text(hint.text).font(.system(size:NSFont.systemFontSize))
+                                .foregroundStyle(.secondary).lineLimit(3)
+                                .frame(maxWidth:.infinity,alignment:.leading)
+                                .allowsHitTesting(false)
+                            Button { promptEditor.field?.acceptHint(hint) } label: {
+                                Image(systemName:"arrow.right").font(.body.weight(.semibold))
+                                    .frame(width:26,height:24)
+                                    .background(.quaternary,in:RoundedRectangle(cornerRadius:6))
+                                    .contentShape(Rectangle())
+                            }.buttonStyle(.plain).foregroundStyle(.secondary)
+                                .accessibilityIdentifier("accept-chat-suggestion")
+                                .accessibilityLabel("Use suggestion")
+                                .accessibilityHint("Insert editable text without sending. " + hint.text)
+                                .help("Use suggestion (→). Edit before sending.\n" + hint.text)
+                        }.padding(.horizontal,7).padding(.top,5)
+                    } else if chat.draft.isEmpty {
                         Text(firstMessage ? "Describe your idea, ask a question or attach a reference…" : chat.canSteer ? "Reply while Outpace works…" : queueing ? "Add a follow-up…" : placementMode ? "What should be easier to use or fix?" : "Message " + chat.history.titleForChat(chat.topic) + "…")
                             .foregroundStyle(.tertiary).padding(.horizontal, 7).padding(.top, 5)
                             .allowsHitTesting(false)
@@ -1197,14 +1229,23 @@ struct CADChatPane: View {
                 if chat.canStop {
                     Button("Stop", systemImage: "stop.fill") { chat.stop() }
                 }
-                Button(chat.canSteer ? "Reply now" : queueing ? "Queue" : "Send", systemImage: queueing && !chat.canSteer ? "text.badge.plus" : "arrow.up", action: send)
+                Button(shortcut ?? (chat.canSteer ? "Reply now" : queueing ? "Queue" : "Send"),
+                       systemImage: shortcut != nil ? "return" : (queueing && !chat.canSteer ? "text.badge.plus" : "arrow.up"),
+                       action: submit)
                     .accessibilityIdentifier(sendControlID)
                     .keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(.borderedProminent)
-                    .disabled(!canSend || ((pendingTask != nil || chat.running) && !ChatHandoff.webHosts(chat.draft).isEmpty))
-                    .help("Send shares relevant chat, references and CAD context with " + provider.title + ".")
+                    .disabled(shortcut == nil && (!canSend || ((pendingTask != nil || chat.running) && !ChatHandoff.webHosts(chat.draft).isEmpty)))
+                    .help(shortcut.map { $0 + ". Edit the draft to send a different request." } ??
+                          "Send shares relevant chat, references and CAD context with " + provider.title + ".")
             }.controlSize(.small)
         }.padding(12)
+            .onChange(of:chat.draft) { _,value in
+                if acceptedSuggestion?.text != value { acceptedSuggestion = nil }
+            }
+            .onChange(of:suggestion) { _,value in
+                if acceptedSuggestion != value { acceptedSuggestion = nil }
+            }
     }
 }
 
@@ -1302,8 +1343,21 @@ struct OptionThumbnail: View {
 }
 
 
-private final class CADPromptTextView: NSTextView {
+@MainActor private final class PromptEditor {
+    weak var field: CADPromptTextView?
+}
+
+final class CADPromptTextView: NSTextView {
     var submit: (() -> Void)?
+    var hint: ComposerSuggestion?
+    var accept: ((ComposerSuggestion) -> Void)?
+
+    func acceptHint(_ suggestion: ComposerSuggestion) {
+        guard hint == suggestion, string.isEmpty, !hasMarkedText(), isEditable,
+              let window, window.makeFirstResponder(self) else { return }
+        insertText(suggestion.text, replacementRange: NSRange(location:0, length:0))
+        if string == suggestion.text { accept?(suggestion) }
+    }
 
     override func didChangeText() {
         super.didChangeText()
@@ -1316,6 +1370,11 @@ private final class CADPromptTextView: NSTextView {
     }
 
     override func keyDown(with event: NSEvent) {
+        if event.keyCode == 124, !event.isARepeat, let hint, string.isEmpty, !hasMarkedText(),
+           event.modifierFlags.intersection([.command,.control,.option,.shift]).isEmpty {
+            acceptHint(hint)
+            return
+        }
         guard (event.keyCode == 36 || event.keyCode == 76), !hasMarkedText() else {
             super.keyDown(with: event)
             return
@@ -1332,6 +1391,9 @@ private struct CADPromptInput: NSViewRepresentable {
     @Binding var text: String
     let submit: () -> Void
     var focusOnOpen=false
+    let editor: PromptEditor
+    let hint: ComposerSuggestion?
+    let accept: (ComposerSuggestion) -> Void
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var text: Binding<String>
@@ -1389,6 +1451,10 @@ private struct CADPromptInput: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.text = $text
         guard let field = scroll.documentView as? CADPromptTextView else { return }
+        editor.field = field
+        field.hint = hint
+        field.accept = accept
+        field.setAccessibilityPlaceholderValue(hint?.text)
         field.submit = submit
         if field.string != text {
             field.string = text

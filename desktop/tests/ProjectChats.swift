@@ -358,7 +358,29 @@ enum ProjectChatsCheck {
         print("Verified parts choices, duplicate STEP names, unpriced rows, supplier extras, export and navigation.")
     }
 
+    static func composerSuggestions() {
+        var calls = 0
+        let focus = ChatFocus("Checks remain", "Review checks", prompt:"Show me the open checks.") { calls += 1 }
+        func hint(_ project:String = "part", _ branch:String = "main", _ topic:String = "design",
+                  _ run:String = "v1", _ destination:String = "a") -> ComposerSuggestion {
+            ComposerSuggestion(focus:focus, project:CADProjectKey(project:project,branch:branch),
+                               topic:topic, run:run, destination:destination)!
+        }
+        let accepted = hint()
+        precondition(!accepted.matches(nil,draft:accepted.text))
+        precondition(!accepted.matches(accepted,draft:""))
+        precondition(accepted.matches(accepted,draft:accepted.text))
+        precondition(!accepted.matches(accepted,draft:accepted.text+" Explain the first one."))
+        for other in [hint("another"),hint("part","trial"),hint("part","main","checks"),
+                      hint("part","main","design","v2"),hint("part","main","design","v1","b")] {
+            precondition(!other.matches(accepted,draft:accepted.text))
+        }
+        precondition(calls == 0)
+        print("Composer acceptance is explicit and scoped to one destination, thread and version.")
+    }
+
     static func main() throws {
+        composerSuggestions()
         let axis=DragAxis(1,vector:CGPoint(x:3,y:4),slope:0)!
         precondition(axis.shift(CGSize(width:6,height:8),snap:0)==2)
         precondition(abs(axis.shift(CGSize(width:-4,height:3),snap:0)!)<1e-9)

@@ -82,6 +82,12 @@ async def user_type(text: str) -> dict:
 
 
 @server.tool()
+async def user_composer_key(key: Literal["right", "clear", "backspace"]) -> dict:
+    """Press Right Arrow or edit the visible draft without submitting anything."""
+    return await packet(composer_key=key)
+
+
+@server.tool()
 async def user_return() -> dict:
     """Press Return in the visible composer, consuming one real model turn."""
     return await packet(**{"return": True})

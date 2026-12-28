@@ -374,6 +374,18 @@ import CryptoKit
                 }
                 try await recording.type(typing,in:field)
             }
+            if let key=input["composer_key"] as? String {
+                if let field=inputField(host), field.string==chat.draft, win.makeFirstResponder(field) {
+                    if key=="clear" { field.selectAll(nil); field.deleteBackward(nil) }
+                    else if key=="backspace" { field.deleteBackward(nil) }
+                    else if key=="right", let event=NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],
+                        timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:win.windowNumber,
+                        context:nil,characters:"\u{f703}",charactersIgnoringModifiers:"\u{f703}",isARepeat:false,keyCode:124) {
+                        field.keyDown(with:event)
+                    }
+                    try await Task.sleep(nanoseconds:250_000_000)
+                } else { result["rejected"]="No active CAD Chat composer" }
+            }
             if input["return"] as? Bool == true {
                 if let field=inputField(host),(!chat.running || chat.canSteer),!chat.draft.isEmpty,field.string==chat.draft,
                    let event=NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],
@@ -534,6 +546,8 @@ import CryptoKit
                 result["composerWidth"]=Int(field.enclosingScrollView?.bounds.width ?? 0)
                 result["composerFocused"]=win.firstResponder === field
                 result["draftBytes"]=field.string.utf8.count
+                result["composerSuggestion"] = (field as? CADPromptTextView)?.hint != nil
+                result["composerCaret"] = field.selectedRange().location
             }
             if let view = transcript(host) {
                 if let copy = input["select_chat"] as? Bool, copy {

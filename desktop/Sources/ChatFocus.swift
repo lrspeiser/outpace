@@ -6,11 +6,40 @@ struct ChatFocus {
     let reason: String
     var title: String?
     var perform: (() -> Void)?
+    var prompt: String
 
-    init(_ reason: String, _ title: String? = nil, perform: (() -> Void)? = nil) {
+    init(_ reason: String, _ title: String? = nil, prompt: String? = nil, perform: (() -> Void)? = nil) {
         self.reason = reason
+        self.prompt = prompt ?? reason
         self.title = title
         self.perform = perform
+    }
+}
+
+/// Ephemeral acceptance belongs to one destination. Never retain the action
+/// itself across a change of thread, design, or CAD version.
+struct ComposerSuggestion: Equatable {
+    let project: CADProjectKey
+    let topic: String
+    let run: String?
+    let destination: String?
+    let text: String
+    let title: String?
+    let reason: String
+
+    init?(focus: ChatFocus?, project: CADProjectKey, topic: String, run: String?, destination: String?) {
+        guard let focus, !focus.prompt.isEmpty, focus.prompt.utf8.count <= ChatComposer.maxBytes else { return nil }
+        self.project = project
+        self.topic = topic
+        self.run = run
+        self.destination = destination
+        text = focus.prompt
+        title = focus.perform == nil ? nil : focus.title
+        reason = focus.reason
+    }
+
+    func matches(_ accepted: ComposerSuggestion?, draft: String) -> Bool {
+        self == accepted && draft == text
     }
 }
 

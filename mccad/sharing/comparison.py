@@ -96,7 +96,9 @@ def model(doc, key, archive=None):
 
     if run:
         manifest = json.loads(asset("manifest.json", runs[run]))
-        if manifest.get("project") != key or manifest.get("run") != run:
+        # Revision builds keep ownership in the checked provenance file.
+        owner = work.result_owner(manifest, lambda digest: asset("provenance.json", digest))
+        if owner != key or manifest.get("run") != run:
             raise Changed("Preview does not belong to this project")
         files = manifest["sha256"]
         if "source.json" in files:
@@ -116,6 +118,24 @@ def model(doc, key, archive=None):
                 record = records[-1]
         data = {k: record.get(k) for k in ("source", "metadata")}
     return data, run or rev
+
+
+def describe_change(row, before, after):
+    """Put dimensions next to the previews. Never assign units to a raw parameter."""
+    fields = row["path"].strip("/").split("/")
+    if len(fields) != 6 or fields[:3] != ["source", "graph", "features"]:
+        return
+    name, kind, index = fields[3:]
+    if kind not in {"size", "origin"} or index not in {"0", "1", "2"}:
+        return
+    axis = "XYZ"[int(index)]
+    label = name.replace("_", " ")
+    what = "position" if kind == "origin" else "size"
+    row["path"] = f"{label[:1].upper() + label[1:]} · {what} along {axis}"
+    for side, data in (("before", before), ("after", after)):
+        graph = (data.get("source") or {}).get("graph") or {}
+        if graph.get("unit") == "mm" and row[side] != "absent":
+            row[side] += " mm"
 
 
 def review(sync):
@@ -146,7 +166,8 @@ def review(sync):
                 {
                     k: v
                     for k, v in d.items()
-                    if k not in ("messages", "viewedRun", "turn", "options")
+                    if k
+                    not in ("messages", "viewedRun", "turn", "options", "optionsTurn", "revision")
                 }
                 for d in (x, y)
             )
@@ -157,12 +178,17 @@ def review(sync):
             before, ref = model(a, key)
             after, other = model(both, key, archive)
             cad = delta(before, after, "", 121)
+            # Surface the part envelope before secondary feature locations.
+            cad.sort(key=lambda row: "/size/" not in row["path"])
             for row in cad[:120]:
                 row["focus"] = sorted(affected(before, row["path"]) | affected(after, row["path"]))[
                     :60
                 ]
+                describe_change(row, before, after)
             for name in ("sketches", "runs", "receipts"):
                 if a.get(name) != both.get(name):
+                    if name == "runs" and cad and len(a.get(name, {})) == len(both.get(name, {})):
+                        continue
                     rows.append(
                         {
                             "path": {
@@ -199,7 +225,7 @@ def review(sync):
                 "both": bool(base and all(changed)),
                 "local": ref,
                 "remote": other,
-                "rows": messages[:60] + cad[:120] + rows[:100],
+                "rows": cad[:120] + messages[:60] + rows[:100],
                 "limited": len(messages) > 60 or len(cad) > 120 or len(rows) > 100,
                 "counts": [len(x.get("messages", [])), len(y.get("messages", []))],
             }

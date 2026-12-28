@@ -1118,3 +1118,36 @@ def test_workspace_compare_cad_and_chat_before_choosing(working_pair):
             local_marker=report["local_marker"],
             remote_marker=report["remote_marker"],
         )
+
+
+def test_workspace_compare_built_plates_with_provenance(working_pair):
+    from mccad.packages import materialize
+    from mccad.revisions import Materialize
+
+    switch, move, _ = working_pair
+    move()
+    call("sync")
+    for uid, width in ((1, 90), (2, 110)):
+        path = switch(uid)
+        doc = json.loads(path.read_bytes())
+        revision = edit(width)
+        run = materialize(Materialize(project=project, revision=revision))["run"]
+        doc.update(
+            revision=revision,
+            viewedRun=run,
+            optionsTurn=run,
+            options=[{"id": run, "revision": revision, "ready": True}],
+        )
+        crypto.save(path, doc)
+    switch(1)
+    call("sync")
+    switch(2)
+    assert call("sync")["state"] == "conflict"
+    design = call("review_conflict")["designs"][0]
+    assert design["shared_glb"] and design["local"] == run
+    assert design["remote"] != run and design["both"]
+    first = design["rows"][0]
+    assert first["path"] == "Outline · size along X"
+    assert first["before"] == "110.0 mm" and first["after"] == "90.0 mm"
+    assert first["focus"] == ["mounting_plate"]
+    assert "optionsTurn" not in str(design["rows"])

@@ -791,12 +791,6 @@ final class ReviewState: ObservableObject {
         redraw()
     }
 
-    var mateLabel: String? {
-        guard assemblyColors == .mates, let part else { return nil }
-        return evidence.mates.contains { !$0.checkOnly && ($0.parent == part || $0.child == part) }
-            ? "Recorded assembly mate" : "No assembly mate recorded"
-    }
-
     private func applyAssemblyColors() {
         guard let model else { return }
         switch assemblyColors {
@@ -953,8 +947,6 @@ final class ReviewState: ObservableObject {
                     }
                     context["part"] = reference["target"]
                 } else { viewport["opening"] = true }
-            } else {
-                context["title"] = workspace.page == .trials ? "KitBot benchmarks" : "Drivetrain study"
             }
             context["viewport"] = viewport
             return context

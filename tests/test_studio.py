@@ -120,8 +120,13 @@ def test_redaction(workspace):
     assert data["revisions"][0]["receipt"]["file"] == path
 
 
-def test_shipped_replay():
-    f = Path(__file__).parents[1] / "mccad/studio/recorded.html"
+def test_recordings_stay_out_of_mac_runtime():
+    # build-mac.sh copies the entire mccad package into the app.
+    assert not list(Path(session.__file__).parent.glob("*recorded.html"))
+
+
+def test_archived_replay():
+    f = Path(__file__).parent / "fixtures/studio/recorded.html"
     source = f.read_text()
     assert "/Users/" not in source and "/Volumes/" not in source
     runs, _ = json.JSONDecoder().raw_decode(source.split("const studies=", 1)[1])

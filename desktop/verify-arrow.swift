@@ -7,7 +7,7 @@ import WebKit
     static var test:ArrowReplayTest?
     let dest=URL(fileURLWithPath:CommandLine.arguments[2])
     static func main(){
-        guard CommandLine.arguments.count==3 else {fatalError("Supply Outpace.app and a fresh screenshot folder")}
+        guard CommandLine.arguments.count==3 else {fatalError("Supply the Studio fixtures directory and a fresh screenshot folder")}
         _=NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         test=ArrowReplayTest()
@@ -18,7 +18,11 @@ import WebKit
         super.init()
         try! FileManager.default.createDirectory(at:dest,withIntermediateDirectories:true)
         page.navigationDelegate=self
-        let url=URL(fileURLWithPath:CommandLine.arguments[1]).appendingPathComponent("Contents/Resources/Engine/mccad/studio/arrow-recorded.html")
+        let url=URL(fileURLWithPath:CommandLine.arguments[1]).appendingPathComponent("arrow-recorded.html")
+        guard FileManager.default.isReadableFile(atPath:url.path) else {
+            fputs("Missing replay fixture at \(url.path)\n",stderr)
+            exit(1)
+        }
         page.loadFileURL(url,allowingReadAccessTo:url)
     }
     func webView(_ view:WKWebView,didFinish navigation:WKNavigation!){verify(0)}

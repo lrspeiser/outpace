@@ -32,13 +32,13 @@ enum ProjectChatsCheck {
         let worker = restored.messages[1]
         let later = CADChatMessage(role:"assistant",text:"Revised",cadRun:"v2",topic:"design",work:worker.work)
         let other = CADChatMessage(role:"assistant",text:"Another",cadRun:"v3",topic:"design",work:worker.work)
-        let recent = WorkResult.shortcuts([worker, later, other],panel:.design,active:false)
-        precondition(recent.map(\.id) == [other.id,later.id])
         // The focused action follows this version's result until a new request.
         let destinations: [ChatEntry] = [.local(worker),.local(later),.local(other)]
         let ids = Set(destinations.map(\.id))
         let v2 = ChatEntry.latestDestination(in:destinations,available:ids,run:"v2")
         precondition(v2?.id == destinations[1].id)
+        precondition(ChatEntry.latestDestination(in:destinations,available:ids,run:"v3")?.id == destinations[2].id)
+        precondition(ChatEntry.latestDestination(in:destinations,available:[destinations[0].id],run:"v2")?.id == destinations[0].id)
         precondition(ChatEntry.latestDestination(in:destinations,available:ids,run:"v1") == nil)
         let newQuestion = ChatEntry.local(CADChatMessage(role:"user",text:"What else?"))
         precondition(ChatEntry.latestDestination(in:destinations+[newQuestion],available:ids,run:nil) == nil)
@@ -579,8 +579,9 @@ enum ProjectChatsCheck {
             try version($0.0,["project":$0.1.project,"label":$0.1.project])
         }
         func available(_ count:Int, _ hidden:Set<String> = []) -> [AssemblyGroup] {
-            AssemblyGroup.available(parent:legacy.key,solids:count,
+            let groups = AssemblyGroup.linked(parent:legacy.key,solids:count,
                 projects:[legacy,hinge,clamp,test,final].map(CADChatProject.init),items:choices,hidden:hidden)
+            return AssemblyGroup.forPicker(groups)
         }
         precondition(available(1).isEmpty)
         precondition(available(2,[LibraryEntry.design(clamp.key)]).isEmpty)
@@ -595,6 +596,7 @@ enum ProjectChatsCheck {
         precondition(submitted().isEmpty)
         gated.designLink?.submittedRuns = [choices[1].id]
         precondition(submitted().first?.versions.first?.run == choices[1].id)
+        precondition(AssemblyGroup.forPicker(submitted()).isEmpty)
         gated.designLink?.submittedRuns = [choices[0].id]
         precondition(submitted().isEmpty)
         print("Verified that only submitted subsystem revisions enter the picker.")
@@ -619,14 +621,15 @@ enum ProjectChatsCheck {
         precondition(!subsystemOffer.history.maySuggestSubsystems && subsystemOffer.history.questions?.isEmpty != false)
         precondition(subsystemOffer.history.remainingIdeas(["FEED"]).map(\.name) == ["Sort"])
         precondition(subsystemOffer.history.messages.isEmpty && subsystemOffer.draft == notes.draft)
-        notes.dismissSubsystems()
-        notes.receive(offer)
-        precondition(notes.history.subsystemIdeas == [])
-        precondition(CADChatState(workspace:noteFolder).history.subsystemIdeas == [])
+        // Repeated suggestions must not replace the saved choices or the draft.
+        notes.receive(["event":"subsystem_suggestions","suggestions":Array(ideas.reversed())])
+        precondition(notes.history.subsystemIdeas?.map(\.name) == ["Feed","Sort"])
+        precondition(CADChatState(workspace:noteFolder).history.subsystemIdeas == subsystemOffer.history.subsystemIdeas)
+        precondition(notes.history.remainingIdeas(["feed","sort"]).isEmpty)
         var linked = CADChatHistory()
         linked.designLink = hinge.designLink
         precondition(!linked.maySuggestSubsystems)
-        print("Verified optional subsystem naming, dismissal, project scope and draft preservation.")
+        print("Verified optional subsystem naming, saved choices, project scope and draft preservation.")
         try notes.recordAssemblyCheck(plan,report:failed)
         try notes.recordAssemblyCheck(plan,report:failed)
         let readback = CADChatState(workspace: noteFolder)
@@ -696,8 +699,10 @@ enum ProjectChatsCheck {
         precondition(restored.history.key == key)
         precondition(restored.history.messages.map(\.text) == [first, second, "Final answer"])
         precondition(restored.history.messages.filter(\.isDialogue).map(\.text) == ["Final answer"])
-        precondition(restored.history.transcript ==
-            "Outpace · Update\n\(first)\n\nOutpace · Update\n\(second)\n\nOutpace\nFinal answer")
+        let check = WorkflowActivityRow(id:"test",text:"Fit checked",kind:"agent",section:nil,run:nil,panel:"checks")
+        let transcript = restored.history.projectTranscript(activity:[check])
+        precondition(transcript == "Outpace · Testing\nFit checked\n\n" +
+            "Outpace · Update · Design\n\(first)\n\nOutpace · Update · Design\n\(second)\n\nOutpace · Design\nFinal answer")
         let take = CADChatMessage(role:"assistant",text:"Try an unloaded fit first.",topic:"design",
                                   progressUpdate:true,quickModel:"gpt-6-luna")
         let recovered = try JSONDecoder().decode(CADChatMessage.self,from:JSONEncoder().encode(take))
@@ -725,8 +730,9 @@ enum ProjectChatsCheck {
             "Keep the mount.\nAllow 2 mm.", "Allow 3 mm.", "Allow 3 mm.",
             "Fold — compact\nSlide — smooth", "• Travel", "Ready"])
         precondition(reloaded.messages.filter(\.isDialogue).map(\.text) == ["Final answer","Ready"])
-        precondition(reloaded.transcript.contains("Outpace · Removed from brief\nAllow 3 mm."))
-        precondition(reloaded.transcript.contains("Outpace · Design options\nFold — compact\nSlide — smooth"))
+        let copyText = reloaded.projectTranscript(activity:[])
+        precondition(copyText.contains("Outpace · Removed from brief · Design\nAllow 3 mm."))
+        precondition(copyText.contains("Outpace · Design options · Design\nFold — compact\nSlide — smooth"))
         let post = CADChatMessage(role:"assistant",text:"# Load test\nTry [this](https://example.org).\nMore",
                                   topic:"checks",postedFrom:"design",postTurn:"abc")
         precondition(post.excerpt == "Load test\nTry this.")

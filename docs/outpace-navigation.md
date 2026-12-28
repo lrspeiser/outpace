@@ -15,7 +15,7 @@ Each design has a separate entry in Files. Applying a change affects only that d
 
 Open **More topics** under the active design for **Simulation**, **Test results**, **Environment**, **Make** and other tools. Topics appear automatically when they have messages, drafts or new results. Each has its own draft. Click a topic to see its conversation and relevant tools on the left. Topic changes alone never send a message. Older messages with no topic stay in the main conversation.
 
-**Copy thread** copies every message in the current view. Click the text and press **⌘A** then **⌘C**, or drag across messages to select a passage. The small copy icon next to a message copies its full text. Whole-message copies preserve Markdown. Choose **All messages → Copy all** for every topic in the active design. Select a topic on the left to resume typing.
+**Copy thread** copies every message in the current view. Click the text and press **⌘A** then **⌘C**, or drag across messages to select a passage. The small copy icon next to a message copies its full text. Whole-message copies preserve Markdown. To copy messages and activity across all topics, right-click the **Copy thread** button and choose **Copy entire project chat**. Your current topic stays open.
 
 ## Inspect CAD
 

@@ -190,7 +190,7 @@ import ScreenCaptureKit
         try await files("start_fresh")
         let clean = try snapshot()
         try check(clean.files.count == 1 && clean.trash.count == 4 && workspace.page == .design &&
-                  chat.history.displayName == "New Design" && chat.draft.isEmpty && workspace.assemblyID == nil,
+                  chat.history.displayName == "New Project" && chat.draft.isEmpty && workspace.assemblyID == nil,
                   "Start Fresh opens a single blank design")
         try check(try Data(contentsOf: source) == bytes, "Original STEP is unchanged")
         try await windowImage("files-fresh")
@@ -319,7 +319,7 @@ import ScreenCaptureKit
         try check(workspace.page == .design && workspace.pending == nil, "New workspace opens its design")
         let originalChat = chat.history.key
         chat.draft="Unsent test draft"
-        // A KitBot button press may arrive before the viewer has finished starting MCP.
+        // Exercise a pending assembly request while the viewer starts MCP.
         workspace.request("kitbot")
         for _ in 0..<1450 {
             if workspace.assemblyID != nil && !workspace.isOpening {break}
@@ -333,7 +333,7 @@ import ScreenCaptureKit
         JSON.stringify([document.querySelector('header').offsetHeight,scene?.items.length,mode,$('failure').textContent])
         """)
         print("Assembly state",status as Any)
-        try check(workspace.hasAssembly && workspace.assemblyName=="FIRST KitBot 2026","KitBot loaded in the main workspace")
+        try check(workspace.assemblyID != nil && workspace.assemblyName=="FIRST KitBot 2026","KitBot loaded in the main workspace")
         try check((status as? String)=="[0,621,\"view\",\"\"]","Single toolbar and 621 placements")
         let original=workspace.assemblyID
         try await capture(board,"assembly")
@@ -376,20 +376,21 @@ import ScreenCaptureKit
         workspace.newFile += 1
         try await pause()
         try check(workspace.page == .design && chat.history.key != originalChat && chat.draft.isEmpty
-            && chat.history.displayName == "New Design" && chat.history.messages.isEmpty,
+            && chat.history.displayName == "New Project" && chat.history.messages.isEmpty,
             "New opens an empty design and its own chat")
         try check(json(selection)["project"] as? String == chat.history.project &&
                   json(selection)["part"] == nil, "New clears the old MCP selection")
         try check(OutpaceWorkspace().page == .design && OutpaceWorkspace().pending == nil,
                   "New does not reopen the prior STEP on launch")
         try await windowImage("03-new")
+        let newProject = chat.history.key
         for panel in WorkspacePanel.allCases {
             workspace.navigate(panel)
             try await pause()
             let canvas = chat.canvasContext?(chat.history.key)
             try check(canvas?["panel"] as? String == panel.id, "Chat context follows " + panel.rawValue)
             if panel == .design || panel == .options || panel == .simulate || panel == .make { try await windowImage("native-" + panel.id) }
-            try check(workspace.page == .design && chat.history.displayName == "New Design",
+            try check(workspace.page == .design && chat.history.key == newProject,
                       "Native panel keeps project: " + panel.id)
         }
         workspace.navigate(.files)
@@ -398,10 +399,8 @@ import ScreenCaptureKit
         try await pause()
         let picked = try await board.evaluateJavaScript("choice?.id||'no selection'")
         try check(picked as? String=="1.22" && workspace.assemblyID==original && chat.draft=="Unsent test draft","Selection and unsent draft survived the round trip")
-        workspace.page = .drivetrain
-        try await pause()
-        try check(pages(root).contains(where:{$0 === board}),"Drivetrain study kept the live assembly")
-        workspace.page = .assembly
+        try check(workspace.page == .assembly && pages(root).contains(where:{$0 === board}),
+                  "Returning from Design kept the live assembly")
         let file=AppPaths.engine.appendingPathComponent("mccad/studio/assets/enclosure.step")
         workspace.request("import",file:file)
         for _ in 0..<240 {

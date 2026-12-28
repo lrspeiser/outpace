@@ -1500,6 +1500,5 @@ $('recent').onchange = (e) => {
 $('back').onclick = () => {
   location.href = 'studio.html';
 };
-$('demo').onclick = () => rpc('arrowDemo').catch(error);
 refresh();
 run(recent).then(() => hostUpdate({ ready: true }));

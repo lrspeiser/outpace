@@ -599,8 +599,7 @@ import CryptoKit
                 result["clipboardHash"]=SHA256.hash(data:Data(copied.utf8)).map{String(format:"%02x",$0)}.joined()
                 result["clipboardBytes"]=copied.utf8.count
             }
-            result["allMessages"]=workspace.allMessages
-            result["filesOnly"]=workspace.chatView == .files
+            result["filesOnly"]=workspace.filesOnly
             result["exports"]=chat.history.messages.compactMap(\.manufacturing).count
             result["selectedPart"]=workspace.sketchReview?.part
             result["versions"]=ChatWorkspace.versions(workspace.sketchReview?.options ?? [], key:chat.history.key).count

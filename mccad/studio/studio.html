@@ -73,13 +73,12 @@ article button{margin-top:9px;font-size:12px}
 #history .motion{border-color:#2a615e;background:#102e35}
 #history .motion strong{color:#ffce88}
 #history .motion small{display:block;color:#c6d7e4;margin:6px 0 0}
-#moveDemo{white-space:nowrap}
 @media(max-width:1120px){header{gap:5px}header button{padding:6px;font-size:12px}#threads{max-width:120px}}
 .hosted header b,.hosted #arrowBoard{display:none}.hosted header .grow{display:none}.hosted #threads{margin-right:auto}
 </style></head>
 <body><header><b><strong>Outpace</strong> &nbsp;Design Studio</b><span class="grow"></span>
 <select id="threads" aria-label="Open conversation"></select><button id="fresh">＋ New Design</button>
-<button id="storage">Storage…</button><button id="files">Show files</button><button id="sample">▶ KitBot demo</button><button id="quickDemo">First 5 seconds</button><button id="moveDemo">Move demo</button></header>
+<button id="storage">Storage…</button><button id="files">Show files</button></header>
 <main><section>
 <div class="bar"><nav id="views"><button data-view="iso" hidden>3D</button><button class="active" data-view="top">Top</button><button data-view="front">Front</button><button data-view="side">Side</button></nav>
 <button id="arrowBoard" title="Circle an occurrence and draw its destination" class="primary">Circle + arrow</button><span class="grow"></span><button id="pen" title="Change marker color"><span id="swatch"></span> Marker</button><button id="undo">Undo</button><button id="clear">Clear</button><button id="compare">Replay</button></div>
@@ -384,10 +383,9 @@ $('message').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.pr
 $('stop').onclick=async()=>{$('stop').disabled=true;const result=await rpc('cancel');showError(result.error);await sync()};
 $('threads').onchange=e=>openThread(e.target.value);$('fresh').onclick=()=>openThread();
 $('arrowBoard').onclick=()=>{if((busy()||ink.length||$('message').value.trim())&&!confirm('Open the assembly editor? Active turns will continue. Unsent text and markers will be cleared.'))return;location.href='assembly.html'};
-$('moveDemo').onclick=()=>rpc('moveDemo');
 $('moveChip').onclick=()=>{resetChoice();$('message').value='Move it two inches.';$('message').focus()};
 $('message').oninput=resetChoice;
-$('quickDemo').onclick=()=>rpc('first5');$('sample').onclick=()=>rpc('recording');$('files').onclick=()=>rpc('files');
+$('files').onclick=()=>rpc('files');
 $('storage').onclick=async()=>{if((await rpc('storage')).changed)openThread()};
 $('compare').onclick=()=>send('/compare '+thread+' '+$('opponent').value);
 document.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>{resetChoice();$('message').value=templates[+b.dataset.template];$('message').focus()});

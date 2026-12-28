@@ -7,7 +7,6 @@ struct ChatWorkspace {
     let current: Set<String>
     let canSwitch: Bool
     let switchTo: (ReviewItem) -> Void
-    let allMessages: Bool
     let versionOnly: Bool
     let openTopic: (WorkspacePanel) -> Void
     var filesOnly = false

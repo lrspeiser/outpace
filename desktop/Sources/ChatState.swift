@@ -468,10 +468,15 @@ struct CADChatHistory: Codable {
         return answer
     }
 
-    var transcript: String {
-        var entries = messages.map { $0.author + "\n" + $0.text }
-        if let questionText { entries.append("Design questions\n" + questionText) }
-        return entries.joined(separator: "\n\n")
+    func projectTranscript(activity: [WorkflowActivityRow]) -> String {
+        ChatEntry.thread(messages, activity).map { entry in
+            switch entry {
+            case .local(let message):
+                return message.author + " · " + titleForChat(message.topicID) + "\n" + message.text
+            case .activity(let event):
+                return "Outpace · " + event.topic.threadTitle + "\n" + event.text
+            }
+        }.joined(separator:"\n\n")
     }
 
     var key: CADProjectKey { .init(project: project, branch: branch ?? "main") }
@@ -784,12 +789,6 @@ final class CADChatState: ObservableObject {
                 guideReady:true,guidePosition:position,cadRun:run,topic:topic))
         }
         persist()
-    }
-
-    func dismissSubsystems() {
-        guard !running, topic == "design", let previous = history.subsystemIdeas else { return }
-        history.subsystemIdeas = []
-        if !persist() { history.subsystemIdeas = previous }
     }
 
     func submitSubsystem(owner: CADProjectKey, run:String, goals:AssemblyGoals?) throws {

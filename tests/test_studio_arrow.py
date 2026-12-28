@@ -123,8 +123,8 @@ def test_new_collision_blocked(parts):
         collisions(rows, shapes, [box.translate((0, 0, 1)), box], {"1.1.1": [0, 0, -3]}, {"1.1.1"})
 
 
-def test_bundled_arrow_trials():
-    html = Path(board.__file__).with_name("arrow-recorded.html").read_text()
+def test_archived_arrow_trials():
+    html = (Path(__file__).parent / "fixtures/studio/arrow-recorded.html").read_text()
     runs = json.loads(html.split("const runs=", 1)[1].split(";\n", 1)[0])
     assert [r["case"] for r in runs] == ["wheel", "light", "diagonal", "custom"]
     assert [r["count"] for r in runs] == [621, 621, 621, 14]

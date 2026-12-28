@@ -11,7 +11,6 @@ enum BoardFace: String, CaseIterable, Identifiable {
 
     static let sideLength: CGFloat = 720
     static let end = sideLength - 1
-    static func clamp(_ n: CGFloat) -> CGFloat { min(end, max(0, n)) }
 
     // Pixel coordinates on a shared cube, +Z up and +Y away from the front.
     func xyz(_ p: CGPoint, _ depth: CGFloat) -> SIMD3<Double> {

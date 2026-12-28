@@ -108,9 +108,8 @@ struct CADChatPane: View {
     @State private var copied = false
     @State private var expandedReplies = Set<String>()
     private var filesOnly: Bool { tools?.filesOnly == true }
-    private var fullThread: Bool { tools?.allMessages == true }
     private var here: Bool { chat.turnTopic == chat.topic }
-    private var showDecision: Bool { !reviewingHistory && chat.intakeTask == nil && (here || fullThread) }
+    private var showDecision: Bool { !reviewingHistory && chat.intakeTask == nil && here }
 
     private var scope: String? {
         guard let tools, tools.versions.count > 1, let visibleRun,
@@ -119,7 +118,7 @@ struct CADChatPane: View {
     }
 
     private var currentComparison: String? {
-        guard tools != nil, !placementMode, !fullThread, !reviewingHistory,
+        guard tools != nil, !placementMode, !filesOnly, !reviewingHistory,
               workflow.key == chat.history.key, workflow.document.review != nil,
               !workflow.document.reviewNeedsUpdate else { return nil }
         return chat.history.messages.last(where:\.isComparison)?.id
@@ -132,7 +131,6 @@ struct CADChatPane: View {
         }
         // One work result is shared by the original topic, Make and the file library.
         let messages = chat.history.messages
-        if fullThread { return ChatEntry.thread(messages, activity) }
         let version = tools?.versionOnly == true ? scope : nil
         let comparison = chat.currentTopic == .options ? currentComparison : nil
         return ChatEntry.thread(messages.filter {
@@ -165,14 +163,14 @@ struct CADChatPane: View {
     private let docx = UTType(filenameExtension: "docx") ?? .data
 
     private func reviewGroups(_ entries:[ChatEntry])->[ReviewBatch] {
-        guard !fullThread,!filesOnly else {return []}
+        guard !filesOnly else {return []}
         return ReviewBatch.grouped(entries.compactMap { entry in
             guard case .local(let message)=entry, message.topicID==chat.topic else {return nil}
             return message
         })
     }
     private var transcript: [TranscriptEntry] {
-        let replies = fullThread ? [:] : chat.history.postedReplies
+        let replies = filesOnly ? [:] : chat.history.postedReplies
         let comparison = currentComparison
         // Existing transcripts did not retain the scene. Match the saved text
         // before using the current workflow, never substitute a newer design.
@@ -185,10 +183,10 @@ struct CADChatPane: View {
         var result = entries.compactMap { entry -> TranscriptEntry? in
             switch entry {
             case .local(let message):
-                let label = fullThread ? chat.history.titleForChat(message.topicID) + "  ·  " : ""
+                let label = filesOnly ? chat.history.titleForChat(message.topicID) + "  ·  " : ""
                 let version = versionTag(message.cadRun).map { "  ·  " + $0 } ?? ""
                 // Project a post into its originating conversation at the same timestamp.
-                // Its destination and All messages still contain just the original.
+                // The project transcript still contains just the original.
                 if earlier.contains(message.id) {return nil}
                 if let batch=grouped[message.id],let work=message.work {
                     if work.isSweep && chat.topic=="simulate" {
@@ -258,7 +256,7 @@ struct CADChatPane: View {
                         button:step.map { "Resume step \($0.step+1)" } ?? "Open assembly steps",buttonID:"open-assembly-steps")
                 }
                 if showResult != nil, message.postTurn != nil {
-                    if message.topicID == chat.topic && !fullThread {
+                    if message.topicID == chat.topic && !filesOnly {
                         var post=TranscriptEntry(id:entry.id,author:"Outpace" + version,text:message.text)
                         if message.text.count > 520 {
                             let lead=message.text.components(separatedBy:"\n\n").first ?? ""
@@ -287,7 +285,7 @@ struct CADChatPane: View {
                 row.itemized = message.isComparison || message.resultTitle == "Checks to run"
                 if let card = message.research {
                     row.research = card
-                    row.canReply = !fullThread && !reviewingHistory && !workflow.busy && (canStartTurn || chat.running)
+                    row.canReply = !filesOnly && !reviewingHistory && !workflow.busy && (canStartTurn || chat.running)
                 }
                 else if let html = message.visual, tools?.expand != nil {
                     row.visual = .drawing(html)
@@ -348,7 +346,7 @@ struct CADChatPane: View {
             case .activity(let event):
                 let update = event.kind == "update"
                 let owner = event.client ?? (update ? "Outpace · Update" : event.kind == "request" ? "External request" : "Outpace agent")
-                let label = fullThread ? chat.history.threadName(event.topic) + "  ·  " : ""
+                let label = filesOnly ? chat.history.threadName(event.topic) + "  ·  " : ""
                 if let receipt = event.manufacturing {
                     let version = versionTag(event.run).map { "  ·  " + $0 } ?? ""
                     let stamp = event.recorded_at.map { "  ·  " + ManufacturingReceipt.timeLabel($0) } ?? ""
@@ -375,14 +373,14 @@ struct CADChatPane: View {
             }
         }
         if !filesOnly, showDecision, let question = chat.history.questionText {
-            let access = !fullThread && !placementMode && SourceReview.isAccessQuestion(chat.history.questions?.first)
+            let access = !placementMode && SourceReview.isAccessQuestion(chat.history.questions?.first)
             let display=access ? (chat.history.questions?.first?.prompt ?? question) : question
             result.append(TranscriptEntry(id:"decision",author:"Outpace",text:display))
         }
         if !filesOnly, here, let error = chat.error {
             result.append(TranscriptEntry(id:"error",author:"Error",text:error))
         }
-        if !arrivals.isEmpty && !fullThread && !filesOnly {
+        if !arrivals.isEmpty && !filesOnly {
             for i in result.indices {
                 result[i].isArrival=arrivals.contains(result[i].id)
                 if result[i].isArrival,let event=activity.first(where:{"activity-" + $0.id==result[i].id}),event.kind=="update" {
@@ -405,11 +403,11 @@ struct CADChatPane: View {
                 openCustom?(message.topicID)
                 return
             }
-            if !fullThread, message.postTurn != nil, message.topicID != chat.topic, let tools {
+            if !filesOnly, message.postTurn != nil, message.topicID != chat.topic, let tools {
                 tools.openTopic(.topic(message.topicID))
                 return
             }
-            if chat.topic=="simulate",!fullThread,message.work?.isSweep==true, let turn=message.workTurn,
+            if chat.topic=="simulate",!filesOnly,message.work?.isSweep==true, let turn=message.workTurn,
                let reviewMotion,message.cadRun==nil || message.cadRun==visibleRun {
                 reviewMotion(turn)
                 return
@@ -437,7 +435,7 @@ struct CADChatPane: View {
                 if let plan = message.makePlan { tools.openMake?(plan) }
                 else if message.materialReview == true { tools.viewMaterials?() }
                 else { tools.openTopic(.assembly) }
-            } else if !fullThread, !placementMode, let tools, message.postedFrom == chat.topic {
+            } else if !filesOnly, !placementMode, let tools, message.postedFrom == chat.topic {
                 tools.openTopic(.topic(message.topicID))
             } else if message.id == currentComparison, chat.currentTopic != .options {
                 tools?.openTopic(.options)
@@ -510,7 +508,7 @@ struct CADChatPane: View {
         sendInChat()
     }
 
-    private var sourceHelp:Bool { !fullThread && SourceReview.blocked(chat.history,in:chat.topic) }
+    private var sourceHelp:Bool { !filesOnly && SourceReview.blocked(chat.history,in:chat.topic) }
 
     private func reviewFiles(fromComposer:Bool,link:String?=nil) {
         guard !checkingSources, !queueing, !reviewingHistory, !workflow.busy, canStartTurn else {return}
@@ -569,7 +567,7 @@ struct CADChatPane: View {
     @State private var simulationReview: CADChatMessage?
     var body: some View {
         Group {
-            if firstMessage && !fullThread {
+            if firstMessage && !filesOnly {
                 opening.id(chat.history.key)
             } else {
                 // Keep the same transcript (and live pages) when the canvas opens.
@@ -677,7 +675,7 @@ struct CADChatPane: View {
     }
 
     private func recommendation(_ entry: ChatEntry?, rows:[TranscriptEntry]) -> ChatFocus? {
-        guard !reviewingHistory, !fullThread, !chat.running, !workflow.busy, chat.error == nil,
+        guard !reviewingHistory, !filesOnly, !chat.running, !workflow.busy, chat.error == nil,
               chat.history.questions?.isEmpty != false, chat.history.queue.isEmpty,
               chat.draft.isEmpty || acceptedSuggestion != nil, pendingTask == nil,
               chat.intakeTask == nil else { return nil }
@@ -746,13 +744,12 @@ struct CADChatPane: View {
         let eligible = saved.filter { $0.action != "Return to this CAD version" && $0.buttonID != "chat-motion-session" }
         let next = ChatEntry.latestDestination(in:thread,available:Set(eligible.map(\.id)),run:visibleRun)
         let focus = recommendation(next,rows:rows)
-        let title = filesOnly ? "Generated files" : fullThread ? "Project transcript" :
-            chat.history.titleForChat(chat.topic)
-        let scopeID = filesOnly ? "generated-files" : fullThread ? "all" : chat.topic + (tools?.versionOnly == true ? (scope ?? "") : "")
+        let title = filesOnly ? "Generated files" : chat.history.titleForChat(chat.topic)
+        let scopeID = filesOnly ? "generated-files" : chat.topic + (tools?.versionOnly == true ? (scope ?? "") : "")
         let identity = chat.history.project + "/" + chat.history.key.branch + "/" + scopeID
         return VStack(alignment:.leading,spacing:0) {
             HStack(spacing:8) {
-                Image(systemName:filesOnly ? "arrow.down.doc" : fullThread ? "bubble.left.and.bubble.right" : chat.customID != nil ? "bubble.left" : chat.currentTopic.icon)
+                Image(systemName:filesOnly ? "arrow.down.doc" : chat.customID != nil ? "bubble.left" : chat.currentTopic.icon)
                     .foregroundStyle(OutpacePalette.teal)
                 Text(title).font(.headline).lineLimit(1).help(title)
                 Text("\(rows.count)").foregroundStyle(.secondary).font(.callout.monospacedDigit())
@@ -773,7 +770,7 @@ struct CADChatPane: View {
                     copied = true
                     DispatchQueue.main.asyncAfter(deadline:.now()+1.4) { copied = false }
                 } label: {
-                    Label(copied ? "Copied" : fullThread ? "Copy all" : "Copy thread",
+                    Label(copied ? "Copied" : filesOnly ? "Copy all" : "Copy thread",
                           systemImage:copied ? "checkmark" : "doc.on.doc")
                         .labelStyle(.iconOnly).foregroundStyle(OutpacePalette.teal)
                 }.buttonStyle(.plain).font(.callout).disabled(rows.isEmpty)
@@ -781,13 +778,7 @@ struct CADChatPane: View {
                     .accessibilityIdentifier("copy-thread")
                     .contextMenu {
                         Button("Copy entire project chat") {
-                            let all=ChatEntry.thread(chat.history.messages,activity)
-                            putOnClipboard(all.map { entry in
-                                switch entry {
-                                case .local(let m): return m.author + " · " + chat.history.titleForChat(m.topicID) + "\n" + m.text
-                                case .activity(let a): return "Outpace · " + a.topic.threadTitle + "\n" + a.text
-                                }
-                            }.joined(separator:"\n\n"))
+                            putOnClipboard(chat.history.projectTranscript(activity:activity))
                         }
                     }
                 if !saved.isEmpty {
@@ -820,7 +811,7 @@ struct CADChatPane: View {
             if filesOnly {
                 ReviewHint("Open a file in Make to check its parts and equipment, or save a copy for your workshop.").padding(12)
             }
-            if !fullThread, !filesOnly, let purpose=chat.history.purposeForThread(chat.topic) {
+            if !filesOnly, let purpose=chat.history.purposeForThread(chat.topic) {
                 VStack(alignment:.leading,spacing:4) {
                     Text("Why this matters").font(.caption.bold()).foregroundStyle(OutpacePalette.teal)
                     Text(purpose).font(.callout).fixedSize(horizontal:false,vertical:true)
@@ -828,9 +819,9 @@ struct CADChatPane: View {
                     .padding(.horizontal,16).padding(.vertical,9).background(OutpacePalette.teal.opacity(0.06)).textSelection(.enabled)
                     .accessibilityIdentifier("chat-thread-purpose")
             }
-            if !fullThread, let sceneControls { sceneControls.id(visibleRun) }
+            if !filesOnly, let sceneControls { sceneControls.id(visibleRun) }
             if rows.isEmpty {
-                Text(fullThread ? "This project has no messages yet." :
+                Text(filesOnly ? "No files have been generated for this project yet." :
                      placementMode ? "What should change? Describe the result or select a part and drag an arrow." :
                      tools?.versionOnly == true ? "No messages for this version." :
                      (chat.customID != nil || chat.topic == "design" && chat.history.designLink != nil) ?
@@ -840,14 +831,14 @@ struct CADChatPane: View {
             } else {
                 ChatTranscript(identity:identity, entries:rows,
                     jump:fresh.contains(targetUpdate ?? "") ? targetUpdate:fresh.first,ticket:targetTicket,references:workflow.key == chat.history.key ? workflow.document.attachments : [], action:openAttachment, toggleReply:expandReply, makeModel:tools?.makeModel, expand:tools?.expand,
-                    reuse:chat.draft.isEmpty && !fullThread ? { chat.draft = $0 } : nil,
+                    reuse:chat.draft.isEmpty && !filesOnly ? { chat.draft = $0 } : nil,
                     choose:{ key, label in
                         chat.prefer(key,label:label,provider:provider,model:selectedModel,
                                     viewing:sameProjectSelection ? visibleRun : nil)
                     })
                     .frame(maxWidth:.infinity,maxHeight:.infinity)
             }
-            if fullThread {
+            if filesOnly {
                 Text("Select a thread on the left to reply.").font(.callout).foregroundStyle(.secondary).padding(14)
             } else {
                 if showDecision, !chat.running, let question = chat.history.questions?.first {

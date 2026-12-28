@@ -103,7 +103,7 @@ Run these from the checkout on a Mac with the preview app. Choose your actual ap
 app="/Applications/Outpace.app"
 export MCCAD_STUDIO_DIR="$HOME/Outpace Studies"
 export MCCAD_STUDIO_TIMINGS="$(mktemp -d)"
-swiftc -swift-version 5 -parse-as-library desktop/Sources/DesignStudio.swift desktop/measure-arrow.swift -o "$MCCAD_STUDIO_TIMINGS/trial"
+swiftc -swift-version 5 -parse-as-library desktop/Sources/DisplayUnits.swift desktop/Sources/DesignStudio.swift desktop/measure-arrow.swift -o "$MCCAD_STUDIO_TIMINGS/trial"
 "$MCCAD_STUDIO_TIMINGS/trial" "$app" explore 0 "$MCCAD_STUDIO_TIMINGS/explore"
 OUTPACE_TEST_COMPACT=1 "$MCCAD_STUDIO_TIMINGS/trial" "$app" explore 0 "$MCCAD_STUDIO_TIMINGS/small"
 "$MCCAD_STUDIO_TIMINGS/trial" "$app" wheel 60 "$MCCAD_STUDIO_TIMINGS/wheel"
@@ -112,11 +112,11 @@ OUTPACE_TEST_COMPACT=1 "$MCCAD_STUDIO_TIMINGS/trial" "$app" explore 0 "$MCCAD_ST
 "$MCCAD_STUDIO_TIMINGS/trial" "$app" custom 12 "$MCCAD_STUDIO_TIMINGS/enclosure"
 printf '%s' '/arrows wheel light diagonal enclosure' | "$app/Contents/MacOS/McCAD" --studio-client arrow_report gpt
 swiftc -swift-version 5 -parse-as-library desktop/verify-arrow.swift -o "$MCCAD_STUDIO_TIMINGS/verify"
-"$MCCAD_STUDIO_TIMINGS/verify" "$app" "$MCCAD_STUDIO_TIMINGS/bundled-demo"
+"$MCCAD_STUDIO_TIMINGS/verify" tests/fixtures/studio "$MCCAD_STUDIO_TIMINGS/arrow-replay"
 unset MCCAD_STUDIO_TIMINGS
 ```
 
-The two explore runs test direct picking, orbit, pan, a preview with depth locked, a crowded lasso, paging, hovering, pin and thumbnail selection, and a compact layout. They save WebKit captures without applying edits. The report command returns a local HTML file and writes `arrow.json` beside it. It verifies the gestures and resulting file hashes against each saved study. The last command checks all 12 views of the replay bundled with the app. The diagonal test adds a fixed −38 mm X offset to the specified Y distance.
+The two explore runs test direct picking, orbit, pan, a preview with depth locked, a crowded lasso, paging, hovering, pin and thumbnail selection, and a compact layout. They save WebKit captures without applying edits. The report command returns a local HTML file and writes `arrow.json` beside it. It verifies the gestures and resulting file hashes against each saved study. The last command checks all 12 views of the archived arrow replay. The diagonal test adds a fixed −38 mm X offset to the specified Y distance.
 
 ## Archived KitBot drivetrain study
 
@@ -154,7 +154,7 @@ From the source checkout with both subscriptions signed in, use empty chat names
 app="/Applications/Outpace.app"
 export MCCAD_STUDIO_DIR="$HOME/Outpace Studies"
 export MCCAD_STUDIO_TIMINGS="$(mktemp -d)"
-swiftc -swift-version 5 -parse-as-library desktop/Sources/DesignStudio.swift desktop/measure-move.swift -o "$MCCAD_STUDIO_TIMINGS/test"
+swiftc -swift-version 5 -parse-as-library desktop/Sources/DisplayUnits.swift desktop/Sources/DesignStudio.swift desktop/measure-move.swift -o "$MCCAD_STUDIO_TIMINGS/test"
 OUTPACE_TEST_REVIEWER=claude "$MCCAD_STUDIO_TIMINGS/test" "$app" move-a gpt "$MCCAD_STUDIO_TIMINGS/move-a" &
 OUTPACE_TEST_REVIEWER=gpt "$MCCAD_STUDIO_TIMINGS/test" "$app" move-b claude "$MCCAD_STUDIO_TIMINGS/move-b" &
 wait
@@ -176,7 +176,7 @@ The preview has no revision number. Its clearance warning uses projected bounds.
 
 ## First five seconds in 0.19.21
 
-The built-in replay uses two concurrent WebKit test windows and the same WCP and REV templates as the preceding trial. The test clicked **Queue** when the WCP layout first passed. It circled the battery on WCP and a module on REV, then undid each mark after five seconds so both chats received identical text without extra input.
+The archived replay uses two concurrent WebKit test windows and the same WCP and REV templates as the preceding trial. The test clicked **Queue** when the WCP layout first passed. It circled the battery on WCP and a module on REV, then undid each mark after five seconds so both chats received identical text without extra input.
 
 | Request | Model | Layout captured | Marker accepted | First CAD | Static pass | Verified STEP | Attempts / saved |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -232,9 +232,20 @@ printf '%s' '/compare trial' | "$app" --studio-client trial gpt
 
 ## Build and verify
 
-Use `desktop/build-mac.sh` for a complete Mac application. The local preview staging script requires a disposable bundle with the Outpace engine runtime. The studio assets and recorded demo ship in `mccad/studio`. Raw vendor STEP files are fetched and hash-checked for live work.
+Use `desktop/build-mac.sh` for a complete Mac application. The local preview staging script requires a disposable bundle with the Outpace engine runtime. The Mac build copies the live editor and its assets from `mccad/studio`. Raw vendor STEP files are fetched and hash-checked for live work.
 
-Run `python -m pytest -q tests/test_studio.py tests/test_studio_arrow.py tests/test_kitbot.py`. To test the WebKit marker over a rendered thread in a local study, build `swiftc -swift-version 5 -parse-as-library desktop/Sources/DesignStudio.swift desktop/verify-studio.swift -o /tmp/verify-studio`, then run `/tmp/verify-studio "/Applications/Outpace.app" trial /tmp/view.png` with `MCCAD_STUDIO_DIR` pointing to that study. The UI check reads history through the app and creates an unsent local marker. It requires an existing exported revision. It also checks that a second pointer cannot corrupt an active stroke and that saved preview marks can be restored. The inspection-only example above does not generate one.
+Keep the four historical recordings in [tests/fixtures/studio](../tests/fixtures/studio/), outside the Mac app. Open any HTML file in that directory for offline playback. To check the recordings and capture the 12 arrow views and 10 motion views on a Mac, run the following commands from the repository root. These checks use local files and require no model account.
+
+```sh
+python -m pytest -q tests/test_studio*.py tests/test_kitbot.py
+captures=$(mktemp -d)
+for replay in arrow move; do
+    swiftc -swift-version 5 -parse-as-library "desktop/verify-$replay.swift" -o "$captures/verify-$replay"
+    "$captures/verify-$replay" tests/fixtures/studio "$captures/$replay"
+done
+```
+
+To test the WebKit marker over a rendered thread in a local study, build `swiftc -swift-version 5 -parse-as-library desktop/Sources/DisplayUnits.swift desktop/Sources/DesignStudio.swift desktop/verify-studio.swift -o /tmp/verify-studio`, then run `/tmp/verify-studio "/Applications/Outpace.app" trial /tmp/view.png` with `MCCAD_STUDIO_DIR` pointing to that study. The UI check reads history through the app and creates an unsent local marker. It requires an existing exported revision. It also checks that a second pointer cannot corrupt an active stroke and that saved preview marks can be restored. The inspection-only example above does not generate one.
 
 ## Reproduce the timed test
 
@@ -244,7 +255,7 @@ Compile the test user from the source checkout. Use new conversation names and a
 app="/Applications/Outpace.app"
 export MCCAD_STUDIO_DIR="$HOME/Outpace Studies"
 export MCCAD_STUDIO_TIMINGS="$(mktemp -d)"
-swiftc -swift-version 5 -parse-as-library desktop/Sources/DesignStudio.swift desktop/measure-studio.swift -o "$MCCAD_STUDIO_TIMINGS/trial"
+swiftc -swift-version 5 -parse-as-library desktop/Sources/DisplayUnits.swift desktop/Sources/DesignStudio.swift desktop/measure-studio.swift -o "$MCCAD_STUDIO_TIMINGS/trial"
 "$MCCAD_STUDIO_TIMINGS/trial" "$app" test-gpt gpt "$MCCAD_STUDIO_TIMINGS/test-gpt" &
 "$MCCAD_STUDIO_TIMINGS/trial" "$app" test-opus claude "$MCCAD_STUDIO_TIMINGS/test-opus" &
 wait

@@ -44,15 +44,6 @@ extension OperatingReview.Limit {
         lines.append(source)
         return lines.joined(separator:"\n")
     }
-    var symbol:String {
-        switch kind {
-        case "height","target_height": "arrow.up.and.down"
-        case "width": "arrow.left.and.right"
-        case "diameter": "circle.dashed"
-        case "slope": "angle"
-        default: "scope"
-        }
-    }
 }
 
 extension OperatingReview {

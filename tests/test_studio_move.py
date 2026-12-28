@@ -124,11 +124,11 @@ def test_relative_motion_rejects_stale_origin(marked):
         move.propose(marked, request(marked, "Move it 0 mm right."))
 
 
-def test_bundled_motion_replay():
+def test_archived_motion_replay():
     import json
     from pathlib import Path
 
-    page = Path(move.__file__).with_name("move-recorded.html").read_text()
+    page = (Path(__file__).parent / "fixtures/studio/move-recorded.html").read_text()
     runs = json.loads(page.split("const runs=", 1)[1].split(";\n", 1)[0])
     assert {r["reviewer"] for r in runs} == {"gpt-6.3-astra", "claude-opus-5-5"}
     for r in runs:

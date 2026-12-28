@@ -96,11 +96,11 @@ final class OutpaceWorkspace: StudioWorkspace {
         enlargedVisual = nil
         result = link
     }
-    enum ChatView { case topic, all, files }
+    enum ChatView { case topic, files }
     @Published var chatView: ChatView = .topic {
         didSet { if chatView != oldValue { enlargedVisual = nil; result = nil } }
     }
-    var allMessages: Bool { chatView != .topic }
+    var filesOnly: Bool { chatView == .files }
     @Published var versionOnly = false
     @Published var guideOpen = true
     @Published var partsList = false
@@ -263,7 +263,6 @@ struct ReviewWindow: View {
         switch workspace.page {
         case .design: return standaloneResult == nil ? WorkspacePanel.allCases : [.files, .design, .checks, .make]
         case .assembly: return WorkspacePanel.placementPanels
-        default: return [.files]
         }
     }
     @StateObject private var placementWorkflow = WorkflowState()
@@ -328,7 +327,7 @@ struct ReviewWindow: View {
     private var changeFeed: PanelFeed? {
         let reading:String? = workspace.partsList ? nil : workspace.page == .assembly ? (workspace.placementChat.customID ?? workspace.panel?.id) :
             (chatWorkspace ? chat.topic:workspace.panel?.id)
-        var feed = PanelFeed(scope:selectedFile,panel:workspace.chatView == .files ? nil : reading)
+        var feed = PanelFeed(scope:selectedFile,panel:workspace.filesOnly ? nil : reading)
         if workspace.page == .assembly {
             guard workspace.openingTitle == nil, let info = workspace.inspection else { return nil }
             feed.assembly(info, workspace: workspace)
@@ -461,7 +460,6 @@ struct ReviewWindow: View {
             switch workspace.page {
             case .assembly: return workspace.undoPlacement()
             case .design: return state.undoOffset()
-            default: return false
             }
         })
         .disabled(purging)
@@ -783,7 +781,7 @@ struct ReviewWindow: View {
     }
 
     private var chatStart:Bool {
-        chat.topic == "design" && !workspace.allMessages && !workspace.details &&
+        chat.topic == "design" && !workspace.filesOnly && !workspace.details &&
         standaloneResult == nil && state.active == nil && !workspace.drawingMode && !chat.running &&
         chat.history.showsFirstMessage(workflow.document, activity:conversationActivity)
     }
@@ -844,7 +842,7 @@ struct ReviewWindow: View {
                 }
             } trailing: {
                 VStack(spacing:0) {
-                    let diagram = workspace.placementChat.topic == "electrical" && !workspace.drawingMode && !workspace.allMessages
+                    let diagram = workspace.placementChat.topic == "electrical" && !workspace.drawingMode && !workspace.filesOnly
                     if diagram {
                         CanvasTabs(model:"Shared CAD",topic:"Diagram",detail:detailTab,
                                    current:workspace.canvasPage == .detail && detailTab == nil ? .topic : workspace.canvasPage) {
@@ -880,10 +878,6 @@ struct ReviewWindow: View {
                 }
             }
             .workspacePage(workspace.page == .assembly)
-            if workspace.hasDrivetrain {
-                DesignStudio(measures: measures, workspace: workspace).workspacePage(workspace.page == .drivetrain)
-            }
-            if workspace.hasTrials { KitBotLab().workspacePage(workspace.page == .trials) }
         }
     }
 
@@ -985,7 +979,7 @@ struct ReviewWindow: View {
     @State private var testTurn:String?
     private var checkSession:CheckSession? {
         guard chatWorkspace, !workspace.details, !workspace.drawingMode, !reviewingHistory,
-              !workspace.allMessages, state.comparison == nil,
+              !workspace.filesOnly, state.comparison == nil,
               workspace.panel != .simulate || motionOptions.isEmpty else {return nil}
         return CheckSession(chat.history,topic:chat.topic,run:state.active?.id,requested:testTurn)
     }
@@ -997,7 +991,7 @@ struct ReviewWindow: View {
     }
 
     private func separatePage(_ session:CheckSession?) -> String? {
-        if chatWorkspace && workspace.panel == .electrical && !workspace.drawingMode && !workspace.allMessages {
+        if chatWorkspace && workspace.panel == .electrical && !workspace.drawingMode && !workspace.filesOnly {
             return "Diagram"
         }
         if session != nil {return chat.topic=="checks" ? "Test results" : "Motion checks"}
@@ -1151,8 +1145,6 @@ struct ReviewWindow: View {
         switch workspace.page {
         case .design: return standaloneResult?.title ?? (chat.noSelection ? "Projects" : chat.history.projectName)
         case .assembly: return workspace.openingTitle ?? workspace.assemblyName
-        case .drivetrain: return "Drivetrain study"
-        case .trials: return "KitBot benchmarks"
         }
     }
 
@@ -1550,7 +1542,6 @@ struct ReviewWindow: View {
         case .design:
             if let item = standaloneResult { return "result/" + item.id }
             return chat.history.project + "/" + chat.history.key.branch
-        default: return ""
         }
     }
 
@@ -2064,7 +2055,7 @@ struct ReviewWindow: View {
         .sheet(item:$copyingGroup) { group in
             NewDesignThread(parent:chat.history,item:state.active,selection:group.title,initialKind:.subsystem,
                 existingTitles:Set(chat.projects.filter { $0.link?.parent == chat.history.key }.map(\.title)),
-                groups:linkedSubsystems.count >= 2 ? linkedSubsystems : []) { kind,title,run,_,seed in
+                groups:AssemblyGroup.forPicker(linkedSubsystems)) { kind,title,run,_,seed in
                     guard state.contents.groups.contains(group) else {
                         throw ReviewError.invalid("The group changed. Reopen the design before copying.")
                     }
@@ -2074,7 +2065,7 @@ struct ReviewWindow: View {
         .sheet(item:$addingDesign) { startingKind in
             NewDesignThread(parent:chat.history,item:state.active,selection:productSelection,initialKind:startingKind,
                 existingTitles:Set(chat.projects.filter { $0.link?.parent == chat.history.key }.map(\.title)),
-                groups:linkedSubsystems.count >= 2 ? linkedSubsystems : [],create:createDesign)
+                groups:AssemblyGroup.forPicker(linkedSubsystems),create:createDesign)
         }
     }
 
@@ -2109,7 +2100,7 @@ struct ReviewWindow: View {
     // A planning chat shares the brief. Only editable copies have a CAD revision
     // that can be checked in Final assembly.
     private var planSubsystem: ((String) throws -> Void)? {
-        guard workspace.panel != .files, !workspace.allMessages, chat.currentTopic == .design,
+        guard workspace.panel != .files, !workspace.filesOnly, chat.currentTopic == .design,
               !reviewingHistory, canSwitchVersion, canChangeDesign, !chat.noSelection,
               chat.history.designLink == nil, chat.history.subsystemIdeas?.isEmpty == false,
               chat.history.revision == nil, chat.history.options.isEmpty, guideItem == nil,
@@ -2125,7 +2116,7 @@ struct ReviewWindow: View {
     }
 
     private var assemblyChatContext: AssemblyChatContext? {
-        guard workspace.panel != .files, !workspace.allMessages, chat.currentTopic == .design,
+        guard workspace.panel != .files, !workspace.filesOnly, chat.currentTopic == .design,
               !reviewingHistory, canSwitchVersion, !purging, !chat.noSelection,
               let item = guideItem, let revision = item.revision,
               (state.model?.names.count ?? 0) > 1 else { return nil }
@@ -2714,7 +2705,7 @@ struct ReviewWindow: View {
                 }
             }
         }
-        guard !workspace.drawingMode, !workspace.allMessages, workspace.panel != .files,
+        guard !workspace.drawingMode, !workspace.filesOnly, workspace.panel != .files,
               !reviewingHistory, workflow.key == chat.history.key else { return nil }
         let topic=chat.currentTopic
         let doc=workflow.document
@@ -2793,7 +2784,7 @@ struct ReviewWindow: View {
     }
 
     private var sectionSuggestion:ChatFocus? {
-        guard !workspace.drawingMode, !workspace.allMessages, workspace.panel != .files,
+        guard !workspace.drawingMode, !workspace.filesOnly, workspace.panel != .files,
               !reviewingHistory, workflow.key == chat.history.key else { return nil }
         let topic=chat.currentTopic
         if canOfferIntake, canGenerate, workflow.document.review == nil,
@@ -2829,13 +2820,13 @@ struct ReviewWindow: View {
         let versions = chatVersions
         return ChatWorkspace(returnToCurrent:{ showChatProject(); workspace.navigate(.design) },
             versions:versions,current:Set(versions.filter(isCurrent).map(\.id)),canSwitch:canSwitchVersion,
-            switchTo:switchVersion,allMessages:workspace.allMessages,versionOnly:workspace.versionOnly,
+            switchTo:switchVersion,versionOnly:workspace.versionOnly,
             openTopic:{ target in
                 if target == .assembly { guideVisit = UUID() }
                 if target == .environment { showEnvironment() }
                 else if target == .options { showOptions() }
                 else { workspace.navigate(target,details:target == .purchasing && pricingRun != nil) }
-            }, filesOnly:workspace.chatView == .files,
+            }, filesOnly:workspace.filesOnly,
             makeModel:state.model,openExport:openExport,
             viewMaterials:{ returningFile = nil; materialFocus += 1; workspace.navigate(.make) },
             openMake:{ plan in returningFile = nil; materialFocus = 0; chosenPlan = plan; workspace.navigate(.make) },

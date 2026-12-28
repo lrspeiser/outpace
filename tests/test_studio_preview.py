@@ -133,8 +133,8 @@ def test_no_replay_from_mismatched_annotation(tmp_path):
         early.capture(tmp_path, 0, {"at": 0}, {"ink": [], "preview": {"key": "one"}}, event)
 
 
-def test_bundled_first_five():
-    page = Path(preview.__file__).with_name("first5-recorded.html").read_text()
+def test_archived_first_five():
+    page = (Path(__file__).parent / "fixtures/studio/first5-recorded.html").read_text()
     lanes = json.loads(page.split("const lanes=", 1)[1].split(";\n", 1)[0])
     assert len(lanes) == 2
     for pair in lanes:

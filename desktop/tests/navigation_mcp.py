@@ -132,7 +132,7 @@ async def check(app, root, clicks):
                 single = await call("user_click", x=x, y=y)
                 assert single.get("clipboardBytes", 0) > 0
             copied = await call("user_copy_transcript")
-            assert not copied["allMessages"] and copied["selectedLength"] > 0
+            assert not copied["filesOnly"] and copied["selectedLength"] > 0
             assert copied["copyCount"] == copied["transcriptCount"]
             print("Copy", copied["clipboardBytes"], flush=True)
             # The isolated host has one project. Only saved conversations are

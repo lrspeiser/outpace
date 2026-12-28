@@ -15,10 +15,9 @@ struct AssemblyGroup: Identifiable, Equatable {
     let title: String
     let versions: [AssemblyVersion]
 
-    static func available(parent: CADProjectKey, solids: Int, projects: [CADChatProject],
-                          items: [ReviewItem], hidden: Set<String>) -> [Self] {
-        let groups = linked(parent:parent,solids:solids,projects:projects,items:items,hidden:hidden)
-        return groups.count >= 2 ? groups : []
+    // Chat can continue a single subsystem. The final assembly picker needs two.
+    static func forPicker(_ groups: [Self]) -> [Self] {
+        groups.count >= 2 ? groups : []
     }
 
     static func linked(parent: CADProjectKey, solids: Int, projects: [CADChatProject],

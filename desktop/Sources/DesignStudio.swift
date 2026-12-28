@@ -4,7 +4,7 @@ import WebKit
 
 // Window routing only. Each editor retains its own draft while another is visible.
 enum OutpacePage: String, Hashable {
-    case design, assembly, drivetrain, trials
+    case design, assembly
 }
 
 struct AssemblyLink: Identifiable {
@@ -18,12 +18,8 @@ class StudioWorkspace: ObservableObject {
         didSet {
             if page == .design { rememberFile(nil) }
             if page == .assembly, openingTitle == nil, let assemblyID { rememberFile(assemblyID) }
-            if page == .drivetrain { hasDrivetrain = true }
-            if page == .trials { hasTrials = true }
         }
     }
-    @Published var hasDrivetrain = false
-    @Published var hasTrials = false
     @Published var assemblyName = "Assembly"
     @Published var recent: [AssemblyLink] = []
     @Published var assemblyID: String?
@@ -81,7 +77,6 @@ class StudioWorkspace: ObservableObject {
     }
     @Published var problem: String?
     @Published var storageRevision = 0
-    var hasAssembly: Bool { assemblyID != nil }
     var isOpening: Bool { (!initialising && busy) || pending != nil || openingTitle != nil }
 
     init() {
@@ -152,16 +147,6 @@ class StudioWorkspace: ObservableObject {
             ?? (op == "sample" ? "Sample enclosure" : "FIRST KitBot 2026")
         pending = message
         page = .assembly
-    }
-
-    func openKitBot() {
-        if assemblyName=="FIRST KitBot 2026", hasAssembly, !isOpening {page = .assembly;return}
-        if initialising {request("latestKitBot");return}
-        if let board = recent.first(where: { $0.title == "FIRST KitBot 2026" }) {
-            request("resume", id:board.id)
-        } else {
-            request("kitbot")
-        }
     }
 }
 
@@ -235,12 +220,8 @@ struct DesignStudio: NSViewRepresentable {
             if message["ready"] as? Bool == true {
                 ready=true
                 workspace.initialising = false
-                if workspace.pending?["op"] == "latestKitBot" {
-                    workspace.pending = nil
-                    workspace.openingTitle = nil
-                    workspace.openKitBot()
-                } else if let request = workspace.pending, request["op"] == "resume",
-                          !workspace.recent.contains(where: { $0.id == request["id"] }) {
+                if let request = workspace.pending, request["op"] == "resume",
+                   !workspace.recent.contains(where: { $0.id == request["id"] }) {
                     workspace.pending = nil
                     workspace.failedOpening("The saved STEP is unavailable. Open it again from Projects.")
                 }
@@ -342,11 +323,6 @@ struct DesignStudio: NSViewRepresentable {
                 } else { reply(id,["changed":false]) }
                 return
             }
-            if action=="recording" || action=="first5" || action=="moveDemo" {
-                let path=AppPaths.engine.appendingPathComponent(action=="moveDemo" ? "mccad/studio/move-recorded.html" : action=="first5" ? "mccad/studio/first5-recorded.html" : "mccad/studio/recorded.html")
-                if FileManager.default.fileExists(atPath:path.path) { NSWorkspace.shared.open(path) }
-                reply(id,[:]);return
-            }
             if action=="files" {
                 let folder=storage.appendingPathComponent("chats").appendingPathComponent(thread)
                 if let name=m["revisionFolder"] as? String,
@@ -356,11 +332,6 @@ struct DesignStudio: NSViewRepresentable {
                         NSWorkspace.shared.activateFileViewerSelecting([file])
                     } else { reply(id,["error":"The STEP file is no longer in this revision folder."]);return }
                 } else { NSWorkspace.shared.open(folder) }
-                reply(id,[:]);return
-            }
-            if action=="arrowDemo" {
-                let path=AppPaths.engine.appendingPathComponent("mccad/studio/arrow-recorded.html")
-                if FileManager.default.fileExists(atPath:path.path) { NSWorkspace.shared.open(path) }
                 reply(id,[:]);return
             }
             if action=="assemblyFile" {

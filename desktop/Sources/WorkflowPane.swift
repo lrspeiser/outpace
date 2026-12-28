@@ -26,18 +26,6 @@ enum WorkflowTab: String, CaseIterable, Identifiable {
         }
     }
 
-    var icon: String {
-        switch self {
-        case .brief: "map"
-        case .model: "cube"
-        case .concepts: "square.on.square"
-        case .cad: "checkmark.shield"
-        case .electrical: "bolt.horizontal.circle"
-        case .parts: "shippingbox"
-        case .release: "folder"
-        case .history: "clock.arrow.circlepath"
-        }
-    }
 }
 
 struct WorkflowPane: View {

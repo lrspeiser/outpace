@@ -49,6 +49,10 @@ def main():
     action = request.pop("action")
     if action == "desktop_sign_out" and request.get("confirm") is True:
         result = desktop_sign_out()
+    elif action == "examples":
+        from .example_gallery import gallery
+
+        result = gallery(request)
     elif action == "project_connections":
         from .project_sources import configure
 

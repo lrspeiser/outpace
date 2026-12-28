@@ -60,6 +60,11 @@ rm -f "$site/.installed"
 rsync -a --exclude '__pycache__' "$repo/mccad/" "$engine/mccad/"
 # Include the native Pymunk bridge in the same signing pass as the interpreter.
 PYTHONPATH="$engine:$site" "$python_binary" -B -P -s "$repo/desktop/pack-solver.py" "$engine"
+# The live catalog can grow independently. Ship the original three for offline use.
+mkdir -p "$engine/examples/gallery" "$engine/examples/robot-trial/results" "$engine/website/assets"
+cp "$repo/examples/gallery/catalog.json" "$engine/examples/gallery/"
+cp "$repo/examples/robot-trial/results/"{first-design,stiffer-platform}.zip "$engine/examples/robot-trial/results/"
+cp -c "$resources/Daylight-kit.zip" "$engine/website/assets/daylight-kit.zip"
 rsync -a --exclude "__pycache__" "$repo/grotto_sdk/" "$engine/grotto_sdk/"
 if [[ -n "${MCCAD_MAC_SIGN_ID:-}" || -n "${GROTTO_LINK_DIR:-}" ]]; then
     bash "$repo/desktop/install-sharing.sh" "$engine"

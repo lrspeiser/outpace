@@ -278,6 +278,7 @@ struct FirstRunScreen: View {
     var dismiss: (() -> Void)? = nil
     var initial: ChatDestination? = nil
     @StateObject var setup = FirstRunConnection()
+    @State private var examples = false
     private let resuming = ChatDestination.signedOut
     @State private var advanced = false
     private let accent = OutpacePalette.teal
@@ -300,9 +301,11 @@ struct FirstRunScreen: View {
                 }
                 if dismiss == nil {
                     HStack {
-                        Label("Sample project",systemImage:"lamp.desk").font(.headline)
-                        Text("Explore the wiring, PCB and printable parts without signing in.").foregroundStyle(.secondary)
+                        Label("Examples",systemImage:"square.grid.2x2").font(.headline)
+                        Text("Explore a complete project without signing in.").foregroundStyle(.secondary)
                         Spacer()
+                        Button("Browse examples…") { examples = true }
+                            .accessibilityIdentifier("first-run-examples")
                         Button("Open Daylight lamp…") { DaylightExample.show() }
                             .accessibilityIdentifier("first-run-daylight")
                     }.padding(12).background(accent.opacity(0.10),in:RoundedRectangle(cornerRadius:10))
@@ -337,6 +340,7 @@ struct FirstRunScreen: View {
         }
         .background(RadialGradient(colors:[accent.opacity(0.065),.clear],center:.top,startRadius:0,endRadius:570))
         .background(OutpacePalette.surface)
+        .sheet(isPresented:$examples) { ExampleGallery(request:ExampleQuery()) }
         .onAppear { setup.select(initial ?? .codex) }
         .onDisappear { setup.cancel() }
         .onReceive(Timer.publish(every:0.55,on:.main,in:.common).autoconnect()) { _ in

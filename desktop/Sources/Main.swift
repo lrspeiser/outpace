@@ -139,6 +139,10 @@ struct WorkspaceCommands: Commands {
         CommandGroup(replacing:.newItem) {
             Button("New Project") { open(id:"outpace");workspace.newFile += 1 }.keyboardShortcut("n")
             Button("Open CAD…") { open(id:"outpace");workspace.openFile += 1 }.keyboardShortcut("o")
+            Button("Example Projects…") {
+                open(id:"outpace")
+                workspace.sketchChat?.exampleQuery = ExampleQuery()
+            }
             Button("Auto-dimming Lamp Example…") { DaylightExample.show() }
         }
     }

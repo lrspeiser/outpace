@@ -183,6 +183,10 @@ struct CADChatPane: View {
         var result = entries.compactMap { entry -> TranscriptEntry? in
             switch entry {
             case .local(let message):
+                if message.exampleFolder != nil {
+                    return TranscriptEntry(id:entry.id,author:"Outpace · Example project",text:message.text,
+                        literal:true,button:"Show example files",buttonID:"show-example-files")
+                }
                 let label = filesOnly ? chat.history.titleForChat(message.topicID) + "  ·  " : ""
                 let version = versionTag(message.cadRun).map { "  ·  " + $0 } ?? ""
                 // Project a post into its originating conversation at the same timestamp.
@@ -399,6 +403,16 @@ struct CADChatPane: View {
         guard let entry = thread.first(where: { $0.id == id }) else { return }
         switch entry {
         case .local(let message):
+            if let path = message.exampleFolder {
+                let root = AppPaths.workspace.deletingLastPathComponent().appendingPathComponent("Outpace Examples")
+                let folder = root.appendingPathComponent(path).resolvingSymlinksInPath()
+                var directory: ObjCBool = false
+                if folder.path.hasPrefix(root.resolvingSymlinksInPath().path + "/"),
+                   FileManager.default.fileExists(atPath:folder.path,isDirectory:&directory),directory.boolValue {
+                    NSWorkspace.shared.activateFileViewerSelecting([folder])
+                }
+                return
+            }
             if message.topicID != chat.topic, chat.history.customName(message.topicID) != nil {
                 openCustom?(message.topicID)
                 return
@@ -483,12 +497,21 @@ struct CADChatPane: View {
         return ["cad-chat-send",design.project,design.branch,chat.topic,visibleRun ?? "-"].joined(separator:"/")
     }
 
+    private var exampleRequest: ExampleQuery? {
+        guard !placementMode, !queueing, pendingTask == nil else { return nil }
+        return ExampleQuery.request(chat.draft)
+    }
+
     private var canSend: Bool {
-        !reviewingHistory && (!placementMode || chat.placement != nil) && (canStartTurn || chat.running) && !workflow.busy && chat.draft.utf8.count <= ChatComposer.maxBytes && !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !reviewingHistory && (!placementMode || chat.placement != nil) && (canStartTurn || chat.running || exampleRequest != nil) && !workflow.busy && chat.draft.utf8.count <= ChatComposer.maxBytes && !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private func send() {
         guard canSend else { return }
+        if let query = exampleRequest {
+            chat.exampleQuery = query
+            return
+        }
         if !placementMode, !queueing, pendingTask == nil,
            let link=ProjectConnections.directGitHubSource(chat.draft) {
             reviewFiles(fromComposer:true,link:link)
@@ -638,7 +661,7 @@ struct CADChatPane: View {
                     .font(.callout.weight(.medium)).foregroundStyle(OutpacePalette.teal)
             }.buttonStyle(.plain).help("Change provider or connect another app").accessibilityIdentifier("connected-client")
             Text("What do you want to build?").font(.system(size:29,weight:.semibold))
-            Text("Describe the goal. Compare ideas, check the fit and prepare parts to make.")
+            Text("Describe your idea or ask “Show me an example of a project.”")
                 .foregroundStyle(.secondary).multilineTextAlignment(.center)
             VStack(spacing:0) {
                 if let error=chat.error {
@@ -1084,6 +1107,7 @@ struct CADChatPane: View {
                                             run: visibleRun, destination: destination)
         let hint = chat.draft.isEmpty ? suggestion : nil
         let shortcut = suggestion?.matches(acceptedSuggestion, draft: chat.draft) == true ? suggestion?.title : nil
+        let examples = exampleRequest != nil
         let submit: () -> Void = {
             guard shortcut != nil, let perform = focus?.perform else { send(); return }
             guard !chat.running, let suggestion, suggestion.matches(acceptedSuggestion, draft: chat.draft),
@@ -1220,7 +1244,7 @@ struct CADChatPane: View {
                 if chat.canStop {
                     Button("Stop", systemImage: "stop.fill") { chat.stop() }
                 }
-                Button(shortcut ?? (chat.canSteer ? "Reply now" : queueing ? "Queue" : "Send"),
+                Button(shortcut ?? (examples ? "Show examples" : chat.canSteer ? "Reply now" : queueing ? "Queue" : "Send"),
                        systemImage: shortcut != nil ? "return" : (queueing && !chat.canSteer ? "text.badge.plus" : "arrow.up"),
                        action: submit)
                     .accessibilityIdentifier(sendControlID)
@@ -1228,7 +1252,8 @@ struct CADChatPane: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(shortcut == nil && (!canSend || ((pendingTask != nil || chat.running) && !ChatHandoff.webHosts(chat.draft).isEmpty)))
                     .help(shortcut.map { $0 + ". Edit the draft to send a different request." } ??
-                          "Send shares relevant chat, references and CAD context with " + provider.title + ".")
+                          (examples ? "Browse public projects. Your question stays on this Mac." :
+                           "Send shares relevant chat, references and CAD context with " + provider.title + "."))
             }.controlSize(.small)
         }.padding(12)
             .onChange(of:chat.draft) { _,value in

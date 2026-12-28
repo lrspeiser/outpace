@@ -4,6 +4,12 @@
 
 These examples span several releases. Each replay or dataset shows a specific build, geometry, inputs and assumptions. Check the linked guide for the required software and any vendor assets.
 
+## Open a teaching project
+
+In Design chat, ask **Show me an example of a project** or **Show me a wiring example**. Choose **Open a local copy** to start a separate project with its assembly, teaching notes and a read-only connection to its downloaded files. Use **Show example files** to inspect the complete kit. You can also use **File → Example Projects…** or **Browse examples…** on first run. The first-run viewer works without signing into a provider.
+
+[Browse the public examples or add a new one](examples/gallery/README.md). The Daylight walkthrough that rebuilds a fixed template in stages is separate from loading the finished example.
+
 ## Drawing and 3D CAD
 
 [Edit three linked views and a centered bore](examples/milestones/94-linked-dimensions.mp4) · [Reopen a STEP and retrieve its markup](examples/milestones/95-step-and-mcp.mp4) · [Run the MCP example](docs/sketch-chat.md#build-and-edit-locally) · [First saved STEP](examples/sketch-chat/constraint-resized.step) · [Final STEP](examples/sketch-chat/constraint-finish.step)

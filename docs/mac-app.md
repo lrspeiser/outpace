@@ -16,6 +16,10 @@ Use the paperclip under chat → **Attach reference…** to add a PDF. Ask about
 
 An agent can [identify geometric patterns](mechanisms.md), make a dimensioned video and open the isolated bodies with `viewer_open`. The model retains its original placements.
 
+## Explore an example
+
+Choose **Browse examples…** on first launch or **File → Example Projects…** later. In Design chat, try **Show me an example of a project** or **Show me a wiring example**. This opens the [public example catalog](../examples/gallery/README.md). Select **Open a local copy** for a separate project with a reference assembly, lessons and a read-only connection to the downloaded kit. Use **Show example files** to find the complete files on your Mac.
+
 ## Share a native project
 
 In 0.19.106 and later choose **Projects → … → Share project… → Whole project** to send your saved conversations, checks and previews to a private project, even before approving CAD. Review the attachment and sync choices. Invite a teammate under **Access**. Use **GitHub projects** on both Macs to set up personal sync or approve individual Macs manually. Distributed studies are a separate opt-in. [Sharing, device approval and compute](distribution-sharing.md#share-a-native-project-in-outpace-01935)

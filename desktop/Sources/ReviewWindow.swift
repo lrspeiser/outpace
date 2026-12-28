@@ -698,6 +698,23 @@ struct ReviewWindow: View {
                 received:showSharedResult, joining:workspace.joinShared,startReview:openSyncReview)
         }
         .sheet(isPresented: $workspace.showLibraries) { LibraryManager() }
+        .sheet(item:$chat.exampleQuery) { request in
+            ExampleGallery(request:request,
+                ready:canSwitchProject && libraryReady && !syncingProject && !workspace.preview,
+                open:{ item,copy in
+                guard canSwitchProject, libraryReady, !syncingProject, !workspace.preview else {
+                    throw ReviewError.invalid("Finish the current operation before opening a project.")
+                }
+                try chat.openExample(item,copy:copy,request:request)
+                state.refresh(followResults:false)
+                workspace.page = .design
+                workspace.navigate(.design)
+                chatOnly = false
+                showingTrash = false
+                projectsExpanded = true
+                showChatProject()
+            })
+        }
         .sheet(item: $workspace.removal) { EmptyTrashConfirmation(removal: $0) }
         .sheet(isPresented: $versionsOpen) {
             ProjectVersions(project:chat.history.project) { key in
@@ -1174,6 +1191,10 @@ struct ReviewWindow: View {
         let item = (current?.editableProject == key.project || (current?.validationTab != nil && current?.projectID == key.project)) && current?.branch == key.branch
             && (current?.revision == chat.history.revision || state.validation?.robots != nil) ? current : project?.item
         let preview = chat.history.restoredPreview(in: state.options)
+        let exampleRun = chat.history.messages.first(where: { $0.exampleFolder != nil })?.cadRun
+        let example = chat.history.revision == nil && exampleRun != nil ? state.options.first {
+            $0.id == exampleRun && $0.projectID == key.project && $0.branch == key.branch
+        } : nil
         let study = chat.history.flowStudies?.last
         let checkpoint = state.options.first {
             $0.id == study?.checkpoint?.id && $0.projectID == key.project && $0.branch == key.branch
@@ -1185,7 +1206,7 @@ struct ReviewWindow: View {
             state.showProject(key, item:linkedItem(selected.id))
             showSituation = false
         } else {
-            state.showProject(key, item:preview ?? item ?? checkpoint)
+            state.showProject(key, item:preview ?? item ?? checkpoint ?? example)
             if let focus = chat.history.designLink?.focus, state.model?.names.contains(focus) == true {
                 state.select(focus)
                 partCardOpen = true

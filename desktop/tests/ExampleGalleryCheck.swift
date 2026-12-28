@@ -1,0 +1,115 @@
+import AppKit
+import SwiftUI
+
+/// Run in an isolated app so --workflow uses the bundled interpreter.
+@main @MainActor enum ExampleGalleryCheck {
+    static func main() {
+        guard CommandLine.arguments.dropFirst().first == "--verify-examples" else {
+            Main.main()
+            return
+        }
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.accessory)
+        Task {
+            do {
+                try await verify()
+                print("PASS")
+                exit(0)
+            } catch {
+                print("FAIL \(error)")
+                exit(1)
+            }
+        }
+        NSApp.run()
+    }
+
+    static func checkComposer(_ chat:CADChatState) async throws {
+        let window = NSWindow(contentRect:NSRect(x:0,y:0,width:800,height:620),
+                              styleMask:[.titled],backing:.buffered,defer:false)
+        let pane = CADChatPane(chat:chat,active:nil,part:nil,edge:nil,visibleRun:nil,
+            select:{ _,_ in },engineering:EngineeringState(),openProjectSection:{ _ in },
+            activity:[],workflow:WorkflowState(),reviewingHistory:false,firstMessage:true)
+        window.contentView = NSHostingView(rootView:pane)
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        chat.draft = "Show me an example of a project"
+        try await Task.sleep(nanoseconds:350_000_000)
+        func editor(_ view:NSView) -> CADPromptTextView? {
+            if let field = view as? CADPromptTextView { return field }
+            for child in view.subviews {
+                if let field = editor(child) { return field }
+            }
+            return nil
+        }
+        guard let field = editor(window.contentView!), field.string == chat.draft,
+              let enter = NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:0,
+                windowNumber:window.windowNumber,context:nil,characters:"\r",
+                charactersIgnoringModifiers:"\r",isARepeat:false,keyCode:36)
+        else { throw ReviewError.invalid("Composer unavailable") }
+        field.keyDown(with:enter)
+        guard chat.exampleQuery?.draft == chat.draft, !chat.running else {
+            throw ReviewError.invalid("Example request did not route locally")
+        }
+        chat.exampleQuery = nil
+        print("Return in the native composer routed to examples without a model turn")
+    }
+
+    static func verify() async throws {
+        let request = ExampleQuery.request("Show me an example of a project")!
+        for message in ["Build an example project", "Edit my example project", "Show me this project",
+                        "Show me an example of how to wire this motor", "Show me an example and delete my project",
+                        "Use the Daylight lamp template. Build the base with the board, dial and display.",
+                        "Show me an example on https://example.org"] {
+            precondition(ExampleQuery.request(message) == nil, message)
+        }
+        let bytes = try await DesktopWorkflowCommand.run(["action":"examples","operation":"list"])
+        let catalog = try JSONDecoder().decode(ExampleIndex.self, from:bytes)
+        print("Catalog", catalog.source, catalog.projects.count)
+        for (input,expected) in [("Show me a wiring example", "daylight"),
+                                 ("Can I see a sample robot project?", "cargo-robot"),
+                                 ("Show me an example of a project about stiffness", "stiffer-platform")] {
+            let query = ExampleQuery.request(input)!
+            precondition(catalog.ranked(for:query).first?.id == expected, input)
+        }
+        let chat = CADChatState()
+        try await checkComposer(chat)
+        let state = ReviewState()
+        let library = CADChatLibrary(workspace:AppPaths.workspace)
+        chat.draft = "Preserve this unfinished request"
+        let original = chat.history.key
+        var keys = Set<CADProjectKey>()
+        for item in catalog.projects.filter({["daylight","cargo-robot","stiffer-platform"].contains($0.id)}) {
+            let requestData: JSONObject = ["action":"examples","operation":"open","id":item.id,"sha256":item.sha256]
+            let result = try await DesktopWorkflowCommand.run(requestData)
+            let copy = try JSONDecoder().decode(ExampleCopy.self,from:result)
+            try chat.openExample(item,copy:copy,request:request)
+            let key = chat.history.key
+            precondition(key != original && keys.insert(key).inserted)
+            precondition(chat.history.messages.first?.text.contains(item.prompt) == true)
+            precondition(chat.history.messages.first?.isDialogue == false)
+            precondition(library.active?.key == key)
+            let connection = try await ProjectConnections.run("list",for:key)
+            precondition(connection.sources.count == 1)
+            state.refresh(followResults:false)
+            guard let model = state.options.first(where:{$0.id == copy.run && $0.projectID == key.project}) else {
+                throw ReviewError.invalid("Missing example model")
+            }
+            state.showProject(key,item:model)
+            precondition(state.active?.id == copy.run && state.model?.names.isEmpty == false, state.problem ?? "Missing scene")
+            precondition(model.step != nil && model.editableProject == nil)
+            precondition(library.history(key)?.messages.first?.cadRun == copy.run)
+            print(item.id, copy.source, state.model!.names.count, "model parts, connected copy, saved history")
+        }
+        precondition(keys.count==3)
+        chat.openProject(original)
+        precondition(chat.draft == "Preserve this unfinished request")
+        let sample = catalog.projects.first { $0.id == "daylight" }!
+        let body = try await DesktopWorkflowCommand.run(["action":"examples","operation":"download","id":sample.id,"sha256":sample.sha256])
+        let download = try JSONDecoder().decode(ExampleCopy.self,from:body)
+        precondition(download.project == nil && download.run == nil)
+        let scene = try ReviewScene(data:Data(contentsOf:URL(fileURLWithPath:download.scene)))
+        precondition(!scene.names.isEmpty)
+        precondition(library.active?.key == original)
+        print("First-run preview, copy isolation and prior draft verified")
+    }
+}

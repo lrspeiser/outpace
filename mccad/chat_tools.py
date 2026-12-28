@@ -1,7 +1,6 @@
 """A project-pinned MCP profile for agent turns in the native chat pane."""
 
 import json
-import os
 import re
 from pathlib import Path
 from typing import Annotated, Literal
@@ -135,6 +134,7 @@ class SubsystemSuggestion(Strict):
 
 
 class Context(Strict):
+    example_reference: bool = Field(default=False, exclude_if=lambda value: not value)
     source_review: bool = Field(default=False, exclude_if=lambda value: not value)
     offer_subsystems: bool | None = Field(default=None, exclude_if=lambda value: value is None)
     chat_name: str | None = Field(
@@ -1566,15 +1566,10 @@ def profile(path: Path):
             result["connected_review"] = True
 
     register(server, context, check_native_context, stage, record_import)
-    if (
-        marker.is_file()
-        and not context.base
-        and context.goal_task is None
-        and not context.placement
-    ):
+    if marker.is_file():
         from . import daylight
 
-        if daylight.template().is_file() and os.environ.get("MCCAD_TEAM") != "1":
+        if daylight.available(context):
             daylight.register(server, context)
     return server
 

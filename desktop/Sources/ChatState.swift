@@ -38,6 +38,7 @@ struct CADChatMessage: Codable, Identifiable {
     var quickModel: String?
     var resultTitle: String?
     var comparison: [ChatConcept]?
+    var exampleFolder: String?
     var isComparison: Bool { resultTitle == "Design options" }
 
     var excerpt: String {
@@ -55,7 +56,7 @@ struct CADChatMessage: Codable, Identifiable {
     }
     var isUpdate: Bool { progressUpdate == true }
     // Progress belongs to the transcript, not the dialogue used to infer a decision.
-    var isDialogue: Bool { !isUpdate && iteration == nil && intake == nil && equipmentSaved != true && manufacturing == nil && work == nil }
+    var isDialogue: Bool { exampleFolder == nil && !isUpdate && iteration == nil && intake == nil && equipmentSaved != true && manufacturing == nil && work == nil }
     static func export(_ receipt:ManufacturingReceipt, from source:String) -> Self {
         Self(role:"assistant",text:receipt.summary,manufacturing:receipt,cadRun:receipt.run,
              topic:"make",postedFrom:source == "make" ? nil : source)
@@ -534,6 +535,7 @@ struct ChatTurnProgress {
 
 final class CADChatState: ObservableObject {
     @Published private(set) var history: CADChatHistory
+    @Published var exampleQuery: ExampleQuery?
     @Published private(set) var noSelection = false
     @Published private(set) var projects: [CADChatProject]
     @Published private(set) var presentation: CADChatPresentation?
@@ -879,6 +881,34 @@ final class CADChatState: ObservableObject {
         try library.save(child)
         switchHistory(to:child)
         refreshLibrary()
+    }
+
+    func openExample(_ item:ExampleProject, copy:ExampleCopy, request:ExampleQuery) throws {
+        guard !running, history.queue.isEmpty, let project = copy.project, let run = copy.run else {
+            throw ReviewError.invalid("Finish the active turn before opening an example.")
+        }
+        let prior = draft
+        if draft == request.draft { draft = "" }
+        guard persist() else {
+            draft = prior
+            throw ReviewError.invalid("Save your current project before opening an example.")
+        }
+        let root = AppPaths.workspace.deletingLastPathComponent().appendingPathComponent("Outpace Examples").resolvingSymlinksInPath()
+        let folder = URL(fileURLWithPath:copy.folder).resolvingSymlinksInPath()
+        guard folder.path.hasPrefix(root.path + "/") else { throw ReviewError.invalid("Example folder unavailable.") }
+        let path = String(folder.path.dropFirst(root.path.count + 1))
+        var child = CADChatHistory(startedAt:Date().timeIntervalSince1970, project:project,
+                                   title:item.title, isDraft:false)
+        let steps = item.lessons.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator:"\n")
+        let body = item.description + "\n\n" + steps + "\n\nTry asking\n" + item.prompt
+            + "\n\nThis is a local reference assembly. The project files are connected read-only. Saved reports describe the example."
+        child.messages = [CADChatMessage(role:"assistant",text:body,cadRun:run,topic:"design",exampleFolder:path)]
+        guard library.history(child.key) == nil else { throw ReviewError.invalid("Choose a new project.") }
+        try library.save(child)
+        noSelection = false
+        switchHistory(to:child)
+        refreshLibrary()
+        _ = persist()
     }
 
     func newChat() {
@@ -1248,7 +1278,12 @@ final class CADChatState: ObservableObject {
         if let placement { context["placement"] = placement }
         if let prior=history.flowStudies?.last { context["goal_handle"]=prior.handle }
         if let base = history.revision { context["base"] = base }
-        if let viewing { context["viewed_run"] = viewing }
+        if let viewing {
+            context["viewed_run"] = viewing
+            if history.revision == nil, history.messages.contains(where: {
+                $0.exampleFolder != nil && $0.cadRun == viewing
+            }) { context["example_reference"] = true }
+        }
         if let part = selected ?? (canvas == nil ? history.selection : nil) { context["selection"] = part }
         if let topology = edge ?? (selected == nil && canvas == nil ? history.topology : nil) {
             context["topology"] = topology.context

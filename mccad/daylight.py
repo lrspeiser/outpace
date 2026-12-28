@@ -33,9 +33,21 @@ designs, changed geometry or a custom circuit use the normal design tools instea
 """
 
 
+def available(context):
+    # A gallery project already has the reference files. Never rebuild over it.
+    return (
+        not context.example_reference
+        and not context.base
+        and context.goal_task is None
+        and not context.placement
+        and os.environ.get("MCCAD_TEAM") != "1"
+        and template().is_file()
+    )
+
+
 def guidance(request):
     """Keep sample-specific instructions out of unrelated conversations."""
-    if not getattr(request, "agent_mode", False) or request.context.goal_task is not None:
+    if not getattr(request, "agent_mode", False) or not available(request.context):
         return ""
     messages = [request.text, *(m.content for m in request.history)]
     if any("daylight" in text.casefold() for text in messages):

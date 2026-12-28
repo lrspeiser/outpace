@@ -84,6 +84,7 @@ CHAT_TOOL_NAMES = frozenset(
         "estimate_viewed_parts",
         "engineering_review",
         "change_preview",
+        "refit_move",
         "design_schema",
         "drawing_generate",
         "drawing_plan",

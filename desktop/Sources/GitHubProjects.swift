@@ -146,7 +146,7 @@ import SwiftUI
         if state == "received" { awaiting.remove(name) }
         if let error = result["render_error"] as? String { errors[name] = error }
         else if state == "offline" { errors[name] = "Offline. Your saved changes will sync when you reconnect." }
-        else if state == "conflict" { errors[name] = "Both copies are saved. Choose a version in Share project." }
+        else if state == "conflict" { errors[name] = "Both copies are saved. Select Review changes to compare them." }
         else { errors.removeValue(forKey:name) }
     }
 

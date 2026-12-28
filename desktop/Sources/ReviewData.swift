@@ -74,6 +74,7 @@ struct ReviewItem: Identifiable, Equatable {
         return label.hasPrefix("Space claim · ")
     }
     let date: Date
+    var mountReceipt: MountReceipt? = nil
     var versionLabel: String? = nil
 
     static func load(folder: URL, sample: Bool) -> ReviewItem? {
@@ -188,6 +189,7 @@ struct ReviewItem: Identifiable, Equatable {
              hasCableReview: files["wire-review.json"] != nil,
              isDaylight: manifest["daylight"] != nil,
              date: values?.contentModificationDate ?? .distantPast,
+             mountReceipt:MountReceipt(manifest),
              versionLabel: isPreview ? (manifest["label"] as? String ?? title) :
                 (project != nil && manifest["status"] as? String == "exploratory" ? title : nil))
     }

@@ -73,8 +73,33 @@ def inspect_solids(solids, properties):
 
     if not solids:
         raise ValueError("No solids in this STEP")
+    if len(solids) > 1024:
+        raise ValueError("Select a smaller assembly of up to 1024 solids")
     if len(solids) > 96:
-        raise ValueError("Select a smaller assembly of up to 96 solids")
+        # Pairwise contact and seat inference do not scale to large models.
+        # Reopen every solid and bound the exact interference pass separately.
+        from .solids import collisions
+
+        bodies, labels = _occurrences(solids, properties)
+        if not all(s.isValid() for s in solids):
+            raise ValueError("Invalid solid in reopened STEP")
+        hits = collisions(bodies)
+        count = len(hits)
+        return {
+            "summary": {
+                "status": "review" if count else "screened",
+                "headline": f"STEP · {len(solids)} solids · {count} static overlaps",
+                "scope": "Positive-volume interference above 0.000001 mm³ only, including reference solids. Contacts, alignment, motion and strength not tested.",
+                "solids": len(solids),
+                "labels": labels,
+                "pairs_screened": len(solids) * (len(solids) - 1) // 2,
+                "positive_volume_pairs": count,
+                "largest_mm3": [
+                    [h["a"], h["b"], h["volume_mm3"]]
+                    for h in sorted(hits, key=lambda h: -h["volume_mm3"])[:10]
+                ],
+            }
+        }
     bodies, labels = _occurrences(solids, properties)
     report = verify(bodies)
     report["summary"].update(
@@ -83,7 +108,7 @@ def inspect_solids(solids, properties):
     return report
 
 
-def measure(root):
+def measure(root, focus=None):
     import cadquery as cq
 
     from .packages import save
@@ -91,13 +116,24 @@ def measure(root):
     step = root / "assembly.step"
     source = root / "properties.json"
     props = json.loads(source.read_bytes()) if source.exists() else {}
-    report = inspect_solids(cq.importers.importStep(str(step)).solids().vals(), props)
+    solids = cq.importers.importStep(str(step)).solids().vals()
+    if focus:
+        from .mount_move import inspect_mount
+
+        report = inspect_solids(solids, props)
+        mounts = inspect_mount(solids, props, focus)["summary"]
+        summary = report["summary"]
+        summary.update(post=mounts["post"], gaps_mm=mounts["gaps_mm"], mount_scope=mounts["scope"])
+        summary["headline"] += " · " + mounts["headline"].removeprefix("STEP · ")
+    else:
+        report = inspect_solids(solids, props)
     report["summary"]["step_sha256"] = hashlib.sha256(step.read_bytes()).hexdigest()
     save(root, "assembly-verification.json", report)
 
 
-def inspect_folder(root):
-    worker("assembly_inspection", root, timeout_s=90)
+def inspect_folder(root, focus=None):
+    args = [json.dumps(focus)] if focus else []
+    worker("assembly_inspection", root, *args, timeout_s=90)
     return json.loads((root / "assembly-verification.json").read_bytes())["summary"]
 
 
@@ -113,4 +149,4 @@ def inspect_bundle(request: InspectAssembly):
 
 
 if __name__ == "__main__":
-    measure(Path(sys.argv[1]))
+    measure(Path(sys.argv[1]), json.loads(sys.argv[2]) if len(sys.argv) > 2 else None)

@@ -669,6 +669,16 @@ def test_workspace_conflicting_chats_without_cad(working_pair):
     assert result["state"] == "conflict"
     assert "choice1" in work.conversation(project, result["branch"]).read_text()
     assert "choice2" in path.read_text()
+    before = path.read_bytes()
+    review = call("review_conflict")
+    assert path.read_bytes() == before
+    rows = review["designs"][0]["rows"]
+    assert any("choice2" in row["before"] for row in rows)
+    assert any("choice1" in row["after"] for row in rows)
+    with pytest.raises(github.Changed):
+        call(
+            "resolve", choice="remote", local_marker=review["local_marker"], remote_marker="0" * 64
+        )
     with pytest.raises(github.Changed):
         call("resolve", choice="remote", local_marker="0" * 64)
     marker = call("status")["local_marker"]
@@ -1070,3 +1080,41 @@ def test_concurrent_chat_after_upgrade_with_legacy_markers():
     changes = {}
     assert work.independent(base, ours, theirs, {}, changes) == set()
     assert [r["text"] for r in changes["x"]] == ["Legacy", "left", "right"]
+
+
+def test_workspace_compare_cad_and_chat_before_choosing(working_pair):
+    switch, move, _ = working_pair
+
+    def change(uid, width, text):
+        path = switch(uid)
+        doc = json.loads(path.read_bytes())
+        doc["messages"].append({"role": "user", "text": text})
+        doc["revision"] = edit(width)
+        crypto.save(path, doc)
+
+    change(1, 80, "Start with the base plate")
+    move()
+    call("sync")
+    change(1, 90, "Make room for a second sensor")
+    change(2, 95, "Leave space for the cable")
+    switch(1)
+    call("sync")
+    switch(2)
+    assert call("sync")["state"] == "conflict"
+    report = call("review_conflict")
+    row = report["designs"][0]
+    assert row["both"] and row["local"] != row["remote"]
+    assert "private-unsent" not in str(report)
+    assert any("cable" in r["before"] for r in row["rows"])
+    assert any("sensor" in r["after"] for r in row["rows"])
+    assert any("95" in r["before"] and "90" in r["after"] and r.get("focus") for r in row["rows"])
+    change(2, 96, "New edit while the window was open")
+    with pytest.raises(github.Changed):
+        call("review_conflict")
+    with pytest.raises(github.Changed):
+        call(
+            "resolve",
+            choice="remote",
+            local_marker=report["local_marker"],
+            remote_marker=report["remote_marker"],
+        )

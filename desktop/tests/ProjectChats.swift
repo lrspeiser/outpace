@@ -359,6 +359,12 @@ enum ProjectChatsCheck {
     }
 
     static func main() throws {
+        let axis=DragAxis(1,vector:CGPoint(x:3,y:4),slope:0)!
+        precondition(axis.shift(CGSize(width:6,height:8),snap:0)==2)
+        precondition(abs(axis.shift(CGSize(width:-4,height:3),snap:0)!)<1e-9)
+        precondition(axis.shift(CGSize(width:-6.1,height:-8),snap:0.5) == -2)
+        precondition(DragAxis(0,vector:.zero,slope:0)==nil)
+        precondition(DragAxis.message("ring",[0,4.5,0]).contains("XYZ offset in mm [0.0, 4.5, 0.0]"))
         try partsList()
         readingLayout()
         try projectTree()

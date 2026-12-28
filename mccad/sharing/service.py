@@ -33,6 +33,7 @@ class SharingRequest(Strict):
         "inbox",
         "join",
         "status",
+        "review_conflict",
         "approve",
         "revoke",
         "revoke_device",
@@ -54,6 +55,7 @@ class SharingRequest(Strict):
     revision: Sha | None = None
     scope: Literal["cad", "workspace"] = "cad"
     local_marker: Sha | None = None
+    remote_marker: Sha | None = None
     enabled: bool | None = None
     auto_sync: bool = False
     include_attachments: bool = False
@@ -586,6 +588,7 @@ class ProjectSync:
                 if (
                     not conflict
                     or conflict["remote"] != self.header["marker"]
+                    or (req.remote_marker is not None and req.remote_marker != conflict["remote"])
                     or (
                         req.local_marker != expected
                         if self.codec is collaboration
@@ -724,6 +727,12 @@ class ProjectSync:
                     "owner_device": self.root,
                 }
             return self.sync(req)
+        if req.action == "review_conflict":
+            if self.codec is not collaboration:
+                raise ValueError("Use the CAD merge preview for a CAD-only project")
+            from .comparison import review
+
+            return review(self)
         if req.action in ("merge_preview", "merge_apply"):
             if self.codec is not snapshot:
                 raise ValueError("Only accepted CAD projects support field merges")

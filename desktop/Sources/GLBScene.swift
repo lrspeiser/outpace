@@ -569,11 +569,40 @@ final class ReviewScene {
         let radius=max(simd_length(sizeMetres),0.001)
         aim.simdPosition=center
         camera.simdPosition=center+forward*(2*radius)
-        if sweep.isEmpty {camera.simdLook(at:center)}
+        if sweep.isEmpty && eye == nil {camera.simdLook(at:center)}
         else {camera.simdLook(at:center,up:up,localFront:SIMD3(0,0,-1))}
         camera.camera?.zNear=Double(radius)*0.001
         camera.camera?.zFar=Double(radius)*6
         camera.camera?.orthographicScale=Double(max(half.y,half.x/max(aspect,0.1),0.00001))*(boxes.isEmpty ? 1.18 : 1.24)*margin
+    }
+
+    func showMount(_ post:String,plates:Set<String>,selected:String?) {
+        let keep=Set(selected.map {[$0]} ?? Array(plates)).union([post])
+        emphasize(post)
+        for (key,node) in indexed {
+            node.isHidden = !keep.contains(key)
+            node.opacity = key==post || selected != nil ? 1 : 0.52
+        }
+        camera.camera?.usesOrthographicProjection=true
+        if let selected,let plate=bounds[selected],let rod=bounds[post] {
+            var seat=rod
+            seat.lo.y=plate.lo.y
+            seat.hi.y=plate.hi.y
+            frameIllustration(focus:[],aspect:0.8,eye:simd_normalize(SIMD3<Float>(0.001,1,0.001)),margin:3,sweep:[seat])
+        } else {
+            frameIllustration(focus:keep,aspect:0.85,margin:1.3)
+        }
+    }
+
+    func revealForMove(_ selected:String?) {
+        for (key,node) in indexed {
+            node.opacity = selected == nil || key == selected ? 1 : 0.09
+        }
+        scaleNode?.isHidden = selected != nil
+        guard let selected else {return}
+        camera.camera?.usesOrthographicProjection = true
+        let aspect=Float((drawingView?.bounds.width ?? 1)/max(drawingView?.bounds.height ?? 1,1))
+        frameIllustration(focus:[selected],aspect:aspect,eye:simd_normalize(SIMD3<Float>(0.86,0.46,0.33)),margin:1.55)
     }
 
     func focusVersion(_ keys:Set<String>) {

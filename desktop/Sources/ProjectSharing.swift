@@ -68,6 +68,8 @@ struct ProjectSharing: View {
     @State private var available = [JSONObject]()
     @State private var ownSync = true
     @State private var trustOwn = false
+    @State private var comparison = JSONObject()
+    @State var startReview = false
     @State private var mergeResult = JSONObject()
     @State private var picks = [String:String]()
     @State private var autoStart = true
@@ -105,13 +107,16 @@ struct ProjectSharing: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Image(systemName:"person.2.badge.plus").font(.title2).foregroundStyle(.teal)
-                Text(joining ? "GitHub projects" : "Share project").font(.title2.bold())
+                Text(!comparison.isEmpty ? "Review changes" : (joining ? "GitHub projects" : "Share project")).font(.title2.bold())
                 Spacer()
                 if signedIn {
                     Menu(account) { Button("Sign out of GitHub") { connect("sign_out") } }.fixedSize().disabled(!busy.isEmpty)
                 }
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
+            if !comparison.isEmpty {
+                reviewPanel.disabled(!busy.isEmpty)
+            } else {
             Picker("Sharing", selection:$joining) {
                 Text("This design").tag(false)
                 Text("GitHub projects").tag(true)
@@ -129,6 +134,7 @@ struct ProjectSharing: View {
                 }.textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading).padding(.trailing,6)
                     .disabled(!busy.isEmpty)
             }
+            }
             Divider()
             HStack {
                 if !busy.isEmpty { ProgressView().controlSize(.small) }
@@ -136,7 +142,7 @@ struct ProjectSharing: View {
                     .font(.callout).textSelection(.enabled).lineLimit(4)
                 Spacer()
             }.frame(minHeight:24)
-        }.padding(22).frame(width:600,height:610)
+        }.padding(22).frame(width:comparison.isEmpty ? 600:810,height:comparison.isEmpty ? 610:690)
             .task {
                 connect("account")
                 var tick = 0
@@ -283,19 +289,15 @@ struct ProjectSharing: View {
             HStack {
                 Button("Sync now") { perform("sync") }.buttonStyle(.borderedProminent)
 
-                Text(details["local_changes"] as? Bool == true ? "Local edits" : details["remote_changes"] as? Bool == true ? "Updates available" : linked ? "Up to date" : "Ready to download")
+                Text(details["conflict"] is JSONObject ? "Sync paused" : details["local_changes"] as? Bool == true ? "Local edits" : details["remote_changes"] as? Bool == true ? "Updates available" : linked ? "Up to date" : "Ready to download")
             }
-            if let conflict = details["conflict"] as? JSONObject, let branch = conflict["branch"] as? String {
-                let pin:JSONObject = details["scope"] as? String == "workspace" ?
-                    ["local_marker":details["local_marker"] ?? ""] : ["revision":details["revision"] ?? ""]
-                Text(details["scope"] as? String == "workspace"
-                    ? "Both copies changed. In Projects, expand Saved copies and open the shared copy marked for review. Then return to the main project to choose which to use. Both copies will be kept."
-                    : "Both copies changed. Review the CAD differences before choosing a version. Both copies will be kept.")
-                    .foregroundStyle(.orange).help(branch)
-                if details["scope"] as? String == "cad", let rev = details["revision"] as? String { mergePanel(rev) }
+            if details["conflict"] is JSONObject {
                 HStack {
-                    Button("Keep local") { ask("Publish this Mac’s version as the shared design?","resolve",pin.merging(["choice":"local"]){ _,new in new }) }
-                    Button("Use shared copy") { ask("Replace main with the shared version and keep local edits on a separate branch?","resolve",pin.merging(["choice":"remote"]){ _,new in new }) }
+                    Label("Both copies changed. Choose what to share next.",systemImage:"exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                    Spacer()
+                    Button("Review changes",action:openReview).buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("review-shared-changes")
                 }
             }
             if admin { accessPanel }
@@ -336,6 +338,44 @@ struct ProjectSharing: View {
                 }
                 Button("Disconnect this Mac…") { ask("Remove this local link? The design, device key and GitHub copy remain.","disconnect",[:]) }
             }
+        }
+    }
+
+    private func openReview() {
+        startReview=false
+        if details["scope"] as? String == "workspace" { perform("review_conflict") }
+        else { comparison=["cad":true]; perform("merge_preview",["revision":details["revision"] ?? ""]) }
+    }
+    @ViewBuilder private var reviewPanel:some View {
+        let cad=comparison["cad"] as? Bool == true
+        let pin:JSONObject = cad ? ["revision":details["revision"] ?? ""] :
+            ["local_marker":comparison["local_marker"] ?? "","remote_marker":comparison["remote_marker"] ?? ""]
+        HStack {
+            Button("Back to sharing") { comparison=[:];mergeResult=[:];picks=[:] }
+            if cad {Text("Choose how to combine the CAD edits.")}
+            else {Text("Choose one whole project to sync, including its chats and CAD. The other stays in Saved copies.")}
+        }
+        if cad {
+            ScrollView {
+                VStack(alignment:.leading) {
+                    if let rev=details["revision"] as? String {
+                        let conflict=details["conflict"] as? JSONObject ?? [:]
+                        let id=details["project"] as? String ?? key.project
+                        HStack {
+                            VersionPicture(title:"This Mac",project:id,ref:rev,focus:[])
+                            VersionPicture(title:"Shared copy",project:id,ref:conflict["run"] as? String ?? conflict["revision"] as? String ?? "",focus:[])
+                        }
+                        mergePanel(rev)
+                    }
+                }
+            }
+        } else { SyncReview(review:comparison) }
+        Divider()
+        HStack {
+            Button("Decide later") { dismiss() }
+            Spacer()
+            Button("Use this Mac’s copy") { ask("Share this Mac’s entire version? The other copy stays saved.","resolve",pin.merging(["choice":"local"]){ _,new in new }) }
+            Button("Use shared copy") { ask("Use the shared version here? Your current work stays saved separately.","resolve",pin.merging(["choice":"remote"]){ _,new in new }) }
         }
     }
 
@@ -429,6 +469,7 @@ struct ProjectSharing: View {
     }
     private func select(_ name:String) {
         live=[:]
+        comparison=[:]
         mergeResult=[:]; picks=[:]
         repo=name
         details=[:]
@@ -456,8 +497,10 @@ struct ProjectSharing: View {
         params.merge(extra) { _,v in v }
         failed=false
         busy = action=="offer" ? "Offering for 90 seconds. Click Sync now on the other Mac…" : "Working with \(action == "list" ? "local projects" : "GitHub")…"
+        if ["review_conflict","merge_preview"].contains(action) {busy="Comparing saved changes…"}
         Task {
-            defer { if action != "list" { busy="" } }
+            var chained=false
+            defer { if action != "list" && !chained { busy="" } }
             do {
                 let output = try await (action=="status" ? ShareCommand.status(repo) : ShareCommand.call(params))
                 let status = output["state"] as? String ?? ""
@@ -470,16 +513,27 @@ struct ProjectSharing: View {
                 if action=="identity" { account = "@" + (output["login"] as? String ?? "") }
                 if action=="lookup" { profile=output }
                 if action=="inbox" { invites = output["invitations"] as? [JSONObject] ?? [] }
+                if action=="review_conflict" {
+                    guard status=="review" else {throw ReviewError.invalid("Sync and reopen Review changes to compare the latest copies.")}
+                    comparison=output
+                    message="Differences are shown side by side. Nothing has changed yet."
+                    return
+                }
                 if action=="merge_preview" {
                     mergeResult=output
                     message = output["can_commit"] as? Bool == true ? "Ready to merge" :
                         (output["conflicts"] as? [JSONObject])?.isEmpty == false ? "Choose a value for each conflicting field." : "Cannot merge these versions. Review both designs and CAD checks."
                     return
                 }
-                if action=="merge_apply" || action=="sync" || action=="resolve" { mergeResult=[:]; picks=[:] }
+                if ["merge_apply","sync","resolve"].contains(action) {
+                    comparison=[:];mergeResult=[:];picks=[:]
+                }
                 if action=="status" {
                     mergeResult=[:]; picks=[:]
                     details=output
+                    if startReview && approved && output["conflict"] is JSONObject {
+                        chained=true;busy="";openReview();return
+                    }
                     if approved && !linked && match?["state"] as? String == "pending" && match?["auto_sync"] as? Bool == true {
                         Task { @MainActor in perform("sync") }
                         return
@@ -495,7 +549,7 @@ struct ProjectSharing: View {
                     invites=[]
                 }
                 if action=="disconnect" { repo=""; details=[:]; live=[:] }
-                let captions = ["linked":"Already linked. Use Sync now to exchange edits.","pending":"Awaiting approval","published":"Published to GitHub","conflict":"Both versions saved. Resolve the conflict before syncing again.","received":"Received design","delivered":"Transfer verified","expired":"Offer expired without a verified receipt","current":"Already up to date","invited":"GitHub invitation sent","approved":"Device approved","revoked":"Access revoked","disconnected":"This Mac is disconnected","automatic":"Automatic sync enabled","manual":"Automatic sync paused","already_member":"Already a member"]
+                let captions = ["linked":"Already linked. Use Sync now to exchange edits.","pending":"Awaiting approval","published":"Published to GitHub","conflict":"Both versions saved. Select Review changes to compare them.","received":"Received design","delivered":"Transfer verified","expired":"Offer expired without a verified receipt","current":"Already up to date","invited":"GitHub invitation sent","approved":"Device approved","revoked":"Access revoked","disconnected":"This Mac is disconnected","automatic":"Automatic sync enabled","manual":"Automatic sync paused","already_member":"Already a member"]
                 message = output["message"] as? String ?? captions[status] ?? (action=="inbox" ? "\(invites.count) invitations" : "")
                 if action == "create" && status == "published" { message = "Created. Invite a teammate under Access." }
                 if let via=output["transport"] as? String, via != "none" { message += " · " + (via=="github" ? "GitHub" : "Grotto WireGuard") }

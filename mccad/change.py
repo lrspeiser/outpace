@@ -91,6 +91,7 @@ def preview(
     label=None,
     compared_to=None,
     picture_reference=None,
+    mount_check=None,
 ):
     from .recheck import impact
 
@@ -268,7 +269,10 @@ def preview(
             # Only named, rebuilt STEP geometry can supply this receipt.
             # An advisory observation is never a mate or approval.
             try:
-                result["assembly_check"] = inspect_folder(root)
+                if mount_check:
+                    result["assembly_check"] = inspect_folder(root, list(mount_check))
+                else:
+                    result["assembly_check"] = inspect_folder(root)
             except (RuntimeError, ValueError, OSError, KeyError, TypeError):
                 (root / "assembly-verification.json").unlink(missing_ok=True)
                 result["assembly_check"] = {

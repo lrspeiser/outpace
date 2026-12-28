@@ -292,6 +292,7 @@ struct ProjectVersions: View {
 struct VersionPicture:View {
     let title,project,ref:String
     let focus:Set<String>
+    var embedded:String? = nil
     @State private var image:NSImage?
     @State private var failed=false
     @State private var materialized:[String:String]=[:]
@@ -310,13 +311,16 @@ struct VersionPicture:View {
             failed=false; image=nil
             do {
                 let id:String
-                if ref.count==64 {
+                if embedded != nil {id=ref}
+                else if ref.count==64 {
                     if let run=materialized[ref] {id=run}
                     else { id=try await GoalMCP().versionModel(project,ref); materialized[ref]=id }
                 } else {id=ref}
                 let keys=focus
+                let bytes=embedded.flatMap{Data(base64Encoded:$0)}
                 let result=try await Task.detached(priority:.userInitiated) { () throws -> Data? in
-                    try Self.render(id,keys)
+                    if let bytes {return try Self.picture(bytes,keys)}
+                    return try Self.render(id,keys)
                 }.value
                 guard !Task.isCancelled else {return}
                 guard let result else {failed=true;return}
@@ -328,7 +332,10 @@ struct VersionPicture:View {
         guard id.range(of:"^[a-f0-9]{32}$",options:.regularExpression) != nil,
               let item=ReviewItem.load(folder:AppPaths.workspace.appendingPathComponent("v2/"+id),sample:false)
         else {throw ReviewError.invalid("This version has no 3D preview.")}
-        let model=try ReviewScene(data:item.checkedViewer())
+        return try picture(item.checkedViewer(),keys)
+    }
+    nonisolated static func picture(_ data:Data,_ keys:Set<String>) throws ->Data? {
+        let model=try ReviewScene(data:data)
         model.focusVersion(keys)
         let renderer=SCNRenderer(device:MTLCreateSystemDefaultDevice(),options:nil)
         renderer.scene=model.scene

@@ -336,7 +336,7 @@ struct WorkspaceRail: View {
         let shown = expandedCopies.contains(owner.id)
         if conflicts[owner.id] != nil {
             Button { reviewConflict(owner.entry) } label: {
-                Label("Review sync conflict",systemImage:"exclamationmark.triangle")
+                Label("Review changes",systemImage:"exclamationmark.triangle")
                     .font(.callout.bold()).foregroundStyle(.orange)
             }.buttonStyle(.plain).disabled(!canChange)
                 .help("Both copies changed. Review the differences before deciding which to keep.")

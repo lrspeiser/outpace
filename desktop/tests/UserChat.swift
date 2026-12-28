@@ -25,8 +25,11 @@ import CryptoKit
         NSApp.run()
     }
     static func partView(_ root:NSView) -> PartView? {
+        // The inspection canvas can cover a still-mounted assembly view.
+        // Resolve input and the Metal snapshot to the frontmost visible scene.
+        guard !root.isHidden, root.alphaValue>0 else {return nil}
         if let view=root as? PartView,view.scene != nil {return view}
-        for child in root.subviews {
+        for child in root.subviews.reversed() {
             if let view=partView(child) {return view}
         }
         return nil

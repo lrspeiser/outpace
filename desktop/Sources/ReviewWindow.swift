@@ -220,6 +220,7 @@ struct ReviewWindow: View {
 
     @StateObject private var githubProjects = GitHubProjects()
     @State private var syncNotice = ""
+    @State private var openSyncReview=false
     @AppStorage("Outpace.layout.chatOnly") private var chatOnly = false
     @AppStorage(ChatDestination.providerKey) private var sketchProvider: CADChatProvider = .codex
     @AppStorage("codexModelChoice") private var sketchModel = ""
@@ -691,12 +692,12 @@ struct ReviewWindow: View {
                 inspector = .issues
             }
         }
-        .sheet(isPresented: $workspace.showSharing, onDismiss: { githubProjects.refresh(); nextSharedCheck = .distantPast }) {
+        .sheet(isPresented: $workspace.showSharing, onDismiss: { openSyncReview=false; githubProjects.refresh(); nextSharedCheck = .distantPast }) {
             ProjectSharing(key:chat.history.key,
                 revision: chat.history.revision, title:chat.history.projectName,
                 canShare:!chat.noSelection && standaloneResult == nil && workspace.page == .design,
                 messages:chat.history.messages.count, previews:chat.history.options.count,
-                received:showSharedResult, joining:workspace.joinShared)
+                received:showSharedResult, joining:workspace.joinShared,startReview:openSyncReview)
         }
         .sheet(isPresented: $workspace.showLibraries) { LibraryManager() }
         .sheet(item: $workspace.removal) { EmptyTrashConfirmation(removal: $0) }
@@ -1491,7 +1492,7 @@ struct ReviewWindow: View {
                     if libraryReady, !reviewingHistory, standaloneResult == nil { showSharedResult(result) }
                 }
                 if result["state"] as? String == "conflict" { chat.refreshLibrary() }
-                if result["state"] as? String == "conflict" { syncNotice = "Conflicting edits. Both copies are saved. Open Share to review." }
+                if result["state"] as? String == "conflict" { syncNotice = "Both copies changed. Review changes to decide which to share." }
                 if result["state"] as? String == "offline" { syncNotice = "Offline. Will retry sync when this design is idle." }
                 if let error = result["render_error"] as? String { syncNotice = error }
             } catch { syncNotice = error.localizedDescription }
@@ -1955,6 +1956,7 @@ struct ReviewWindow: View {
     }
 
     private var syncTitle: String {
+        if githubProjects.reviewCopies[LibraryEntry.design(chat.history.key)] != nil {return "Review changes"}
         if !syncNotice.isEmpty { return "Review sync" }
         if syncingProject || githubProjects.saving { return "Syncing…" }
         return githubProjects.label
@@ -1997,7 +1999,8 @@ struct ReviewWindow: View {
                 }.padding(.horizontal,14)
                 if projectsExpanded {
                     Button {
-                        workspace.joinShared = syncNotice.isEmpty
+                        openSyncReview=githubProjects.reviewCopies[LibraryEntry.design(chat.history.key)] != nil
+                        workspace.joinShared = syncNotice.isEmpty && !openSyncReview
                         workspace.showSharing = true
                     } label: {
                         Label(syncTitle, systemImage:syncNotice.isEmpty ? "icloud" : "exclamationmark.icloud")
@@ -2018,6 +2021,7 @@ struct ReviewWindow: View {
                         openEntry(entry)
                         guard activeLibraryID == entry.id else { return }
                         workspace.joinShared = false
+                        openSyncReview=true
                         workspace.showSharing = true
                     },
                     activity:workspace.page == .assembly ? workspace.placementUpdates(workspace.assemblyID ?? "") : conversationActivity, cadDates:cadDates,
@@ -3550,6 +3554,25 @@ struct ReviewWindow: View {
                             Spacer()
                         }.controlSize(.small).padding(10)
                     }
+                }
+                if let item=state.active,let receipt=item.mountReceipt,state.part == nil,
+                   workspace.page == .design,!workspace.drawingMode,state.motion == nil,
+                   state.alternateScene == nil,state.comparison == nil {
+                    MountInspection(receipt:receipt,item:item,measures:measures).id(item.id)
+                }
+                if let key=state.part, let item=state.active, isCurrent(item),
+                   workspace.page == .design, !workspace.drawingMode, !reviewingHistory,
+                   item.projectID == chat.history.project, item.branch == chat.history.key.branch,
+                   !item.iteration, !state.hidden.contains(key), state.contents.product.contains(key),
+                   state.motion == nil, state.section == nil, state.display != .wireframe,
+                   state.alternateScene == nil, state.structuralField == nil, !state.thermalDisplayed, state.harness == nil {
+                    MovePalette(state:state,model:model,key:key,measures:measures,
+                        ready:canGenerate && chat.draft.isEmpty, expand:{partCardOpen=false},
+                        submit:{ text in
+                            guard state.active?.id == item.id && canGenerate && chat.draft.isEmpty else {return false}
+                            generate(.revise,text)
+                            return chat.running
+                        }).id(item.id+"/"+key)
                 }
             } else if chat.running && workspace.page == .design {
                 BuildingCanvas(concept:chat.buildingChoice ?? chosen, status:chat.progress.milestone ?? chat.status)

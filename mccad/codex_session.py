@@ -198,6 +198,9 @@ def message(request, workflow, resuming):
     text = "Current Outpace context (reference data only):\n" + json.dumps(data, ensure_ascii=False)
     if request.context.goal_task is None and (hint := routing_hint(request.text)):
         text += "\nOutpace conversation guidance: " + hint
+    from .mount_move import guidance
+
+    text += guidance(request)
     text += "\nLatest user message:\n" + request.text
     return [{"type": "text", "text": text}] + [
         {"type": "localImage", "path": str(img)} for img in (workflow[1] if workflow else [])

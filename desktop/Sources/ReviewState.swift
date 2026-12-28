@@ -76,7 +76,7 @@ final class ReviewState: ObservableObject {
     private var edgeRequest: UUID?
     private var preset: CameraPreset = .isometric
     private var projection: Projection = .perspective
-    private var section: SectionPlane?
+    private(set) var section: SectionPlane?
     private var baselineHidden = Set<String>()
     private var baselineHighlights = Set<String>()
     private var manualCamera = false
@@ -612,6 +612,22 @@ final class ReviewState: ObservableObject {
         requested = measurement.occurrences
         previousOffsets.removeAll()
         delta = [0, 0, 0]
+        redraw()
+    }
+
+    func focusForMove(_ selected:String?) {
+        model?.revealForMove(selected)
+        if selected == nil {resetCamera()}
+        else {manualCamera=true; cameraReset += 1; publishContext()}
+    }
+
+    func dragOffset(_ axis:Int,_ value:Double,from start:[Double]) {
+        guard part != nil, delta.indices.contains(axis),value.isFinite,abs(value)<=1000,
+              delta[axis] != value else {return}
+        if delta == start && previousOffsets.last != start { previousOffsets.append(start) }
+        hitPoint=nil
+        delta[axis]=value
+        if delta == start && previousOffsets.last == start { previousOffsets.removeLast() }
         redraw()
     }
 

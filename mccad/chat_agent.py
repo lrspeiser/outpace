@@ -81,6 +81,7 @@ LABELS = {
     "sketch_solve": "Solving the sketch",
     "revision_read": "Reading the attached revision",
     "plate_preview": "Building and checking a plate option",
+    "refit_move": "Refitting the mounts and checking the moved part",
     "change_preview": "Building and checking a design option",
     "iteration_preview": "Building and measuring a CAD checkpoint",
     "project_configure": "Checking the proposed configuration",
@@ -95,6 +96,7 @@ PREVIEW_TOOLS = {
     "sketch_preview",
     "study_materialize",
     "catalog_lock",
+    "refit_move",
     "change_preview",
     "electromechanical_plan",
     "material_assign",
@@ -323,7 +325,9 @@ SOURCE_GUIDANCE = (
 
 
 def instructions(request):
-    return SOURCE_GUIDANCE + _instructions(request) + daylight_guidance(request)
+    from .mount_move import guidance
+
+    return SOURCE_GUIDANCE + _instructions(request) + daylight_guidance(request) + guidance(request)
 
 
 def _instructions(request):

@@ -20,6 +20,7 @@ NATIVE = frozenset(
         "propose_equipment",
         "design_team_preview",
         "change_preview",
+        "refit_move",
         "clarify_design",
         "drawing_preview",
         "iteration_preview",

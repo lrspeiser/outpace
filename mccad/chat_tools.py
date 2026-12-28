@@ -1168,7 +1168,9 @@ def profile(path: Path):
             "labels": [check.label for check in contract.checks],
         }
 
-    def stage(request, label, tradeoffs=None, *, phase=None, picture_reference=None):
+    def stage(
+        request, label, tradeoffs=None, *, phase=None, picture_reference=None, mount_check=None
+    ):
         if (request.project, request.branch, request.base) != (
             context.project,
             context.branch,
@@ -1219,6 +1221,7 @@ def profile(path: Path):
                 label=label,
                 compared_to=context.viewed_run,
                 picture_reference=picture_reference,
+                mount_check=mount_check,
             )
         if result.get("rejected"):
             phase = "fit"
@@ -1454,6 +1457,26 @@ def profile(path: Path):
             ),
             "Restore revision " + revision[:8],
         )
+
+    @server.tool()
+    def refit_move(
+        occurrence: str, delta_mm: tuple[float, float, float], label: str
+    ) -> dict[str, object]:
+        """Preview an exact world XYZ drag on the displayed CAD. Automatically retarget matching through-bores on simple straight post mounts. Report uncovered mounts explicitly."""
+        from .mount_move import command
+
+        request, holes = command(context, occurrence, delta_mm)
+        focus = [occurrence, *holes] if holes else None
+        option = stage(request, label, mount_check=focus)
+        return option | {
+            "moved": occurrence,
+            "delta_mm": delta_mm,
+            "adjusted_bores": holes,
+            "mount_scope": "Matching straight through-bores only"
+            if holes
+            else "Placement only. No mount geometry was adjusted.",
+            "limits": "Static geometry only. Motion, tolerances and load capacity are unverified.",
+        }
 
     @server.tool()
     def change_preview(

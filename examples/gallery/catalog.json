@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "id": "daylight",
+      "title": "Daylight desk lamp",
+      "description": "Explore a 3D-printed lamp that dims as the room gets brighter.",
+      "tags": [
+        "lamp",
+        "sensor",
+        "wiring",
+        "electronics",
+        "PCB",
+        "KiCad",
+        "lighting",
+        "3D printing"
+      ],
+      "lessons": [
+        "Rotate the lamp and locate the light sensor at the top.",
+        "Trace the sensor to J2 in the wiring table and the KiCad schematic.",
+        "Compare the parts to print with the parts to buy. The build notes distinguish software checks from bench tests."
+      ],
+      "prompt": "Using the connected project files, show me how the light sensor controls the LED and what I should test on the bench.",
+      "archive": "website/assets/daylight-kit.zip",
+      "sha256": "e9a0b49b800a0fbd17a746e05ca7d94386d222b3bb4ea60f124e534ac0dcfae5",
+      "size": 496109
+    },
+    {
+      "id": "cargo-robot",
+      "title": "Cargo robot",
+      "description": "Inspect a robot assembly with a 4.76 mm deck, shop drawings and a recorded payload check.",
+      "tags": [
+        "robot",
+        "mechanical",
+        "assembly",
+        "manufacturing",
+        "parts",
+        "drawings",
+        "CNC",
+        "payload"
+      ],
+      "lessons": [
+        "Rotate the assembly to find the cargo deck and its supports.",
+        "Compare cargo_deck.dxf with the dimensions in shop.pdf.",
+        "Open payload-check.json and look at the evidence for the deck design."
+      ],
+      "prompt": "Using the connected project files, explain the cargo deck payload check and show which parts I need to make.",
+      "archive": "examples/robot-trial/results/first-design.zip",
+      "sha256": "153305abd8695dfaf75afcb471bece04bc34d372b7e93d7f2ac4744c35c13eef",
+      "size": 2375464
+    },
+    {
+      "id": "stiffer-platform",
+      "title": "Stiffer robot platform",
+      "description": "Study a revision with a 6.35 mm deck and see how to check a design change.",
+      "tags": [
+        "robot",
+        "mechanical",
+        "revision",
+        "stiffness",
+        "analysis",
+        "test",
+        "payload",
+        "simulation"
+      ],
+      "lessons": [
+        "Locate the thicker deck in the assembly.",
+        "Check the 6.35 mm deck thickness in the shop drawing.",
+        "Compare the recorded payload check with the original Cargo robot example."
+      ],
+      "prompt": "Using the connected project files, explain what the payload check says about this thicker deck and what it leaves untested.",
+      "archive": "examples/robot-trial/results/stiffer-platform.zip",
+      "sha256": "9c0dac0f186d99bfc8d7c3cf31a866a1c197e6eafcff0ba5546c7471e0397531",
+      "size": 2375218
+    }
+  ]
+}

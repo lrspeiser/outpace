@@ -21,6 +21,10 @@ Open **More topics** under the active design for **Simulation**, **Test results*
 
 Use **Versions** inside the canvas to view another saved CAD preview. **Return to current** leaves a historical preview. View, drawing, units and inspector controls stay with the model. Click a part to show **Details**, **Move**, **Make or buy** and **Files** below the model. These use the selected occurrence and the visible version. A fixed joint can limit movement. Closing details clears the selection. Imported STEP assemblies have their own placement pane.
 
+Drag the grip at the top of the details panel to move it over chat or the model. Select another part to update the same panel. Double-click the grip or use the dock button to put it back below the model. The STEP placement pane works the same way within its viewer. Dragging the grip leaves the part in place.
+
+Open **Parts & cost** to see each modeled part and its **Next step**. Choose **Add to plate** for printable pieces, then **Bambu plate** to review the layout. Use the **Buy** filter and **Review order** for supplier listings. See [printing and ordering](mac-app.md#printing-and-ordering-from-parts--cost) for the full workflow.
+
 | What you want to do | Where to go | MCP panel |
 | --- | --- | --- |
 | Switch project or manage Trash | Files | `files` or `library` |

@@ -157,6 +157,10 @@ def desktop_parts(request):
     root, manifest = stored_result(request.run)
     from .production import production_plan
 
+    if manifest.get("status") == "example":
+        from .example_parts import example_estimate
+
+        return example_estimate(root, manifest, request.refresh)
     answer = result_parts(root, manifest, request.refresh)
     answer["production"] = production_plan(root, manifest, answer["items"])
     return answer
@@ -222,6 +226,10 @@ def result_parts(root, manifest, refresh):
         from .store_prices import refresh_rows
 
         refresh_rows(rows, manifest["run"], live_prices)
+    return purchase_summary(manifest, project, rows)
+
+
+def purchase_summary(manifest, project, rows):
     totals = defaultdict(int)
     for row in rows:
         unit, quantity = row.get("unit_minor"), row.get("ordered_units")

@@ -83,6 +83,10 @@ import SwiftUI
     }
 
     static func verify() async throws {
+        for bounds in [CGSize(width:1000,height:690),CGSize(width:390,height:310)] {
+            let panel = MovablePartPanel<EmptyView>.floating(CGPoint(x:900,y:-500),in:bounds)
+            precondition(CGRect(origin:.zero,size:bounds).insetBy(dx:8,dy:8).contains(panel))
+        }
         let request = ExampleQuery.request("Show me an example of a project")!
         for message in ["Build an example project", "Edit my example project", "Show me this project",
                         "Show me an example of how to wire this motor", "Show me an example and delete my project",
@@ -126,6 +130,16 @@ import SwiftUI
             precondition(state.active?.id == copy.run && state.model?.names.isEmpty == false, state.problem ?? "Missing scene")
             precondition(model.step != nil && model.editableProject == nil)
             precondition(library.history(key)?.messages.first?.cadRun == copy.run)
+            let data = try await DesktopWorkflowCommand.run(["action":"parts","run":model.id,"refresh":false])
+            let estimate = try JSONDecoder().decode(ProjectEstimate.self,from:data)
+            let lines = PartsLine.join(estimate,plan:estimate.production)
+            let keys = Set(lines.flatMap(\.occurrences))
+            precondition(keys.count == state.model!.names.count)
+            precondition(lines.contains { $0.supplierURL != nil })
+            guard let printable = lines.first(where:{$0.part?.has_stl == true})?.occurrences.first,
+                  state.model!.miniature([printable],accent:[],wide:false) != nil else {
+                throw ReviewError.invalid("Missing printable part preview")
+            }
             try await checkComposer(chat,model:model)
             print(item.id, copy.source, state.model!.names.count, "model parts, connected copy, saved history")
         }

@@ -80,6 +80,15 @@ Use the [left sidebar](design-studio.md) to review the brief, compare options, i
 
 **Options** and **Checks** bind results to revisions. **Parts & cost** recalculates quantities on the visible CAD result and refreshes supported WCP SKUs from exact storefront matches. Unpriced lines and observed prices remain visible alongside supplier links. **Files** holds recognized STEP, drawing, BOM, and fabrication files. Review release blockers before relying on shop output.
 
+### Printing and ordering from Parts & cost
+
+Click a row for a larger image and manufacturing choices. Thumbnails come from the visible CAD model or imported STEP assembly. A box icon marks a supply with no modeled part.
+
+1. Under **Next step**, click **Add to plate** for each part you want. For repeated parts, use **… → Choose copies** to pick individual pieces. A plate holds up to 32 pieces. Changing **Builds** adjusts costs and purchasing quantities without duplicating the print selection.
+2. Click **Bambu plate** and confirm the printer and bed size. Uncheck the printer to enter custom dimensions. Manual dimensions omit printer exclusion zones. Remove pieces if the arrangement does not fit. For a quick example, choose the Daylight lamp's **Base** and **Housing** on a 256 × 256 mm bed.
+3. Choose **Open in Bambu Studio** or **Save 3MF**. Verify orientation, supports, material, printer and clearances in the slicer. The 3MF contains unsliced geometry. Printing starts separately.
+4. For purchased items, use **Buy → Review order**. Check the SKU, quantity and pack sizes, then open the supplier's site to verify pricing and check out. Use **Link listing** to assign a supported listing or **Get quote** to prepare a custom request. Outpace does not place orders.
+
 **History** shows Chat messages, named checkpoints, concepts with built previews, brief changes, decisions, agent activity, and the accepted revision chain. Open a step to inspect its CAD with the active branch head intact. **Draft restore in Chat** puts a restore request in the composer. Send it, review the preview, and select **Apply restore** in Chat to create a new revision with the old CAD. **Restore brief in Chat** restores the notes from a saved brief update. The conversation and the rest of the project history stay available. For older entries, dates are shown when the underlying records have them.
 
 [WCP X2i workspace and qualification notes](x2i-workspace-qualification.md)

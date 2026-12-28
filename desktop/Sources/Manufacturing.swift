@@ -143,6 +143,7 @@ struct ManufacturingReceipt: Codable, Equatable {
 
 struct ManufacturingFiles: View {
     let receipt: ManufacturingReceipt
+    var studioInstalled = true
     @State private var error: String?
     @State private var saved: URL?
     @State private var checking = false
@@ -159,8 +160,12 @@ struct ManufacturingFiles: View {
     }
 
     @ViewBuilder private func printActions(_ file:ManufacturingReceipt.File) -> some View {
-        Button("Open in Bambu Studio") { use(file,action:.studio) }.buttonStyle(.borderedProminent)
-        Button("Save 3MF…") { use(file,action:.save) }
+        if studioInstalled {
+            Button("Open in Bambu Studio") { use(file,action:.studio) }.buttonStyle(.borderedProminent)
+            Button("Save 3MF…") { use(file,action:.save) }
+        } else {
+            Button("Save 3MF…") { use(file,action:.save) }.buttonStyle(.borderedProminent)
+        }
     }
 
     var body: some View {
@@ -169,6 +174,10 @@ struct ManufacturingFiles: View {
                 .font(.callout.bold()).fixedSize(horizontal:false,vertical:true)
             if let printFile = receipt.printFile {
                 Text(printFile.filename).font(.callout).textSelection(.enabled)
+                if !studioInstalled {
+                    Text("Bambu Studio isn’t installed. Save the 3MF to open in a slicer.").font(.caption)
+                        .fixedSize(horizontal:false,vertical:true)
+                }
                 ViewThatFits(in:.horizontal) {
                     HStack { printActions(printFile) }
                     VStack(alignment:.leading) { printActions(printFile) }

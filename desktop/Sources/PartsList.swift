@@ -7,6 +7,9 @@ struct PartsList: View {
     @ObservedObject var state:ProjectPartsState
     let run:String
     let title:String
+    var model:ReviewScene?
+    var board:OutpaceWorkspace?
+    var printable = true
     var imported = false
     var canLocate = true
     let locate:(String)->Void
@@ -20,6 +23,8 @@ struct PartsList: View {
     @State private var choosing=false
     @State private var link:PartsLine?
     @State private var request:ProductionPlan.Part?
+    @State private var order:PartsLine?
+    @State private var plate = false
     private func refresh(){
         guard !imported else {return}
         Task {guard state.estimate?.run == run else {return};await state.open(run)}
@@ -68,6 +73,12 @@ struct PartsList: View {
                         if state.overrides[volume]?[line.id]=="catalog" {state.overrides[volume]?[line.id]=nil}
                     }
                     refresh()
+                }
+            }
+            .popover(item:$order){line in SupplierReview(line:line,builds:n)}
+            .sheet(isPresented:$plate) {
+                if let plan {
+                    PartsPlateSheet(state:state,plan:plan,stepRevision:board?.placementRevision,model:model,board:board)
                 }
             }
             .popover(item:$request){part in QuoteRequest(preferences:sources,run:run,part:part,builds:n)}
@@ -144,6 +155,21 @@ struct PartsList: View {
                 }.menuStyle(.button).fixedSize().tint(OutpacePalette.teal)
                     .accessibilityIdentifier("export-bom")
             }
+            HStack {
+                if !printable || (imported && !canLocate) {
+                    Text(imported ? "Finish the pending move to prepare a plate." : "Accept the CAD revision to prepare a plate.")
+                } else {
+                    Text("Choose Add to plate, then Bambu plate. Review order opens supplier details.")
+                }
+                Spacer()
+                if !state.plateSelection.isEmpty {
+                    Button("Clear"){state.plateSelection.removeAll()}
+                }
+                Button("Bambu plate (\(state.plateSelection.count))",systemImage:"printer"){plate=true}
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!printable || (imported && !canLocate) || state.plateSelection.isEmpty || plan == nil)
+                    .accessibilityIdentifier("bom-open-plate")
+            }.font(.callout)
             if !receipt.isEmpty {
                 HStack {
                     Text(receipt).lineLimit(1).truncationMode(.middle)
@@ -156,10 +182,11 @@ struct PartsList: View {
             }
             HStack(spacing:10) {
                 Text("Part · \(visible.count.formatted())").frame(maxWidth:.infinity,alignment:.leading)
-                Text("Needed").frame(width:70,alignment:.trailing)
-                Text("Make or buy").frame(maxWidth:.infinity,alignment:.leading)
-                Text("Batch").frame(width:106,alignment:.trailing)
-            }.font(.caption.bold()).foregroundStyle(.secondary).padding(.leading,31).padding(.trailing,14)
+                Text("Needed").frame(width:60,alignment:.trailing)
+                Text("Make or buy").frame(width:129,alignment:.leading)
+                Text("Batch").frame(width:92,alignment:.trailing)
+                Text("Next step").frame(width:156,alignment:.leading)
+            }.font(.caption.bold()).foregroundStyle(.secondary).padding(.leading,31).padding(.trailing,10)
             if visible.isEmpty {
                 ContentUnavailableView {
                     Label("No matching parts",systemImage:"magnifyingglass")
@@ -186,32 +213,97 @@ struct PartsList: View {
         let amount=line.amount(state,n)
         let label = route?.title ?? (line.item?.method == "buy" ? "Buy" : line.item?.method == "make" ? "Make" : "Choose an option")
         return VStack(alignment:.leading,spacing:0) {
-            Button { state.expandedLine = open ? nil : line.id } label:{
-                HStack(spacing:10) {
-                    Image(systemName:open ? "chevron.down" : "chevron.right").font(.caption.bold()).frame(width:11)
-                        .foregroundStyle(open ? OutpacePalette.teal : Color.secondary)
-                    VStack(alignment:.leading,spacing:2) {
-                        Text(line.name).fontWeight(.semibold)
-                        Text(imported ? line.id : line.supplier.isEmpty ? line.material : line.supplier)
-                            .foregroundStyle(.secondary).font(.caption)
-                    }.frame(maxWidth:.infinity,alignment:.leading)
-                    Text((line.count*n).formatted()).monospacedDigit().frame(width:70,alignment:.trailing)
-                    Text(label).frame(maxWidth:.infinity,alignment:.leading)
-                    Text(amount == nil ? "Unpriced" : line.part == nil ? line.item?.money(amount) ?? "—" : dollars(amount))
-                        .foregroundStyle(amount == nil ? Color.orange : Color.primary).monospacedDigit()
-                        .frame(width:106,alignment:.trailing)
-                }.multilineTextAlignment(.leading).padding(.leading,10).padding(.trailing,14).padding(.vertical,9)
-                    .contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityIdentifier("bom-row/"+line.id)
-                .accessibilityValue(open ? "Expanded" : "Collapsed")
+            HStack(spacing:10) {
+                Button { state.expandedLine = open ? nil : line.id } label:{
+                    HStack(spacing:10) {
+                        Image(systemName:open ? "chevron.down" : "chevron.right").font(.caption.bold()).frame(width:11)
+                            .foregroundStyle(open ? OutpacePalette.teal : Color.secondary)
+                        PartsImage(model:model,board:board,run:run,key:line.occurrences.first)
+                        VStack(alignment:.leading,spacing:2) {
+                            Text(line.name).fontWeight(.semibold)
+                            Text(imported ? line.id : line.supplier.isEmpty ? line.material : line.supplier)
+                                .foregroundStyle(.secondary).font(.caption)
+                        }.frame(maxWidth:.infinity,alignment:.leading)
+                        Text((line.count*n).formatted()).monospacedDigit().frame(width:60,alignment:.trailing)
+                        Text(label).frame(width:129,alignment:.leading)
+                        Text(amount == nil ? "Unpriced" : line.part == nil ? line.item?.money(amount) ?? "—" : dollars(amount))
+                            .foregroundStyle(amount == nil ? Color.orange : Color.primary).monospacedDigit()
+                            .frame(width:92,alignment:.trailing)
+                    }.multilineTextAlignment(.leading).padding(.leading,10).padding(.vertical,7)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityIdentifier("bom-row/"+line.id)
+                    .accessibilityValue(open ? "Expanded" : "Collapsed")
+                actions(line).frame(width:156,alignment:.leading)
+            }.padding(.trailing,10)
             if open { detail(line,route).padding(.horizontal,16).padding(.bottom,13) }
         }.background(open ? OutpacePalette.teal.opacity(0.09) : Color.white.opacity(0.04),in:RoundedRectangle(cornerRadius:7))
+    }
+
+    private func copies(_ keys:Set<String>) -> some View {
+        ForEach(keys.sorted(),id:\.self) { key in
+            Toggle(key,isOn:Binding(get:{ state.plateSelection.contains(key) },set:{ on in
+                if on && state.plateSelection.count < 32 { state.plateSelection.insert(key) }
+                else if !on { state.plateSelection.remove(key) }
+            })).disabled(!state.plateSelection.contains(key) && state.plateSelection.count >= 32)
+        }
+    }
+
+    private func actions(_ line:PartsLine) -> some View {
+        let keys = Set(line.part?.occurrences ?? [])
+        let printableRow = printable && !keys.isEmpty && (imported ? canLocate : line.part?.has_stl == true)
+        let included = state.plateSelection.intersection(keys)
+        let full = included == keys
+        let fits = state.plateSelection.union(keys).count <= 32
+        let add = {
+            if full { state.plateSelection.subtract(keys) }
+            else if fits { state.plateSelection.formUnion(keys) }
+        }
+        return HStack(spacing:5) {
+            Group {
+                if line.supplierURL != nil {
+                    Button("Review order",systemImage:"cart"){ order=line }
+                } else if printableRow && !fits && keys.count > 1 {
+                    Menu("Choose copies") { copies(keys) }
+                        .help("Select individual copies. One plate holds up to 32 pieces.")
+                } else if printableRow {
+                    Button(full ? "On plate" : (keys.count==1 ? "Add to plate" : "Add \(keys.count) to plate"),
+                           systemImage:full ? "checkmark.circle.fill" : "plus.circle",action:add)
+                        .disabled(!full && !fits)
+                        .help(full ? "Remove these pieces from the plate" : fits ? "Add one build’s copies to the Bambu plate" : "The plate has 32 pieces. Remove a piece first.")
+                        .foregroundStyle(full ? OutpacePalette.teal : Color.primary)
+                } else if let part=line.part {
+                    Button("Get quote…"){request=part}
+                } else if !imported {
+                    Button("Link listing…"){link=line}.disabled(state.loading)
+                }
+            }.frame(maxWidth:.infinity,alignment:.leading)
+            Menu {
+                if printableRow {
+                    Button(full ? "Remove from plate" : "Add to Bambu plate",action:add).disabled(!full && !fits)
+                    if keys.count > 1 {
+                        Menu("Choose copies · \(included.count) on plate") {
+                            copies(keys)
+                        }
+                    }
+                } else if line.part != nil {
+                    Text(imported ? "Finish the move to print" : printable ? "No part STL in this version" : "Accept this revision to print")
+                }
+                if line.supplierURL != nil { Button("Review order…"){order=line} }
+                if !imported { Button("Link supplier listing…"){link=line}.disabled(state.loading) }
+                if let part=line.part { Button("Get a custom quote…"){request=part} }
+                if let key=line.occurrences.first { Button("Show in CAD"){locate(key)}.disabled(!canLocate) }
+            } label: {Image(systemName:"ellipsis.circle")}.menuStyle(.borderlessButton)
+                .menuIndicator(.hidden).frame(width:22).help("More actions for "+line.name)
+        }.controlSize(.small).accessibilityIdentifier("bom-actions/"+line.id)
     }
 
     @ViewBuilder private func detail(_ line:PartsLine,_ current:ProductionPlan.Route?) -> some View {
         VStack(alignment:.leading,spacing:8) {
             Divider()
             HStack {
+                if let key=line.occurrences.first {
+                    PartsImage(model:model,board:board,run:run,key:key,enlarged:true)
+                }
                 Text("\(line.count.formatted()) per build · \(line.material)" + (line.part == nil ? "" : " (assumed)")).textSelection(.enabled)
                 Spacer()
                 if let first=line.occurrences.first {
@@ -324,7 +416,7 @@ struct ImportedPartsList:View {
     @ObservedObject var state:ProjectPartsState
 
     var body:some View {
-        PartsList(state:state,run:run,title:workspace.assemblyName,imported:true,
+        PartsList(state:state,run:run,title:workspace.assemblyName,board:workspace,imported:true,
                   canLocate:!workspace.busy && !workspace.preview &&
                     !["checking","exporting","reading"].contains(workspace.inspection?.status ?? ""),
                   locate:locate,chat:{workspace.navigate(.parts)},close:{workspace.navigate(.design)})

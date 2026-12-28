@@ -130,6 +130,10 @@ def main():
         from .make import MakeRequest, make_action
 
         result = make_action(MakeRequest.model_validate(request))
+    elif action == "parts_plate":
+        from .parts_plate import PartsPlate, prepare_parts_plate
+
+        result = prepare_parts_plate(PartsPlate.model_validate(request))
     elif action == "print_bed":
         from .print_bed import LocalPrintBed, desktop_print_bed
 

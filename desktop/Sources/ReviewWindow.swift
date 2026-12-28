@@ -287,6 +287,7 @@ struct ReviewWindow: View {
     @State private var copyingGroup: SceneContents.Group?
     @State private var topicTool: GoalArea?
     @State private var partCardOpen = true
+    @State private var partPanelPosition: CGPoint?
     @State private var materialFocus = 0
     @State private var trialRun: String?
     @State private var chosenPlan: MakePlan?
@@ -454,6 +455,16 @@ struct ReviewWindow: View {
                 if let problem {state.problem=problem;workspace.problem=nil}
             }
         }
+        .overlayPreferenceValue(PartPanelAnchor.self) { anchor in
+            if let anchor, let key = panelSelection {
+                GeometryReader { proxy in
+                    MovablePartPanel(dock:proxy[anchor],bounds:proxy.size,position:$partPanelPosition) {
+                        selectionContent(key)
+                    }
+                }
+            }
+        }
+        .coordinateSpace(name:"part-workspace")
         .background(MoveUndoKeys {
             if workspace.drawingMode { return workspace.sketchPad?.undo() ?? false }
             switch workspace.page {
@@ -1129,6 +1140,9 @@ struct ReviewWindow: View {
                         .overlay { if workspace.page == .design { drawingCanvas } }
                     lowerPane
                 }
+                .transformAnchorPreference(key:PartPanelAnchor.self,value:.bounds) { slot,canvas in
+                    if partPanelPosition != nil, panelSelection != nil { slot = canvas }
+                }
                 if showsModelTools && (state.part == nil || !partCardOpen) { selectionStrip }
             }
         }.frame(minWidth:320,maxWidth:.infinity,maxHeight:.infinity)
@@ -1250,7 +1264,8 @@ struct ReviewWindow: View {
         } else if let run=listRun {
             let version=chatVersions.firstIndex(where:{$0.id==run}).map{"V"+String($0+1)}
             let label = [currentTitle,version,state.active?.title].compactMap{$0}.joined(separator:" · ")
-            PartsList(state:parts,run:run,title:label,
+            PartsList(state:parts,run:run,title:label,model:state.model,
+                      printable:state.active?.editableProject != nil || chat.history.messages.contains { $0.exampleFolder != nil && $0.cadRun == run },
                       canLocate:state.model != nil && state.comparison == nil && !state.delta.contains(where:{$0 != 0}),
                       locate:{ key in
                           chatOnly=false
@@ -2271,26 +2286,46 @@ struct ReviewWindow: View {
                 if let comparison = state.comparison { compareInspector(comparison.report) }
                 else { details }
             }.frame(minHeight:170,idealHeight:245)
-        } else if partCardOpen, let key = state.part,
-                  let reference = state.contents.references.first(where:{ $0.members.contains(key) }),
-                  state.comparison == nil, !workspace.drawingMode, (showsModelTools || workspace.panel == .environment) {
-            VStack(alignment:.leading,spacing:8) {
-                Label(reference.title + " · " + SceneContents.label(key),systemImage:"map").font(.headline)
-                Text(reference.kind + " · External reference. Excluded from the product parts list.")
-                HStack {
-                    Button("Hide reference") { state.showMembers([key],visible:false) }
-                    Button("Place near " + reference.title) {
-                        workspace.navigate(.environment)
-                        state.placeNear(reference)
-                    }
-                    Button("Close") { state.select(nil) }
-                }.disabled(!state.canArrange)
-            }.padding(14).frame(maxWidth:.infinity,minHeight:105,idealHeight:120,maxHeight:150,alignment:.leading)
-        } else if partCardOpen, showsModelTools, let key = state.part, state.comparison == nil {
-            itemDetails(key).id((state.active?.id ?? "") + "/" + key)
-                .frame(minHeight:158,idealHeight:itemTab == .cost ? 315 : 212,maxHeight:itemTab == .overview ? 240 : 380)
+        } else if let key = panelSelection {
+            if partPanelPosition == nil {
+                let reference = state.contents.external.contains(key)
+                Color.clear
+                    .frame(minHeight:reference ? 155 : 230,idealHeight:reference ? 170 : itemTab == .cost ? 350 : 255,
+                           maxHeight:reference ? 195 : itemTab == .overview ? 285 : 420)
+                    .anchorPreference(key:PartPanelAnchor.self,value:.bounds) { $0 }
+            }
         } else if chatWorkspace, workspace.details, let topic = workspace.panel, topic != .files {
             panelRegion(topic).frame(minHeight:175,idealHeight:290)
+        }
+    }
+
+    private var panelSelection: String? {
+        guard partCardOpen, !showInspector, let key = state.part, state.comparison == nil,
+              workspace.page == .design, !workspace.partsList, !workspace.drawingMode,
+              !(chatOnly && standaloneResult == nil),
+              showsModelTools || (workspace.panel == .environment && state.contents.external.contains(key))
+        else { return nil }
+        return key
+    }
+
+    @ViewBuilder private func selectionContent(_ key:String) -> some View {
+        if let reference = state.contents.references.first(where:{ $0.members.contains(key) }) {
+            ScrollView {
+                VStack(alignment:.leading,spacing:8) {
+                    Label(reference.title + " · " + SceneContents.label(key),systemImage:"map").font(.headline)
+                    Text(reference.kind + " · External reference. Excluded from the product parts list.")
+                    HStack {
+                        Button("Hide reference") { state.showMembers([key],visible:false) }.disabled(!state.canArrange)
+                        Button("Place near " + reference.title) {
+                            workspace.navigate(.environment)
+                            state.placeNear(reference)
+                        }.disabled(!state.canArrange)
+                        Button("Close") { state.select(nil) }
+                    }
+                }.padding(14).frame(maxWidth:.infinity,alignment:.leading)
+            }
+        } else {
+            itemDetails(key).id((state.active?.id ?? "") + "/" + key)
         }
     }
 
@@ -2389,7 +2424,13 @@ struct ReviewWindow: View {
                     }
                 }
             case .cost:
-                if let plan, item != nil { production(plan, selected:key) }
+                if let plan, item != nil {
+                    GeometryReader { proxy in
+                        ScrollView(.horizontal) {
+                            production(plan,selected:key).frame(width:max(445,proxy.size.width),height:proxy.size.height)
+                        }
+                    }
+                }
                 else { Text("No manufacturing estimate for this occurrence.").foregroundStyle(.secondary); Spacer() }
             case .files:
                 if let run = guideItem?.id {

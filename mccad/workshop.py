@@ -193,6 +193,13 @@ def prepare_make_layout(request: Layout) -> dict[str, object]:
     machine = request.machine
     if machine.process != "print" or request.revision != data["revision"]:
         raise ValueError("Reopen the CAD and choose a printer.")
+    root, manifest = stored_result(request.run)
+    meshes = print_bed.inputs(root, manifest, request.occurrences)
+    return centered_plate(request.run, request.revision, machine, meshes, request.export)
+
+
+def centered_plate(run, revision, machine, meshes, export):
+    """Build a geometry-only plate from the caller's verified occurrence meshes."""
     area = {"width": machine.width, "depth": machine.depth, "exclude": []}
     if machine.id == "studio":
         actual = workshop_read()["studio"]
@@ -203,15 +210,14 @@ def prepare_make_layout(request: Layout) -> dict[str, object]:
         ):
             raise ValueError("Refresh Make to load the saved printer.")
         area = actual
-    root, manifest = stored_result(request.run)
     objects = {}
     sizes = {}
-    for key, raw in print_bed.inputs(root, manifest, request.occurrences).items():
+    for key, raw in meshes.items():
         objects[key], info = orient(raw)
         sizes[key] = info["size_mm"]
     paths, transforms = positioned(objects, sizes, area)
-    result = {"run": request.run, "parts": list(objects), "paths": paths, "area": area}
-    if not request.export:
+    result = {"run": run, "parts": list(objects), "paths": paths, "area": area}
+    if not export:
         return result
     directory = outputs() / "desktop" / "manufacturing"
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -225,8 +231,8 @@ def prepare_make_layout(request: Layout) -> dict[str, object]:
         plate_file(file, objects, transforms)
         result["receipt"] = {
             "folder": token,
-            "run": request.run,
-            "revision": request.revision,
+            "run": run,
+            "revision": revision,
             "process": "print",
             "label": f"{machine.name} · {len(objects)} pieces · centered",
             "warning": "Unsliced. Check the actual machine, clearances, material and supports in your slicer.",

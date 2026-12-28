@@ -38,6 +38,38 @@ if (window.outpaceHost) {
   document.documentElement.classList.add('hosted');
   // Keep the same controls, handlers and keyboard shortcuts in the selection pane.
   $('actions').prepend($('move'), $('clear'));
+  const panel = document.querySelector('aside'), grip = $('partGrip'), dock = $('partDock');
+  let origin, position;
+  function place(point) {
+    position = point;
+    document.documentElement.classList.toggle('floating', !!point);
+    dock.textContent = point ? 'Dock below model' : 'Float';
+    panel.style.left = point ? Math.max(8, Math.min(innerWidth - panel.offsetWidth - 8, point.x)) + 'px' : '';
+    panel.style.top = point ? Math.max(8, Math.min(innerHeight - panel.offsetHeight - 8, point.y)) + 'px' : '';
+  }
+  dock.onclick = () => place(position ? null : { x: 12, y: 54 });
+  grip.ondblclick = () => place(null);
+  grip.onpointerdown = (e) => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    const rect = panel.getBoundingClientRect();
+    origin = { x: e.clientX, y: e.clientY, dx: (e.clientX - rect.left) / rect.width, dy: e.clientY - rect.top };
+    grip.setPointerCapture(e.pointerId);
+  };
+  grip.onpointermove = (e) => {
+    if (!origin || !grip.hasPointerCapture(e.pointerId)) return;
+    if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) < 3 && !origin.dragging) return;
+    origin.dragging = true;
+    const width = Math.min(460, innerWidth - 16);
+    place({ x: e.clientX - width * origin.dx, y: e.clientY - origin.dy });
+  };
+  grip.onlostpointercapture = () => { origin = null; };
+  new ResizeObserver(() => { if (position && panel.offsetWidth) place(position); }).observe(panel);
+  window.addEventListener('resize', () => { if (position && panel.offsetWidth) place(position); });
+  window.partThumbnail = (board, revision, key) => {
+    if (board !== thread || revision !== scene?.revision || !gl || !scene.items.some(r => r.id === key)) return null;
+    renderThumbs([{id: key}]);
+    return thumbs.get(key);
+  };
 }
 let deferredRequest;
 function openOutpaceAssembly(request) {

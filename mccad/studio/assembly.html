@@ -620,8 +620,21 @@
     .hosted header { display: none; }
     .hosted main { height: 100vh; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
     .hosted:not(.inspecting) aside, .hosted .asideTop { display: none; }
-    .hosted.inspecting main { grid-template-rows: minmax(0, 1fr) minmax(155px, 31vh); }
-    .hosted aside { border-top: 1px solid var(--line); }
+    .hosted.inspecting:not(.floating) main { grid-template-rows: minmax(0, 1fr) minmax(183px, 34vh); }
+    .hosted aside { border-top: 1px solid var(--line); min-height: 0; }
+    #partBar { display: none; }
+    .hosted #partBar { display: flex; background: #19293d; flex: none; }
+    #partGrip { flex: 1; display: flex; align-items: center; cursor: grab; padding: 0 12px;
+      height: 26px; user-select: none; touch-action: none; color: var(--dim); }
+    #partGrip::after { content: ''; background: currentColor; border-radius: 4px; width: 42px; height: 4px; margin: auto; }
+    #partGrip:hover, .floating #partGrip { color: var(--teal); }
+    #partGrip:active { cursor: grabbing; }
+    #partDock { padding: 1px 9px; font-size: 12px; background: transparent; border: none; }
+    .hosted.floating aside {
+      position: fixed; z-index: 5; width: min(460px, calc(100vw - 16px)); height: min(345px, calc(100vh - 16px));
+      border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 5px 24px #0006;
+    }
+    .hosted #foot { max-height: 46%; overflow: auto; flex-shrink: 0; }
     .hosted #detail { overflow: auto; padding: 8px 12px; }
     .hosted #foot { padding: 6px 12px; }
     .hosted #selectionName { font-weight: 600; overflow-wrap: anywhere; margin-bottom: 6px; }
@@ -706,6 +719,10 @@
       <div id="guide"><span id="hint">Open an assembly to begin.</span><small id="scale"></small></div>
     </section>
     <aside>
+      <div id="partBar">
+        <div id="partGrip" title="Drag to move part details. Double-click to dock.">✥</div>
+        <button id="partDock">Float</button>
+      </div>
       <div class="asideTop">
         <div class="badge" id="badge">Assembly workspace</div>
         <h2 id="title">Circle + arrow</h2>

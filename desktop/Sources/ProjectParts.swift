@@ -64,6 +64,7 @@ final class ProjectPartsState: ObservableObject {
     @Published var expandedLine:String?
     @Published var quotes: [Int:[String:[String:Int]]] = [:]
     @Published var overrides: [Int:[String:String]] = [:]
+    @Published var plateSelection = Set<String>()
     @Published var showBed = false
     @Published var bedMode = BedMode.home
     @Published var bedItems: Set<String> = []
@@ -75,6 +76,7 @@ final class ProjectPartsState: ObservableObject {
     private var requestID = UUID()
 
     func show(_ answer: ProjectEstimate) {
+        if estimate?.run != answer.run { plateSelection.removeAll() }
         if let production = answer.production {
             if plan?.run != production.run { bedItems = production.suggestedBed }
             plan = production
@@ -85,6 +87,7 @@ final class ProjectPartsState: ObservableObject {
     }
 
     func resetChoices() {
+        plateSelection.removeAll()
         listSearch = ""
         listFilter = .all
         expandedLine = nil

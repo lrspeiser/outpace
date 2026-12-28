@@ -97,3 +97,19 @@ PY
 ```
 
 For a local MCP server, run `uv run --locked python -m mccad.mcp`. For local HTTP, set `MCCAD_TOKEN` and run `uv run --locked python -m mccad.http`. [API and revision guide](docs/revisions.md) · [Architecture](docs/architecture.md) · [Engineering models](docs/engineering.md) · [Roadmap](docs/roadmap.md)
+
+## Local assembly checks
+
+Install [uv](https://docs.astral.sh/uv/) and run these commands in each development clone.
+
+```sh
+./tools/check-assembly --install
+./tools/check-assembly
+```
+
+The first command installs the pre-push hook for the clone and its linked worktrees.
+Run it again after updating the hook. The second tests your current working tree.
+Before a Git push, the hook tests each distinct outgoing commit in a temporary
+directory with locked dependencies. A failed check blocks the push. Deleting a
+branch or tag skips testing. The hook leaves open edits and project sync alone.
+GitHub's Assembly qualification workflow is also available for a manual Linux check.

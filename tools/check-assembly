@@ -1,0 +1,52 @@
+#!/bin/sh
+# Outpace assembly checks. Also installed as a self-contained pre-push hook.
+set -eu
+PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
+export PATH
+suite() {
+    uv run --locked --extra motion python -m pytest -q \
+        tests/test_exchange.py tests/test_assembly_edit.py \
+        tests/test_qualification.py tests/test_digital_checks.py
+}
+if [ "${0##*/}" != pre-push ]; then
+    cd "$(git rev-parse --show-toplevel)"
+    if [ "${1-}" = --install ]; then
+        if git config --get core.hooksPath >/dev/null; then
+            echo "Custom core.hooksPath detected. Chain this script as pre-push manually." >&2
+            exit 1
+        fi
+        hook=$(git rev-parse --git-path hooks/pre-push)
+        if [ -L "$hook" ] || { [ -f "$hook" ] && ! grep -qxF '# Outpace assembly checks. Also installed as a self-contained pre-push hook.' "$hook"; }; then
+            echo "Preserving existing hook at $hook. Chain the checks manually." >&2
+            exit 1
+        fi
+        mkdir -p "$(dirname "$hook")"
+        install -m 755 tools/check-assembly "$hook"
+        echo "Installed $hook for this clone and all linked worktrees."
+        exit 0
+    fi
+    suite
+    exit
+fi
+
+# Git supplies one update per line. Test each distinct outgoing tip (including
+# annotated release tags), even if the working tree has unrelated local edits.
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/outpace-checks.XXXXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+trap 'exit 1' INT TERM HUP
+while read -r local_ref oid remote_ref remote_oid; do
+    case "$oid" in *[!0]*) ;; *) continue ;; esac
+    commit=$(git rev-parse --verify "$oid^{commit}")
+    if [ -f "$scratch/$commit" ]; then continue; fi
+    echo "Outpace assembly checks for $remote_ref ($commit)" >&2
+    git archive --format=tar "$commit" > "$scratch/source.tar"
+    mkdir "$scratch/source"
+    tar -xf "$scratch/source.tar" -C "$scratch/source"
+    (
+        unset VIRTUAL_ENV UV_PROJECT_ENVIRONMENT PYTHONPATH
+        cd "$scratch/source"
+        suite </dev/null
+    )
+    rm -rf "$scratch/source" "$scratch/source.tar"
+    touch "$scratch/$commit"
+done

@@ -1108,7 +1108,18 @@ struct CADChatPane: View {
         let hint = chat.draft.isEmpty ? suggestion : nil
         let shortcut = suggestion?.matches(acceptedSuggestion, draft: chat.draft) == true ? suggestion?.title : nil
         let examples = exampleRequest != nil
+        let query = chat.draft
+        let matches = !placementMode && !reviewingHistory && !queueing && pendingTask == nil &&
+            !filesOnly && !workflow.busy ? EngineeringPrompt.matches(query) : []
+        let insert: (EngineeringPrompt) -> Void = { prompt in
+            guard chat.draft == query, let field = promptEditor.field,
+                  field.string == query, field.isEditable, !field.hasMarkedText() else { return }
+            acceptedSuggestion = nil
+            field.window?.makeFirstResponder(field)
+            field.insertText(prompt.request, replacementRange:NSRange(location:0,length:query.utf16.count))
+        }
         let submit: () -> Void = {
+            if let prompt = matches.first { insert(prompt); return }
             guard shortcut != nil, let perform = focus?.perform else { send(); return }
             guard !chat.running, let suggestion, suggestion.matches(acceptedSuggestion, draft: chat.draft),
                   chat.history.key == suggestion.project, chat.topic == suggestion.topic else { return }
@@ -1166,6 +1177,7 @@ struct CADChatPane: View {
             if chat.draft.utf8.count > ChatComposer.maxBytes {
                 Text("Over 16,000 UTF-8 bytes. Attach a text file or shorten the message.").font(.caption).foregroundStyle(.orange)
             }
+            if !matches.isEmpty { EngineeringMatches(prompts:matches,insert:insert) }
             CADPromptInput(text: $chat.draft, submit: submit, focusOnOpen:firstMessage || wide,
                            editor: promptEditor, hint: hint, accept: { acceptedSuggestion = $0 })
                 .id([chat.history.project, chat.history.key.branch, chat.topic])
@@ -1190,7 +1202,7 @@ struct CADChatPane: View {
                                 .help("Use suggestion (→). Edit before sending.\n" + hint.text)
                         }.padding(.horizontal,7).padding(.top,5)
                     } else if chat.draft.isEmpty {
-                        Text(firstMessage ? "Describe your idea, ask a question or attach a reference…" : chat.canSteer ? "Reply while Outpace works…" : queueing ? "Add a follow-up…" : placementMode ? "What should be easier to use or fix?" : "Message " + chat.history.titleForChat(chat.topic) + "…")
+                        Text(firstMessage ? "Describe your idea, attach a reference or type / for requests…" : chat.canSteer ? "Reply while Outpace works…" : queueing ? "Add a follow-up…" : placementMode ? "What should be easier to use or fix?" : "Message " + chat.history.titleForChat(chat.topic) + " or type / for requests…")
                             .foregroundStyle(.tertiary).padding(.horizontal, 7).padding(.top, 5)
                             .allowsHitTesting(false)
                     }
@@ -1244,14 +1256,14 @@ struct CADChatPane: View {
                 if chat.canStop {
                     Button("Stop", systemImage: "stop.fill") { chat.stop() }
                 }
-                Button(shortcut ?? (examples ? "Show examples" : chat.canSteer ? "Reply now" : queueing ? "Queue" : "Send"),
-                       systemImage: shortcut != nil ? "return" : (queueing && !chat.canSteer ? "text.badge.plus" : "arrow.up"),
+                Button(!matches.isEmpty ? "Insert" : shortcut ?? (examples ? "Show examples" : chat.canSteer ? "Reply now" : queueing ? "Queue" : "Send"),
+                       systemImage: !matches.isEmpty || shortcut != nil ? "return" : (queueing && !chat.canSteer ? "text.badge.plus" : "arrow.up"),
                        action: submit)
                     .accessibilityIdentifier(sendControlID)
                     .keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(.borderedProminent)
-                    .disabled(shortcut == nil && (!canSend || ((pendingTask != nil || chat.running) && !ChatHandoff.webHosts(chat.draft).isEmpty)))
-                    .help(shortcut.map { $0 + ". Edit the draft to send a different request." } ??
+                    .disabled(matches.isEmpty && shortcut == nil && (!canSend || ((pendingTask != nil || chat.running) && !ChatHandoff.webHosts(chat.draft).isEmpty)))
+                    .help(matches.first?.request ?? shortcut.map { $0 + ". Edit the draft to send a different request." } ??
                           (examples ? "Browse public projects. Your question stays on this Mac." :
                            "Send shares relevant chat, references and CAD context with " + provider.title + "."))
             }.controlSize(.small)

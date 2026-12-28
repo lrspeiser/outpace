@@ -19,7 +19,7 @@ from .chat_agent import (
     daylight_guidance,
     report_tool,
 )
-from .chat_routing import routing_hint
+from .chat_routing import engineering_guidance, routing_hint
 from .chat_tools import turn_path
 from .model_quality import extra_guidance
 from .model_usage import TurnUsage
@@ -200,6 +200,8 @@ def message(request, workflow, resuming):
         text += "\nOutpace conversation guidance: " + hint
     from .mount_move import guidance
 
+    if not daylight_guidance(request):
+        text += engineering_guidance(request)
     text += guidance(request)
     text += "\nLatest user message:\n" + request.text
     return [{"type": "text", "text": text}] + [

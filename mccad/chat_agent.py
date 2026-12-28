@@ -1,7 +1,7 @@
 """The CAD capabilities and review rules shared by desktop chat adapters."""
 
 from .chat_extensions import EXTRA_LABELS
-from .chat_routing import routing_hint
+from .chat_routing import engineering_guidance, routing_hint
 from .daylight import guidance as daylight_guidance
 from .goal_chat import GUIDANCE
 from .goal_chat import LABELS as GOAL_LABELS
@@ -331,7 +331,12 @@ SOURCE_GUIDANCE = (
 def instructions(request):
     from .mount_move import guidance
 
-    return SOURCE_GUIDANCE + _instructions(request) + daylight_guidance(request) + guidance(request)
+    return (
+        SOURCE_GUIDANCE
+        + _instructions(request)
+        + (daylight_guidance(request) or engineering_guidance(request))
+        + guidance(request)
+    )
 
 
 def _instructions(request):

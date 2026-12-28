@@ -3,6 +3,8 @@
 import re
 from typing import Literal
 
+from .engineering_chat import TASKS, guidance
+
 # Stable tool names and storage IDs. The Projects tree can use localized labels.
 Destination = Literal[
     "testing",
@@ -140,19 +142,47 @@ def excludes_electrical(text: str) -> bool:
     return bool(
         count
         and not re.search(
-            rf"\b(?:{INTENT['electrical']}|{_DEVICE}|battery|led|motor|actuator|controller)\b",
+            rf"\b(?:{INTENT['electrical']}|wires?|electronics?|power|battery|led|motor|actuator|controller)\b",
             rest,
             re.IGNORECASE,
         )
     )
 
 
+_SKIP_CHECK = re.compile(
+    r"\b(?:skip|omit|without|no|don.t|do not) (?:run |perform |prepare |do |start |generate )?(?:a |the |any )?$",
+    re.IGNORECASE,
+)
+
+
+def _requested(pattern: str, text: str) -> bool:
+    return any(
+        not _SKIP_CHECK.search(text, max(0, match.start() - 48), match.start())
+        for match in re.finditer(rf"\b(?:{pattern})\b", text, re.IGNORECASE)
+    )
+
+
+def engineering_tasks(text: str) -> list[str]:
+    return [
+        name
+        for name, (topic, pattern, _, _) in TASKS.items()
+        if _requested(pattern, text) and not (topic == "electrical" and excludes_electrical(text))
+    ]
+
+
+def engineering_guidance(request) -> str:
+    return guidance(request, engineering_tasks(request.text))
+
+
 def intents(ask: str) -> set[str]:
-    return {
+    tasks = engineering_tasks(ask)
+    # CAM material removal belongs in Make. Keep genuinely mixed requests together.
+    return {TASKS[task][0] for task in tasks} | {
         name
         for name, pattern in INTENT.items()
         if not (name == "electrical" and excludes_electrical(ask))
-        and re.search(rf"\b(?:{pattern})\b", ask, re.IGNORECASE)
+        and not (name == "simulation" and "machining" in tasks)
+        and _requested(pattern, ask)
     }
 
 

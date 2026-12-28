@@ -144,7 +144,6 @@ struct EngineeringPanel: View {
     @ObservedObject var state: EngineeringState
     let run: String?
     let electrical: Bool
-    let ask: (String) -> Void
     let highlight: ([String]) -> Void
     let wires: ([WireLink]) -> Void
 
@@ -263,7 +262,6 @@ struct EngineeringPanel: View {
             } else {
                 Text("Enter load currents, source voltage and path resistances in Chat to calculate voltage drop.").font(.caption)
             }
-            Button("Draft power check in Chat") { ask("Use the current CAD wiring plan to review DC power. Ask for missing inputs one at a time and save the scenario when complete.") }.buttonStyle(.link)
             if !data.addresses.isEmpty {
                 DisclosureGroup("Check device IDs on the CAN bus") {
                     ReviewHint("These suggested addresses let the controller tell devices apart. Check them against the installed IDs.")
@@ -288,8 +286,7 @@ struct EngineeringPanel: View {
                 }
             }
         } else {
-            Text("No wire plan on this model.")
-            Button("Draft cable plan in Chat") { ask("Plan wiring on this CAD using named endpoints, assembly coordinates and cable types. Ask for missing inputs before saving.") }.buttonStyle(.link)
+            Text("No wire plan on this model. Ask in chat where the cables should go.")
         }
     }
 }

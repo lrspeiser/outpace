@@ -334,6 +334,10 @@ async def client_turn(request, path, executable, emit, *, workflow=None):
         else:
             directive += " Do not search the web."
         directive += " Use the outpace MCP server for design work. Use built-in public search only when enabled and available. Never claim a lookup without evidence."
+        from .chat_routing import engineering_guidance
+        from .daylight import guidance as daylight_guidance
+
+        directive += daylight_guidance(request) or engineering_guidance(request)
         context["current"] = request.context.model_dump(exclude_none=True)
         context["brief"] = request.brief
         if request.answer_question:

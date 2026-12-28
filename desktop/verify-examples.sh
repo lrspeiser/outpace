@@ -1,5 +1,5 @@
 #!/bin/bash
-# Opt-in live regression. Sends two test prompts through the Mac app's ChatGPT provider.
+# Open the public catalog and exercise native chat editing without sending model requests.
 # Uses a throwaway signed copy and a fresh workspace. Never replaces the installed app.
 set -euo pipefail
 cd "$(dirname "$0")/.."

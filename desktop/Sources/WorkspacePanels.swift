@@ -471,8 +471,6 @@ struct PlacementPanel: View {
 }
 
 struct SimulationPane: View {
-    let ask: (String) -> Void
-    let available: Bool
     let motions: [String]
     let openOptions: () -> Void
 
@@ -490,29 +488,9 @@ struct SimulationPane: View {
                     }
                 }
                 Button("Back to Options",action:openOptions)
-                Divider()
-                Text("Engineering checks").font(.headline)
-                Text(available ? "Choose a check to draft a request in Chat. Review the inputs and press Send." : "Create or open an editable revision to run these checks.")
-                    .foregroundStyle(.secondary)
-                check("Motion & clearance", "arrow.left.and.right", "Moving parts, motion limits and minimum gap.",
-                      "Use motion_case_plan and motion_run on this assembly. Show the tightest clearance and any blocked travel.")
-                check("Stress & displacement", "arrow.down.to.line", "Single solid, material, fixtures and forces.",
-                      "Use analysis_case_plan and analysis_run on this solid. Report stress, displacement and mesh sensitivity.")
-                check("Temperature", "thermometer.medium", "Material, heat sources and cooling boundaries.",
-                      "Use thermal_case_plan and thermal_run. Show peak temperature and the boundary conditions.")
-                Text("Results appear in Chat and Checks. Review assumptions and solver limits before relying on a result.")
+                Text("Ask in chat about motion, stress or temperature. Type / to find a request.")
                     .font(.caption).foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
-        }
-    }
-
-    private func check(_ title: String, _ symbol: String, _ detail: String, _ prompt: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Divider()
-            Button(title, systemImage: symbol) {
-                ask("Check whether the current revision is supported. Ask for missing inputs one at a time before solving. " + prompt + " If you cannot run the solver, explain what is missing.")
-            }.buttonStyle(.link).disabled(!available)
-            Text(detail).font(.callout)
         }
     }
 }

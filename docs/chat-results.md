@@ -6,6 +6,29 @@ When there is something different to see, use the tabs above the right pane. In 
 
 Open the conversation where you asked for the work. Select a result to see it on the right. A saved report opens without starting a new model call. The action at the bottom opens the corresponding workspace for further work. Settings and prices in the live tools may have changed since the report.
 
+## Ask for an engineering check
+
+Select a part if the request is about one component. Ask in your own words, or type `/` at the start of an empty chat message. Type a few letters to narrow the list. Click a request or press Return to insert the first match. Edit the text and press Return again to send it. A light gray suggestion in a project conversation also works with Right Arrow.
+
+| Try asking | Search | Where to look for a detailed result |
+| --- | --- | --- |
+| Will the shade hit the arm as it tilts? | `/motion` | Simulate, with a replay when supported |
+| Will this arm hold 2 kg at the tip? | `/stress` | Simulate, with supports, load, displacement and mesh limits |
+| How hot will this shade get in a 40 °C room? | `/thermal` | Simulate, with heat sources and cooling assumptions |
+| Will the LED get enough voltage at full brightness? | `/power` | Sensors & wiring, with the supply and voltage drop |
+| Show where the light sensor connects and how the wire gets there. | `/wiring` | Sensors & wiring, with a connection diagram and any verified routes |
+| Make dimensioned drawings and a DXF of this plate. | `/drawing` | Make, with available sheets and sections |
+| Can I machine this bracket on my mill? Show a simulation. | `/cam` | Make, with setup assumptions and material removal |
+| Prepare the fabrication packet and tell me what is missing. | `/fabrication` | Make, with available files and release blockers |
+
+Short replies and requests for missing information can stay in the original conversation. You can also ask to keep a response inline. Use the viewer to inspect geometry, diagrams, replays and saved checks. Machining simulation does not authorize machine code or production.
+
+### Try the examples
+
+Ask **Show me an example of a project**. Open **Daylight desk lamp** and try `/wiring`. Compare the planned connections with `wires.csv`. Then try `/stress` on **Cargo robot** and **Stiffer robot platform** and compare the saved deck deflections in each copy of `payload-check.json`. Both examples use the same load. These are saved estimates. A new solve needs an accepted editable revision and the inputs for that analysis. Connections alone cannot establish physical wire paths.
+
+For regression testing, run `python -m pytest -q tests/test_engineering_chat.py` with the project dependencies. On Mac, `desktop/verify-examples.sh /Applications/Outpace.app "$(mktemp -d)/check"` opens all three examples in an isolated workspace and checks that Return inserts each of the eight requests without sending. To exercise a live provider, send each request unchanged in a fresh copy of each sample. Check the cited files, destination and limitations. Inspect the wiring diagram in each copy and confirm that the app never describes a saved check as a new calculation.
+
 ## Follow a new update
 
 A number followed by **new** counts unread updates for this conversation. Open it to jump to a teal highlight. Use **Go to new update** to return after scrolling or **Next new** to move through several. The highlight lasts for the visit. The original message stays in chat. The badge counts reports and replies, so it does not tell you how many checks failed.

@@ -66,7 +66,7 @@ Change a teal dimension in any view and press Return. Outpace rebuilds the previ
 
 **Try a real STEP file.** [Open the electronics enclosure](mccad/studio/assets/enclosure.step), pick its lid, compare 440 placements and check the path. Sketch a wire between two parts. Use **Make** to save a selected component for slicing or record how many items you have. [Watch the Mac walkthrough](examples/milestones/90-project-workspace.mp4) · [Follow the steps and see limits](docs/design-studio.md). Imported STEP files have their own chat and placement history.
 
-**Choose a manufacturing workflow.** On an editable project, Make can draft requests for drawings, machining studies and fabrication packets. The drawing and CAM tools require compatible geometry and setup data. The shop review process gates machine code. See [available MCP operations](docs/mcp-hooks.md#active-desktop-file).
+**Choose a manufacturing workflow.** [Ask in chat](docs/chat-results.md#ask-for-an-engineering-check) for drawings, machining studies or a fabrication packet. Type `/` to browse and edit sample requests. Inspect the results in Make. The drawing and CAM tools require compatible geometry and setup data. Machine code requires separate approval. See [available MCP operations](docs/mcp-hooks.md#active-desktop-file).
 
 **Design from a throughput goal.** [Compare flow layouts in Mac chat or MCP](docs/goal-studies.md), replay finite queues, change the operating cycle and inspect review-only STEP layouts. Try the robot or tea-carton example.
 

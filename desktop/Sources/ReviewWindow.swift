@@ -317,8 +317,7 @@ struct ReviewWindow: View {
                             model:provider == .codex ? sketchModel : chat.planModel,viewing:state.active?.id)
                     })
                 }
-                SimulationPane(ask: prepareChat, available: chat.history.revision != nil,
-                               motions: motionOptions.map(\.name), openOptions:showOptions)
+                SimulationPane(motions: motionOptions.map(\.name), openOptions:showOptions)
             }
         } else if standaloneResult != nil { reviewPanel(panel) }
         else { projectDrawer }
@@ -1345,7 +1344,7 @@ struct ReviewWindow: View {
                                                 }, sourcing: workspace.panel == .purchasing),
                          files: AnyView(projectFiles), history: historyPane,
                          engineering: EngineeringPanel(state: engineering, run: state.active?.id, electrical: workflowTab == .electrical,
-                                                       ask: prepareChat, highlight: state.inspectPair, wires: { state.model?.showWires($0) }),
+                                                       highlight: state.inspectPair, wires: { state.model?.showWires($0) }),
                          vendorFit: vendorFit,
                          highlight: state.highlight)
         }
@@ -2800,8 +2799,22 @@ struct ReviewWindow: View {
         if topic == .make, let file=returningFile, file.matches(item) {
             return ChatFocus(file.chatLabel + "\n" + topic.attention)
         }
+        if workspace.details, let prompt = engineeringSuggestion { return prompt }
         if workspace.details { return ChatFocus(topic.attention) }
         return nil
+    }
+
+    private var engineeringSuggestion: ChatFocus? {
+        guard let item = state.active, item.projectID == chat.history.project,
+              item.branch == chat.history.key.branch, !workspace.drawingMode,
+              !workspace.filesOnly, !reviewingHistory else { return nil }
+        let previous = chat.history.messages.compactMap { message in
+            message.role == "user" && message.cadRun == item.id ? message.text : nil
+        }
+        let wired = engineering.review?.run == item.id && engineering.review?.electrical != nil
+        guard let prompt = EngineeringPrompt.suggestion(for:chat.currentTopic, wired:wired, previous:previous)
+        else { return nil }
+        return ChatFocus(prompt.request)
     }
 
     private var sectionSuggestion:ChatFocus? {
@@ -2830,6 +2843,7 @@ struct ReviewWindow: View {
         if topic == .purchasing && pricingRun == nil {
             return ChatFocus("The order list can start in chat. Supplier estimates become available with a saved CAD version.")
         }
+        if let prompt = engineeringSuggestion { return prompt }
         if [.checks,.electrical,.parts,.purchasing,.history].contains(topic), state.active != nil {
             return ChatFocus(topic.attention,topic.toolTitle) { workspace.navigate(topic,details:true) }
         }
@@ -2932,17 +2946,8 @@ struct ReviewWindow: View {
                 if pricingRun == nil {
                     Text("Open a CAD preview or a saved design to generate a build guide.").font(.callout)
                 }
-                Text("Prepare for fabrication").fontWeight(.semibold)
-                Text("Draft a request, review it in Chat and press Send.").font(.caption).foregroundStyle(.secondary)
-                Button("Draft drawing & DXF request") {
-                    prepareChat("Use drawing_plan and drawing_generate for the accepted revision. Generate dimensioned PDF sheets and supported DXF sections. Explain anything missing.")
-                }
-                Button("Draft CAM request") {
-                    prepareChat("Plan machining on the accepted revision. Confirm the part, stock, machine, workholding and tools before cam_setup_plan and cam_simulate. Show clearance, gouges and residual stock. Do not post code.")
-                }
-                Button("Draft fabrication request") {
-                    prepareChat("Prepare a fabrication_packet for this revision. Check drawings, BOM and manufacturing evidence first. Highlight missing inputs and release blockers.")
-                }
+                Text("Ask in chat for drawings, a machining simulation or a fabrication packet.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Text("Machine code requires a supported postprocessor and separate approval.").font(.caption).foregroundStyle(.secondary)
                 Divider()
             }

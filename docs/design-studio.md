@@ -37,7 +37,7 @@ Only confirm a change after the user agrees. For Empty Trash, the Mac shows the 
 | --- | --- | --- |
 | Design | Brief, references, model inspector and placement copy | Select, lasso and move rigid parts or subassemblies |
 | Options | Compare proposals, inspect studies and pick a candidate. Parameter searches need a supported design family. | Pick a part, plane, travel and minimum gap. Screen 440 translations, compare with the original and click a result to preview it. |
-| Simulate | Draft a Chat request for supported motion, single-solid stress or thermal analysis. Confirm the inputs and send it. | Preview a move, then choose **Check motion path**. See possible contacts and travel intervals. |
+| Simulate | Inspect motion and saved checks. [Ask in chat](chat-results.md#ask-for-an-engineering-check) about travel, stress or temperature. | Preview a move, then choose **Check motion path**. See possible contacts and travel intervals. |
 | Checks | Inspect engineering results and open issues | Review destination validation, previous overlaps and blocked edits |
 | Electrical | Plan cables and inspect available pin, route and power evidence | Pick one part, choose **Start wire here**, select another and choose **Add wire**. Lines and center distances follow movement. |
 | Parts | Quantities, sourcing and available price estimates | Search occurrences and select one in the canvas |
@@ -60,7 +60,7 @@ Use **Make → Export STL for slicer** on saved geometry. If only a full assembl
 
 Inventory compares pieces needed with local counts. Save a blank field to clear the count. Zero means verified empty. A matching vendor and SKU can retain a count within the project and branch. Unidentified native parts use the exact result, and STEP occurrences are grouped by definition on the current board. This is a worksheet, with no automatic reservations, ERP connection or ordering. **Parts** handles supplier estimates. A BOM can separately accept explicit inventory and pack sizes for purchasing.
 
-On a supported native revision, use Make to draft drawing, machining or fabrication requests. Verify missing stock, tool, mounting and machine data before sending. Generating LinuxCNC output requires a supported setup, matching simulation and independent authorization.
+Ask in chat for drawings, machining or a fabrication packet. Type `/` to find editable requests. On a supported native revision, confirm the part, stock, tool, workholding and machine before simulating. Generating LinuxCNC output requires a supported setup, matching simulation and independent authorization.
 
 When Sparkle finds a compatible signed update, a download arrow appears beside the version. Click it to open the updater. **Outpace → Check for Updates…** starts a manual check. Automatic checks and installation preferences are in **Settings**.
 

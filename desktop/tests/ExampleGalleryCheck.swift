@@ -23,16 +23,17 @@ import SwiftUI
         NSApp.run()
     }
 
-    static func checkComposer(_ chat:CADChatState) async throws {
+    static func checkComposer(_ chat:CADChatState, model:ReviewItem? = nil) async throws {
         let window = NSWindow(contentRect:NSRect(x:0,y:0,width:800,height:620),
                               styleMask:[.titled],backing:.buffered,defer:false)
-        let pane = CADChatPane(chat:chat,active:nil,part:nil,edge:nil,visibleRun:nil,
+        let pane = CADChatPane(chat:chat,active:model,part:nil,edge:nil,visibleRun:model?.id,
             select:{ _,_ in },engineering:EngineeringState(),openProjectSection:{ _ in },
-            activity:[],workflow:WorkflowState(),reviewingHistory:false,firstMessage:true)
+            activity:[],workflow:WorkflowState(),reviewingHistory:false,firstMessage:model == nil)
         window.contentView = NSHostingView(rootView:pane)
         window.orderBack(nil)
         defer { window.orderOut(nil) }
-        chat.draft = "Show me an example of a project"
+        let count = chat.history.messages.count
+        if model == nil { chat.draft = "Show me an example of a project" }
         try await Task.sleep(nanoseconds:350_000_000)
         func editor(_ view:NSView) -> CADPromptTextView? {
             if let field = view as? CADPromptTextView { return field }
@@ -46,12 +47,39 @@ import SwiftUI
                 windowNumber:window.windowNumber,context:nil,characters:"\r",
                 charactersIgnoringModifiers:"\r",isARepeat:false,keyCode:36)
         else { throw ReviewError.invalid("Composer unavailable") }
-        field.keyDown(with:enter)
-        guard chat.exampleQuery?.draft == chat.draft, !chat.running else {
-            throw ReviewError.invalid("Example request did not route locally")
+        if model == nil {
+            field.keyDown(with:enter)
+            guard chat.exampleQuery?.draft == chat.draft, !chat.running else {
+                throw ReviewError.invalid("Example request did not route locally")
+            }
+            chat.exampleQuery = nil
+            chat.draft = ""
+            print("Return in the native composer routed to examples without a model turn")
+            return
         }
-        chat.exampleQuery = nil
-        print("Return in the native composer routed to examples without a model turn")
+        guard EngineeringPrompt.matches("/") == EngineeringPrompt.allCases,
+              EngineeringPrompt.matches("/cam") == [.machining],
+              EngineeringPrompt.matches("/Users/me/test.step").isEmpty,
+              EngineeringPrompt.matches("This is a /drawing").isEmpty,
+              EngineeringPrompt.suggestion(for:.make,wired:false,previous:[EngineeringPrompt.drawing.request]) == .machining,
+              EngineeringPrompt.suggestion(for:.electrical,wired:false,previous:[]) == .wiring,
+              EngineeringPrompt.suggestion(for:.electrical,wired:true,previous:[]) == .power
+        else { throw ReviewError.invalid("Engineering suggestion or search mismatch") }
+        for prompt in EngineeringPrompt.allCases {
+            let command = "/" + prompt.rawValue
+            chat.draft = command
+            try await Task.sleep(nanoseconds:150_000_000)
+            guard EngineeringPrompt.matches(command) == [prompt],
+                  let input = editor(window.contentView!), input.string == command
+            else { throw ReviewError.invalid("No unique match for " + command) }
+            input.keyDown(with:enter)
+            try await Task.sleep(nanoseconds:150_000_000)
+            guard chat.draft == prompt.request, !chat.running, chat.history.messages.count == count else {
+                throw ReviewError.invalid("Return did not insert an editable request for " + command)
+            }
+        }
+        chat.draft = ""
+        print("All eight engineering requests inserted without a model turn")
     }
 
     static func verify() async throws {
@@ -98,6 +126,7 @@ import SwiftUI
             precondition(state.active?.id == copy.run && state.model?.names.isEmpty == false, state.problem ?? "Missing scene")
             precondition(model.step != nil && model.editableProject == nil)
             precondition(library.history(key)?.messages.first?.cadRun == copy.run)
+            try await checkComposer(chat,model:model)
             print(item.id, copy.source, state.model!.names.count, "model parts, connected copy, saved history")
         }
         precondition(keys.count==3)

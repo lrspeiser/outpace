@@ -166,6 +166,10 @@ def emit(event, **payload):
             "done",
         }:
             trace.write(event, **payload)
+        elif event=="steer_reply":
+            trace.write("steer_reply",accepted=payload["accepted"])
+        elif event=="research_finding" and payload["card"].get("choices"):
+            trace.write("provisional_choice",options=len(payload["card"]["choices"]))
         elif event == "goal":
             trace.write(
                 "goal", run=payload["study"]["run"], status=payload["study"]["summary"]["status"]
@@ -528,6 +532,8 @@ async def run(request: Prompt | EditPreview, executable: str | None):
         save(path, "inline-only.json", {"inline": True})
     if agent:
         user_messages = [message.content for message in request.history if message.role == "user"]
+        save(path, "requests.json", [*user_messages[-8:], request.text])
+        save(path, "network.json", {"research": request.research and not request.context.source_review})
         scope = scope_for([*user_messages, request.text])
         save(path, "brief-scope.json", scope.model_dump())
         if request.candidate:

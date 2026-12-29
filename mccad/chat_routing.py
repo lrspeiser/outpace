@@ -25,13 +25,13 @@ TOPIC_IDS = {"testing": "checks", "simulation": "simulate"}
 # preview, export, decision controls or progress into another chat.
 TOOL_GROUPS = {
     "testing": """
-        assembly_check_fit assembly_verify cad_validate_exchange engineering_review inspect_design_goals
+        audit_preview assembly_check_fit assembly_verify cad_validate_exchange engineering_review inspect_design_goals
         joint_check release_preflight revision_recheck tolerance_evaluate
     """,
-    "purchasing": "catalog_search catalog_part_get catalog_lock",
+    "purchasing": "supplier_cad catalog_search catalog_part_get catalog_lock",
     "assembly": "assembly_review assembly_review_status assembly_solve assembly_tree assembly_revision save_make_guide",
     "environment": """
-        propose_design_goals read_project_workflow search_project_pdf update_design_brief
+        attach_reference propose_design_goals read_project_workflow search_project_pdf update_design_brief
         check_environment present_operating_context set_brief_checks robot_inputs
     """,
     "options": """
@@ -56,11 +56,11 @@ TOOL_GROUPS = {
         cad_export cam_sequence cam_setup_plan cam_simulate drawing_generate drawing_inspect
         drawing_plan fabrication_packet manufacturing_export plan_manufacturing save_material_review
     """,
-    "history": "review_history revision_read restore_project_brief restore_revision",
+    "history": "export_review review_history revision_read restore_project_brief restore_revision",
     # Native edits, handoffs, questions and interactive controls are inline.
     # The user or the agent can still request a separate topical explanation.
     "inline": """
-        propose_equipment start_design_team design_team_results design_team_preview
+        offer_direction propose_equipment start_design_team design_team_results design_team_preview
         assembly_edit cad_import refit_move change_preview clarify_design daylight_lamp design_schema drawing_preview
         feature_plan geometry_measure geometry_query image_to_cad image_trace iteration_preview
         job_cancel job_events job_retry job_status placement_inspect plate_preview

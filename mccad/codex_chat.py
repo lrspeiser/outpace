@@ -76,6 +76,8 @@ def cli_arguments(
         config["mcp_servers.mccad.env.MCCAD_KICAD_CLI"] = cli
     if cache := os.getenv("OUTPACE_COMPONENT_CACHE"):
         config["mcp_servers.mccad.env.OUTPACE_COMPONENT_CACHE"] = cache
+    if directory := os.getenv("MCCAD_WCP_DIR"):
+        config["mcp_servers.mccad.env.MCCAD_WCP_DIR"] = directory
     if discovery:
         config["mcp_servers.mccad.enabled_tools"] = list(DISCOVERY_LABELS)
     if placement:

@@ -52,7 +52,10 @@ def generate(root, source, plan, verify_spice, materials=None, design_checks=Non
         save(root, "materials.json", materials)
     if design_checks:
         save(root, "design-check-plan.json", design_checks)
-    worker("solids", root)
+    if plan.get("links"):
+        worker("solids", root, timeout_s=900)
+    else:
+        worker("solids", root)
     prop = json.loads((root / "properties.json").read_text())
     conflicts = prop["interferences"]
     thermal = None
@@ -70,6 +73,11 @@ def generate(root, source, plan, verify_spice, materials=None, design_checks=Non
             spice = verify_nominal(root, s, surface_c=thermal["surface_c"])
             save(root, "spice.json", spice)
     extra = {}
+    if supplier := prop.get("supplier"):
+        extra["supplier"] = supplier
+        if supplier["unexpected"]:
+            warnings.append("SUPPLIER_FIT")
+            extra["rejected"] = ["SUPPLIER_FIT"]
     if walls := prop.get("profile_walls"):
         extra["profile_walls"] = walls
         if not all(v["passed"] for v in walls.values()):
@@ -282,6 +290,8 @@ def build_record(root, record, verify_spice=False, *, keep_failed=False):
         record.get("metadata", {}).get("design_checks"),
     )
     if not keep_failed and built.get("rejected"):
+        if "SUPPLIER_FIT" in built["rejected"]:
+            raise ValueError("SUPPLIER_FIT: correct the indicated interfaces")
         if "DESIGN_CHECK_FAILED" in built["rejected"]:
             raise ValueError(
                 "DESIGN_CHECK_FAILED: use revision_recheck to inspect failed project requirements"
@@ -314,7 +324,7 @@ def build_record(root, record, verify_spice=False, *, keep_failed=False):
             if not keep_failed:
                 raise ValueError("Swerve revision failed verification. " + ", ".join(reasons))
             built["rejected"] = reasons
-    if not (root / "robot.glb").is_file():
+    if source.get("links") or not (root / "robot.glb").is_file():
         worker("model_view", root)
     return built
 

@@ -16,6 +16,7 @@ def clashes(root):
         }
         for c in props.get("interferences", [])
     ]
+    rows.extend(props.get("supplier", {}).get("unexpected", []))
     file = root / "vendor-fit.json"
     if file.exists():
         names = list(json.loads((root / "plan.json").read_bytes())["model"]["occurrences"])

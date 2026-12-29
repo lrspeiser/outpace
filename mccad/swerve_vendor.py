@@ -89,9 +89,10 @@ def interference(frame, raw, poses):
                     raise ValueError("unresolved frame to module intersection")
                 if engagement:
                     # Unmodeled male thread vs minor diameter of the female thread.
-                    expected = np.pi * ((SCREW / 2) ** 2 - 2.0193**2) * PLATE * 2
-                    if abs(v - expected) > 0.01:
-                        raise ValueError(f"Unexpected tapped overlap: {v} vs {expected}")
+                    from .linked_geometry import engagement as measure_thread
+
+                    if not measure_thread(frame[j], s, common):
+                        raise ValueError(f"Unexpected tapped overlap: {v} at {center}")
                     tapped += 1
                 elif v > 1e-5:
                     collisions.append({"corner": key, "body": i, "frame_index": j, "volume_mm3": v})

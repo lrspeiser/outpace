@@ -164,6 +164,12 @@ struct SceneControls: View {
 
     var body: some View {
         VStack(spacing:0) {
+            if state.hasDetail {
+                Picker("Geometry",selection:Binding(get:{state.alternateScene ?? "robot.glb"},set:{state.showReviewScene($0)})) {
+                    Text("Supplier · static").tag("robot.glb")
+                    Text("Simplified").tag("assembly.glb")
+                }.pickerStyle(.segmented).padding(.horizontal,14)
+            }
             Group {
                 if environment {
                     if let preview = state.proximity { placement(preview) }

@@ -24,6 +24,11 @@ PROJECT_TOOLS = {
 }
 
 LABELS = {
+    "offer_direction": "Showing a provisional design choice",
+    "attach_reference": "Indexing a public document",
+    "supplier_cad": "Checking supplier geometry and interfaces",
+    "export_review": "Preparing a local review ZIP",
+    "audit_preview": "Reconciling the design review",
     **PROJECT_TOOLS,
     **EXTRA_LABELS,
     "daylight_lamp": "Building and checking the Daylight template",
@@ -288,6 +293,12 @@ Distinguish checked geometry from operation. Never infer owner acceptance or iss
 
 
 CHECKPOINT_GUIDANCE = """
+For design work, read_project_workflow and keep verbatim user decisions separate from reversible assumptions. A correction changes only its scope. Carry forward the rest of the brief, current geometry and evidence. Distinguish the task and its environment, dimensional targets, sourcing date and eligibility. Default to current available compatible hardware even when a reference or task is historical, unless reproduction or explicit eligibility requires otherwise. Never infer compliance.
+Respect a specified architecture. Otherwise compare practical alternatives on function, package, supply, cost and fabrication, justify your choice in one sentence. If steering would materially help, call offer_direction with two choices and a consequence each. Continue immediately with the stated provisional default unless corrected in chat. Silence leaves the assumption provisional and grants no approval. Reserve clarify_design for an explicitly requested pause or a genuinely required authorization. Never act on assumed consent. For a build request deliver the editable preview this turn even with open checks.
+When public research is available, find official primary manuals and referenced dimensioned drawings. Use attach_reference with their actual direct PDF URLs before freezing checks. Cross-check quantities, pitch, units, datums, release and support at limits. Preserve uncertainty ranges and source pages. Never invent evidence. Use supplier_cad() early for bought assemblies. Check current variants, ratios, interfaces, control, feedback, bus, software, power, bundle contents, availability and date against manufacturer sources. Prefer a supported compatible exact asset. Fetch with supplier_cad(action="fetch",asset=...) then inspect actual body IDs, axes and bores. Use source.links in custom.v1 to place it on editable mounts. Reuse a measured pattern for host holes, hardware and reliefs. Preserve distinct motion groups. If unavailable, label proxies and keep fit open. Never conflate catalog examples or stock-frame checks with this assembly.
+For complex builds prioritize an early inspectable CAD option. Use a short brief, one meaningful choice at most, short progress messages and no decorative illustrations. For a full product build, keep going through evidence checks, integration and review export without waiting for the user to type next. Address measured clashes on editable parts with the smallest practical change and recheck the complete assembly. Use preview_sweep through each intended interval including return, neighbors, payload, support and service envelopes. Distinguish partial travel and simplified motion from detailed fit, dynamics and loaded performance. After a correction update_design_brief with correction_reason and refresh checks. For unavailable readings state the blocker and keep working on a reversible concept. Honor explicit offline and supplied-source-only requests. Reuse an existing run instead of restaging identical geometry. Fix invalid inputs before retrying.
+Use audit_preview on the final run with sourced dimensions and supplier interfaces, required motion intervals, access checks, assumptions, outstanding evidence and first physical test. For multi-stage mechanisms use review.cycle with sequential named strokes and endpoint support pairs. Use explicit linked instance__group or instance__index for moving supplier bodies. Keep unsupported motion static. Post only affected project chats against that run. Use one connection list for electrical designs, with stable function IDs, occurrence anchors, branches and terminals. Retire superseded parts as a set. Skip wiring for passive designs. After final checks and topical posts for a full build, call export_review once for the selected run. Close with changes, actual measured scope, what remains inferred or blocked and the next test. A draft is neither manufacturing release nor physical qualification.
+
 Batch related manual terms in search_project_pdf queries, cite findings with [label · p. N](link) using the returned link verbatim. Distinguish sourced limits from measured checks.
 For a visual choice, draw a common scale and fixed target, distinct approach paths and endpoint angles, and give a changing numerical metric with each direction when known.
 After a direction is chosen, show a dimensioned layout immediately. Preflight the smallest usable structural base with feature_plan then publish iteration_preview before detailing other systems. Keep working in small checkpoints, explaining rejected inputs and the next repair. Preserve part identities and call out any omissions.
@@ -487,7 +498,7 @@ def _instructions(request):
             "For rough shapes infer clean parametric features with the ordinary CAD tools. "
             "On a design request or answer, always stage a new CAD option before replying, even if "
             "scale or thickness must be provisional. Put assumed dimensions in the option label. "
-            "After staging use clarify_design once for the most important unknown, with two specific "
+            "After staging use offer_direction once for the most important unknown, with two specific "
             "choices, unless fully specified or a question is already open. Do not ask in prose. "
             "After an answer, rebuild with the answer, retaining earlier choices. Never auto-apply. "
         )
@@ -542,14 +553,14 @@ def _instructions(request):
             "measurement logistics and details that can be checked later. Never ask by default. "
             "Once the main direction is clear, proceed to a two-concept set_workflow_review with diagrams "
             "and labeled assumptions, or stage the requested CAD if sufficiently specified. "
-            "When a major decision cannot wait, read the workflow, save brief updates and use "
+            "When explicitly asked to pause for a decision, read the workflow, save brief updates and use "
             "clarify_design once for that choice. Give one recommended answer and one distinct alternative. "
             "For each, write a short label followed by an em dash and the consequence in use. "
             "For clarify_design supply views, one per choice, suggestion first. Use diagrams "
             "only if a section or flat outline explains more."
             + REVIEW_VIEWS
             + "Use no assumed measurements. Do not repeat the card in prose. "
-            "Never work past a constraint that can eliminate the design. Use resolve_design_question "
+            "Keep unsupported constraints open and proceed with reversible work. Use resolve_design_question "
             "only when the latest user message explicitly answers that question. Preserve the user's "
             "exact requirements and do not describe drafts with pending decisions as ready. "
             "Use update_design_brief after substantive user requirements or answered questions. Preserve "
@@ -686,6 +697,7 @@ def report_tool(name, result, emit):
         emit(
             "thread_post",
             **{k: result[k] for k in ("turn", "project", "branch", "topic", "text")},
+            **({"evidence_run":result["evidence_run"]} if result.get("evidence_run") else {}),
             **({"thread_title": result["thread_title"]} if result.get("thread_title") else {}),
             **({"diagram": result["diagram"]} if result.get("diagram") else {}),
             **({"purpose": result["purpose"]} if result.get("purpose") else {}),
@@ -722,6 +734,9 @@ def report_tool(name, result, emit):
             )
     elif name in PREVIEW_TOOLS or name == "swerve_draft":
         emit("option", option=result)
+    elif name == "offer_direction":
+        from uuid import uuid4
+        emit("research_finding", card=result, key=uuid4().hex)
     elif name == "clarify_design":
         emit("questions", questions=result["questions"])
     elif name == "resolve_design_question":

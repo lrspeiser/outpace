@@ -34,7 +34,8 @@ struct SceneContents {
     }
 
     static func load(_ item:ReviewItem, names:[String]) -> Self {
-        let url = item.folder.appendingPathComponent("source.json")
+        let detail = item.folder.appendingPathComponent("detail-source.json")
+        let url = FileManager.default.fileExists(atPath:detail.path) && names.contains(where:{$0.contains("__")}) ? detail : item.folder.appendingPathComponent("source.json")
         guard let size = try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize,
               size <= 8 * 1024 * 1024, let data = try? item.checkedFile(url) else { return Self() }
         return decode(data, names:Set(names))

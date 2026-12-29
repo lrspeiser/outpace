@@ -59,3 +59,33 @@ if __name__ == "__main__":
     parser.add_argument("source", nargs="?")
     args = parser.parse_args()
     print(install(args.source, args.module))
+
+
+def catalog_assets():
+    """Expose the existing pinned entries through the shared supplier library."""
+
+    def entry(module):
+        data = catalog(module)
+        kit = data["core"][0]
+
+        def resolve(online):
+            if cache(module).exists() or not online:
+                return verified(module)
+            return install(module=module)
+
+        return {
+            "vendor": data["vendor"],
+            "sku": kit["sku"],
+            "variant": kit["item"],
+            "url": data["cad"],
+            "sha256": data["sha256"],
+            "drawing": data["drawing"],
+            "contents": data["kit"],
+            "mounting": data["mounting"],
+            "bundle": data["included"],
+            "expected_bodies": 97 if module == "x2i" else 90,
+            "offer": kit,
+            "price_date": data["observed"],
+        }, resolve
+
+    return {"wcp-" + key: entry(key) for key in ("x2", "x2i")}

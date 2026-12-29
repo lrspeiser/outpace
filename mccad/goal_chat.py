@@ -19,7 +19,7 @@ LABELS = {
 }
 GUIDANCE = (
     "Only for item throughput studies, identify the sequence, limits and success measure FIRST. "
-    "If an unresolved decision changes the feasible designs, call clarify_design and stop. "
+    "If a choice affects feasibility, use offer_direction and proceed provisionally. "
     "After the direction is clear use design_optimize. This tool makes a placement checkpoint itself. It replaces "
     "set_brief_checks and iteration_preview for this early system study only. Do not hand-rank "
     "designs. Use the user goal, create distinct plausible engineering choices at each stage "

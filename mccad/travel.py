@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 from pydantic import Field, model_validator
 
 from .api import outputs, worker
-from .packages import generate, publish, save, verified_record
+from .packages import generate, publish, save, sha, verified_record
 from .revisions import Materialize
 from .validation import Strict
 
@@ -221,7 +221,28 @@ def run_sweep(request, record, original=None):
         report = json.loads((root / "motion.json").read_text())
         if report["status"] != "clear":
             built["warnings"].append("MOTION_" + report["status"].upper())
+        joint = request.motion.joint
+        candidates = [
+            (span["gap_bound_mm"], p["pair"])
+            for p in report.get("pairs", [])
+            for span in p.get("intervals", [])
+            if span.get("gap_bound_mm") is not None
+        ]
         built["motion"] = {
+            "basis": {
+                "pose": record["plan"].get("study_pose"),
+                "links": record["plan"].get("links", {}),
+                "detail": "Native simplified geometry"
+                if record["plan"].get("links")
+                else "Native STEP",
+                "case": sha(root / "motion-case.json"),
+                "plan": sha(root / "plan.json"),
+            },
+            "interval": [0, joint.travel_deg if isinstance(joint, Hinge) else joint.travel_mm],
+            "clearance_mm": request.motion.clearance_mm,
+            "limiting": dict(zip(["lower_bound_mm", "pair"], min(candidates), strict=True))
+            if candidates
+            else None,
             "status": report["status"],
             "moving": moving,
             "witness": report["witness"],

@@ -48,12 +48,11 @@ user to choose dimensions or supply facts you can look up.
 
 GUIDANCE = RESEARCH_BRIEF + """
 Use live search for public sources and the project tools for supplied sources. As soon
-as a relevant fact supports a meaningful choice, call share_design_finding. Show TWO
+as a relevant fact supports a meaningful choice, call share_design_finding. Only when a choice is open show TWO
 different ways to address the constraint with simple sketches at a common scale, fixed
 context and distinct paths or contact points. Keep to 20 points per direction. While
 a critical value is missing, compare reversible strategies rather than arbitrary numbers.
-Report the source fact, its consequence and the key assumption. Post one or two further
-distinct findings as you verify them. Prefer the original figure or product image via a
+Report the source fact, its consequence and the key assumption. If offering choices, put the provisional default first, state it and proceed immediately. Do not repeat a choice from offer_direction. Prioritize the working design. Post another finding only if it changes a choice. Prefer the original figure or product image via a
 direct public image URL when available. Never invent URLs or claim to see an unseen image.
 Do not repeat cards as text. Follow new user feedback immediately. Correct early estimates.
 
@@ -98,8 +97,7 @@ def share_design_finding(
     image: Annotated[str, Field(max_length=1800)] = "",
     choices: Annotated[list[Direction] | None, Field(max_length=2)] = None,
 ) -> dict:
-    """Immediately post one cited design insight in chat. First finding: use a question for
-    title and two tappable choices. Sketch each choice as simple polylines on a 100 x 50
+    """Immediately post one cited design insight in chat. For an open choice use a question for title and two tappable choices, provisional default first. Omit choices for settled decisions. Sketch each choice as simple polylines on a 100 x 50
     canvas, origin top left, e.g. '5,44 95,44;15,44 50,8 85,44'. First line is context,
     others highlighted. Label assumptions in finding. Give the exact public HTTPS source
     passage or figure, and an optional direct HTTPS image (JPEG/PNG/WebP, no credentials).

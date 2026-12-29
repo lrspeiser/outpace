@@ -18,6 +18,7 @@ struct WorkResult: Codable, Equatable {
     var bedMode: String?
     var inspector: String?
     var comparison: ViewerComparisonReport?
+    var reviewRun:String?
     var motionRun:String?
     var simulationRun:String?
     var wiringRun: String?
@@ -179,6 +180,12 @@ struct ResultPage: View {
                         Text(data.takeaway).font(.body).fixedSize(horizontal:false,vertical:true)
                     }
                     ReviewHint(data.guidance(link.panel))
+                    if let run = data.reviewRun, run.range(of:"^[0-9a-f]{32}$",options:.regularExpression) != nil {
+                        Button("Show review ZIP in Finder") {
+                            let file = AppPaths.workspace.appendingPathComponent("v2/"+run+"/review.zip")
+                            NSWorkspace.shared.activateFileViewerSelecting([file])
+                        }
+                    }
                     if let wires = data.schematic, !wires.isEmpty {
                         WiringDiagram(wires:wires)
                     }

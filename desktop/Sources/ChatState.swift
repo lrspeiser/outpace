@@ -947,6 +947,14 @@ final class CADChatState: ObservableObject {
     }
 
     func rememberView(_ item: ReviewItem?) {
+        if let item, item.projectID == history.project, item.branch == history.key.branch,
+           let turn = history.turn, let bytes = try? JSONSerialization.data(withJSONObject:[
+             "project":history.project, "branch":history.key.branch, "run":item.id,
+             "viewer":item.viewer.lastPathComponent, "revision":item.revision ?? "", "turn":turn]) {
+            let folder = desktopDirectory.appendingPathComponent("loaded")
+            try? FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+            try? bytes.write(to:folder.appendingPathComponent(turn+".json"),options:.atomic)
+        }
         guard let item, item.projectID == history.project, item.branch == history.key.branch,
               !history.options.isEmpty, history.applied == nil, history.viewedRun != item.id,
               history.pendingOption(viewing: item.id) != nil ||
@@ -1688,23 +1696,30 @@ final class CADChatState: ObservableObject {
                ProjectConversation.validID(topic) && event["thread_title"] is String),
               let body = event["text"] as? String,
               !body.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty, body.count <= 16000,
-              !history.messages.contains(where:{ $0.postTurn == turn && $0.topicID == topic })
+              !history.messages.contains(where:{ $0.postTurn == turn && $0.topicID == topic && $0.cadRun == run })
         else { return nil }
         let name=ProjectConversation.validID(topic) ? event["thread_title"] as? String :
             ProjectThreads.title(event["thread_title"] as? String,for:.topic(topic))
         return CADChatMessage(role:"assistant",text:body,cadRun:run,topic:topic,postedFrom:origin,postTurn:turn,threadTitle:name,purpose:(event["purpose"] as? String).map {String($0.prefix(200))},diagram:diagram)
     }
 
+    private func verifiedRun(_ payload: JSONObject?) -> String? {
+        guard let id = payload?["evidence_run"] as? String else {return turnRun}
+        guard history.options.contains(where:{$0.id == id}) ||
+              history.messages.contains(where:{$0.iteration?.id == id}) else {return nil}
+        return id
+    }
+
     func receive(_ message: JSONObject) {
         switch message["event"] as? String {
         case "work_result":
             guard running,
-                  let post = WorkResult.receive(message,history:history,origin:turnTopic,run:turnRun),
+                  let post = WorkResult.receive(message,history:history,origin:turnTopic,run:verifiedRun(message["result"] as? JSONObject)),
                   placement == nil || post.work?.tool == "placement_wiring" || post.work?.tool == "run_simulator" else { return }
             history.messages.append(post)
             if !persist() { history.messages.removeLast() }
         case "thread_post":
-            guard running, let post = Self.threadPost(message,history:history,origin:turnTopic,run:turnRun) else { return }
+            guard running, let post = Self.threadPost(message,history:history,origin:turnTopic,run:verifiedRun(message)) else { return }
             let previous=history.customChats
             if ProjectConversation.validID(post.topicID) {
                 guard let name=post.threadTitle, history.registerChat(id:post.topicID,name:name) else {return}
@@ -1835,7 +1850,7 @@ final class CADChatState: ObservableObject {
                   !history.messages.contains(where:{ $0.research?.key == key }),
                   let value = message["card"], let data = try? JSONSerialization.data(withJSONObject:value),
                   var card = try? JSONDecoder().decode(ResearchFinding.self, from:data),
-                  ResearchFinding.link(card.source) != nil, card.choices.isEmpty || card.choices.count == 2 else { return }
+                  (ResearchFinding.link(card.source) != nil || (card.source.isEmpty && card.image.isEmpty && card.choices.count == 2 && card.choices.allSatisfy{$0.sketch.isEmpty})), card.choices.isEmpty || card.choices.count == 2 else { return }
             card.key = key
             history.messages.append(CADChatMessage(role:"assistant",text:card.transcript,research:card,cadRun:turnRun,
                                                     topic:turnTopic,progressUpdate:true))
@@ -1960,7 +1975,7 @@ final class CADChatState: ObservableObject {
                   !history.messages.contains(where: { $0.iteration?.id == step.id })
             else { return }
             history.messages.append(CADChatMessage(role: "assistant", text: step.label + "\n" + step.text,
-                                                  cadRun: turnRun, topic: turnTopic, iteration: step))
+                                                  cadRun: step.id, topic: turnTopic, iteration: step))
             presentation = CADChatPresentation(id: step.id, iteration: step)
             persist()
         case "option":
@@ -1979,7 +1994,7 @@ final class CADChatState: ObservableObject {
             // Pin messages from this turn, including drawings sent before the preview.
             // Later options in the same turn get their own subsequent updates.
             if !progress.hasPreview, turnStart < history.messages.count {
-                for i in turnStart..<history.messages.count where history.messages[i].peerDelivery != true && history.messages[i].viaMCP != true && history.messages[i].work == nil && history.messages[i].manufacturing == nil {
+                for i in turnStart..<history.messages.count where history.messages[i].iteration == nil && history.messages[i].postTurn == nil && history.messages[i].peerDelivery != true && history.messages[i].viaMCP != true && history.messages[i].work == nil && history.messages[i].manufacturing == nil {
                     history.messages[i].cadRun = option.id
                 }
             }

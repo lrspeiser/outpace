@@ -7,6 +7,7 @@ from .chat_routing import TOOL_TOPICS, TOPIC_IDS
 # Existing typed messages own these results. Don't add a second, generic card.
 NATIVE = frozenset(
     [
+        "offer_direction",
         "save_make_guide",
         "update_design_brief",
         "set_workflow_review",
@@ -67,6 +68,10 @@ CONTEXT = frozenset(
 TITLES = dict(
     line.split(" ", 1)
     for line in """
+attach_reference Document indexed
+supplier_cad Supplier geometry
+export_review Offline review package
+audit_preview Draft review
 run_simulator Simulation result
 assembly_check_fit Assembly fit
 assembly_verify Independent assembly check
@@ -388,6 +393,8 @@ def receipts(tool, value, *, destination=None, title=None):
         motion = item.get("motion_run") if tool in {"preview_sweep", "project_chat_motion"} else None
         yield {
             **({"motionRun": motion} if isinstance(motion, str) and re.fullmatch(r"[0-9a-f]{32}", motion) else {}),
+            **({"reviewRun":item["review_run"]} if tool=="export_review" and item.get("review_run") else {}),
+            **({"evidence_run":item["run"]} if tool in ("preview_sweep","export_review","audit_preview","check_environment","assembly_verify","inspect_design_goals") and item.get("run") else {}),
             "tool": tool,
             "title": title,
             "topic": topic,

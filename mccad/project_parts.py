@@ -173,10 +173,18 @@ def result_parts(root, manifest, refresh):
     members = defaultdict(list)
     plan = json_file(root, manifest, "plan.json", {})
     model = plan.get("model", {})
+    linked = json_file(root, manifest, "linked.json", {})
+    excluded = set(linked.get("removed", []))
+    kits = defaultdict(list)
+    for key, link in linked.get("links", {}).items():
+        excluded.update(link["included"])
+        kits[link["sha256"]].append(key)
     for occurrence, value in model.get("occurrences", {}).items():
+        if occurrence in excluded:
+            continue
         if value.get("role", "product") == "product":
             members[value["part"]].append(occurrence)
-    if not members:
+    if not members and not kits:
         tree = json_file(root, manifest, "edit-tree.json", {})
         for occurrence in tree.get("instances", []):
             members[occurrence["ref"]].append(occurrence["id"])
@@ -209,6 +217,28 @@ def result_parts(root, manifest, refresh):
         if not fit:
             row["note"] = "Recheck the sourcing assignment after the geometry change."
         rows.append(row)
+    for digest, instances in kits.items():
+        source = linked["sources"][digest]["source"]
+        keys = [k for k, r in linked["instances"].items() if r["instance"] in instances]
+        keys.extend(k for instance in instances for k in linked["links"][instance]["included"])
+        row = priced_row("supplier:" + digest, source["variant"], len(instances), "buy", keys)
+        row.update(
+            vendor=source["vendor"],
+            sku=source["sku"],
+            ordered_units=len(instances),
+            units_per_pack=1,
+            instances=instances,
+            note="Verify bundle contents, variant and availability. CAD bodies are not purchase lines.",
+        )
+        if offer := source.get("offer"):
+            row.update(
+                unit_minor=round(offer["unit_usd"] * 100),
+                currency="USD",
+                product_url=offer["order_url"],
+                basis="catalog",
+                observed_at=source["price_date"],
+            )
+        rows.append(row)
     for extra in assignments.get("extras", []):
         rows.append(
             priced_row(
@@ -240,6 +270,7 @@ def purchase_summary(manifest, project, rows):
         "run": manifest["run"],
         "project": project,
         "revision": manifest.get("revision"),
+        "preview": manifest.get("status") == "preview",
         "items": rows,
         "subtotal_minor": dict(totals),
         "unpriced_purchase_lines": sum(

@@ -32,6 +32,7 @@ from .mate_inputs import (
 from .project_intent import ProjectIntent
 from .sketch_driver import SketchDriver, drive_dimension, regenerate
 from .study import digest
+from .supplier_library import Mount, validate_links
 from .swerve_brief import SwerveInputs
 from .validation import Strict
 
@@ -72,6 +73,9 @@ class ProfileRule(Strict):
 
 
 class Custom(Strict):
+    links: dict[FeatureID, Mount] = Field(
+        default_factory=dict, max_length=32, exclude_if=lambda x: not x
+    )
     study_pose: Annotated[str, Field(min_length=1, max_length=80)] | None = Field(
         default=None, exclude_if=lambda x: x is None
     )
@@ -623,6 +627,10 @@ def prepare(source: Custom | Enclosure | Instrument, *, metadata=None):
     if isinstance(source, Custom) and source.study_pose:
         plan["study_pose"] = source.study_pose
     if isinstance(source, Custom):
+        if source.links:
+            if source.swerve:
+                raise ValueError("Use one supplier representation per assembly")
+            validate_links(plan, source.links)
         if source.profile_rules:
             from .profiles import check_rules
 
@@ -649,6 +657,7 @@ def prepare(source: Custom | Enclosure | Instrument, *, metadata=None):
         source = Custom(
             kind="custom.v1",
             graph=plan["model"],
+            links=source.links,
             study_pose=source.study_pose,
             profile_rules=source.profile_rules,
             sketch_drivers=source.sketch_drivers,

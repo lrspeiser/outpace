@@ -269,10 +269,20 @@ def produce(root: Path):
     graph = plan["model"]
     stack_evidence = {}
     solids = evaluate(graph["features"], plan["order"], plan.get("sketch_points"), stack_evidence)
+    library = {}
+    if plan.get("links"):
+        from .linked_geometry import definitions, drill
+
+        for spec in plan["links"].values():
+            key = spec["sha256"]
+            if key not in library:
+                library[key] = definitions(key)
     parts = {}
     flats = []
     for name, part in graph["parts"].items():
         shape = solids[part["body"]]
+        if library:
+            shape = drill(plan, name, shape, library)
         parts[name] = shape
         cq.exporters.export(shape, str(root / f"part-{name}.step"))
         feature = graph["features"][part["body"]]
@@ -355,6 +365,11 @@ def produce(root: Path):
             raise ValueError("A study needs a product occurrence")
     if plan.get("study_pose"):
         result["study_pose"] = plan["study_pose"]
+    if library:
+        from .linked_geometry import build
+
+        result["supplier"] = build(root, plan, parts, observed, refs, library)
+        result["mass_scope"] = "Native simplified parts only. Check installed mass separately."
     if source["kind"] == "instrument.v1":
         from .assembly_view import overview
         from .installed_check import inspect

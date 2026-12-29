@@ -1,0 +1,373 @@
+import asyncio
+import hashlib
+import json
+from zipfile import ZipFile
+
+import pytest
+
+from mccad.chat_tools import profile
+from mccad.design_evidence import (
+    DrawingCheck,
+    TravelTarget,
+    compare,
+    motion_evidence,
+)
+from mccad.design_workflow import WorkflowProject, workflow_read
+from mccad.packages import save, verified_manifest
+from mccad.project_chat import conversation_folder
+from mccad.sensor_diagram import SensorDiagram
+from mccad.supplier_library import Supplier, fetch, verified
+
+
+def chat(tmp_path, monkeypatch):
+    monkeypatch.setenv("MCCAD_OUT", str(tmp_path))
+    turn = tmp_path / ("a" * 32)
+    turn.mkdir()
+    save(turn, "context.json", {"project": "fixture", "discussion_topic": "design"})
+    save(turn, "brief-scope.json", {})
+    save(turn, "network.json", {"research": True})
+    server = profile(turn)
+
+    def call(tool, **kw):
+        return asyncio.run(server.call_tool(tool, kw))[1]
+
+    return call, turn
+
+
+def test_direction_and_correction(tmp_path, monkeypatch):
+    call, path = chat(tmp_path, monkeypatch)
+    call("read_project_workflow")
+    card = call(
+        "offer_direction",
+        question="Material?",
+        default="Steel",
+        reason="Stiff",
+        alternative="Aluminum",
+        tradeoff="Light",
+    )
+    assert card["choices"][0]["label"] == "Steel" and not workflow_read(
+        WorkflowProject(project="fixture")
+    ).get("decision")
+    call("update_design_brief", markdown="Trial steel bracket")
+    contract = {"checks": [{"kind": "span", "label": "Width", "axis": "x", "maximum": 32}]}
+    call("set_brief_checks", contract=contract)
+    call("update_design_brief", markdown="User chose aluminum", correction_reason="Reply")
+    assert (path / "refreeze.json").is_file()
+    call("set_brief_checks", contract=contract)
+    assert not (path / "refreeze.json").exists()
+    assert (
+        json.loads(next(path.glob("superseded-*.json")).read_text())["notes"]
+        == "Trial steel bracket"
+    )
+
+
+def test_reference_reuse(tmp_path, monkeypatch):
+    import io
+
+    from reportlab.pdfgen.canvas import Canvas
+
+    call, path = chat(tmp_path, monkeypatch)
+    buf = io.BytesIO()
+    doc = Canvas(buf)
+    doc.drawString(30, 40, "Hinge detail. Bore spacing 40 mm")
+    doc.save()
+
+    def retrieve(url, target, limit):
+        target.write_bytes(buf.getvalue())
+        return url
+
+    monkeypatch.setattr("mccad.design_evidence.retrieve", retrieve)
+    data = {"url": "https://example.org/spec.pdf", "title": "Hinge", "first_page": 9}
+    result = call("attach_reference", **data)
+    save(path, "network.json", {"research": False})
+    assert result == call("attach_reference", **data)
+    pages = call("search_project_pdf", id=result["id"], query="spacing")
+    assert pages["matches"][0]["printed_page"] == 9
+    assert call("read_project_workflow")["attachments"][0]["provenance"]["url"] == data["url"]
+
+
+def test_wrong_pitch_and_partial_stroke():
+    dims = DrawingCheck(
+        ids=["a", "b"], source="test drawing", measurement="pitch", nominal=1, unit="in"
+    )
+    bounds = {"a": [0, 0, 0, 2, 2, 2], "b": [12, 0, 0, 14, 2, 2]}
+    assert compare(dims, bounds)["status"] == "mismatch"
+    dims.nominal = 12 / 25.4
+    assert compare(dims, bounds)["status"] == "matched"
+    dims.uncertainty = 0.01
+    assert compare(dims, bounds)["status"] == "open"
+    m = {"run": "fixture", "sha256": {"assembly.step": "sha"}, "revision": "one"}
+    case = {
+        "status": "preview_motion",
+        "selected": "fixture",
+        "step_sha256": "sha",
+        "revision": "one",
+        "motion": {"interval": [0, 10]},
+    }
+    req = TravelTarget(name="slide", motion_run="1" * 32, required=10.2)
+    assert motion_evidence(m, case, req)["coverage"] == "partial"
+    m["revision"] = "other"
+    with pytest.raises(ValueError):
+        motion_evidence(m, case, req)
+
+
+def test_duplicate_ports():
+    payload = {
+        "blocks": [
+            {"label": k, "role": "device", "bus": "shared", "address": "1"} for k in ["a", "b"]
+        ],
+        "links": [{"source": "a", "target": "b", "signal": "power"}],
+    }
+    with pytest.raises(ValueError, match="Duplicate bus address"):
+        SensorDiagram.model_validate(payload)
+
+
+def source(x=20):
+    return {
+        "kind": "custom.v1",
+        "graph": {
+            "version": "model.v1",
+            "unit": "mm",
+            "features": {"blank": {"op": "box", "size": [4, 4, 4], "origin": [0, 0, 0]}},
+            "parts": {"bar": {"body": "blank", "density_kg_m3": 2700}},
+            "occurrences": {
+                "block": {"part": "bar", "origin": [0, 0, 0]},
+                "other": {"part": "bar", "origin": [x, 0, 0]},
+            },
+        },
+    }
+
+
+def test_run_continuity_and_offline_package(tmp_path, monkeypatch):
+    call, _path = chat(tmp_path, monkeypatch)
+    call("read_project_workflow")
+    call(
+        "set_brief_checks",
+        contract={"checks": [{"kind": "span", "label": "width", "axis": "x", "maximum": 50}]},
+    )
+    args = {"request": {"source": source()}, "label": "Pair"}
+    row = call("change_preview", **args)
+    assert call("change_preview", **args)["id"] == row["id"]
+    folder = conversation_folder() / "fixture"
+    folder.mkdir(parents=True)
+    diagram = {
+        "blocks": [
+            {"label": "A", "role": "sensor", "occurrence": "block"},
+            {"label": "B", "role": "controller", "occurrence": "other"},
+        ],
+        "links": [{"source": "A", "target": "B", "signal": "signal"}],
+    }
+    save(
+        folder,
+        "main.json",
+        {
+            "project": "fixture",
+            "options": [row],
+            "messages": [
+                {"role": "assistant", "text": "sense", "cadRun": row["id"], "diagram": diagram}
+            ],
+        },
+    )
+    stage = {
+        "name": "move",
+        "motion": {
+            "moving": ["block"],
+            "joint": {"kind": "slide", "axis": [1, 0, 0], "travel_mm": 40},
+        },
+        "required": 40,
+    }
+    report = call(
+        "audit_preview",
+        run=row["id"],
+        review={
+            "cycle": [stage],
+            "access": {
+                "plug": {
+                    "start_mm": [1, 1, -2],
+                    "direction": [0, 0, 1],
+                    "length_mm": 10,
+                    "tool_diameter_mm": 1,
+                }
+            },
+        },
+    )
+    assert (
+        report["cycle"]["stages"][0]["status"] == "blocked"
+        and report["access"]["plug"]["status"] == "blocked"
+    )
+    pkg = call("export_review", run=row["id"])
+    with ZipFile(tmp_path / "v2" / pkg["review_run"] / "review.zip") as z:
+        assert "diagram.svg" in z.namelist()
+        assert b"terminals open" in z.read("wiring.csv")
+        assert json.loads(z.read("review-status.json"))["latest_audit"]
+        for filename, digest in json.loads(z.read("sha256.json")).items():
+            assert hashlib.sha256(z.read(filename)).hexdigest() == digest
+
+
+def test_arbitrary_component_link(tmp_path, monkeypatch):
+    import cadquery as cq
+
+    from mccad.change import preview
+    from mccad.project_parts import result_parts
+    from mccad.revisions import Write
+
+    monkeypatch.setenv("MCCAD_OUT", str(tmp_path))
+    step = tmp_path / "motor.step"
+    assy = cq.Assembly(name="Sample")
+    assy.add(cq.Solid.makeCylinder(2, 4), name="Spindle")
+    assy.export(str(step))
+    data = step.read_bytes()
+    item = Supplier(
+        vendor="Other",
+        sku="S",
+        variant="spindle",
+        url="https://example.org/s.step",
+        expected_sha256=hashlib.sha256(data).hexdigest(),
+    )
+
+    def retrieve(url, target, limit):
+        target.write_bytes(data)
+        return url
+
+    monkeypatch.setattr("mccad.supplier_library.retrieve", retrieve)
+    with pytest.raises(ValueError, match="disabled"):
+        fetch("", item, False)
+    with pytest.raises(ValueError, match="mismatch"):
+        fetch("", item.model_copy(update={"expected_sha256": "0" * 64}), True)
+    folder, _ = fetch("", item, True)
+    assert fetch("", item, False)[0] == folder
+    for x in [20, 30]:
+        s = source(x)
+        s["graph"]["frames"] = {"mount": {"origin": [x, 0, 0]}}
+        s["graph"]["occurrences"]["other"].update(frame="mount", origin=[0, 0, 0])
+        s["links"] = {
+            "installed": {"frame": "mount", "sha256": item.expected_sha256, "replaces": ["other"]}
+        }
+        receipt = preview(Write(project="other", key="test", source=s), label="Motion study")
+        root, manifest, *_ = verified_manifest(receipt["handle"])
+        linked = json.loads((root / "linked.json").read_bytes())
+        assert linked["scene.step"]["solids"] == 2 and linked["instances"]["installed__0"][
+            "bounds"
+        ][0] == pytest.approx(x - 2)
+        assert "other" not in linked["instances"]
+        assert len(result_parts(root, manifest, False)["items"]) == 2
+    (folder / "source.step").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="changed"):
+        verified(item.expected_sha256)
+
+
+def test_engagement_uses_actual_depth():
+    import cadquery as cq
+
+    from mccad.linked_geometry import engagement
+
+    bore = cq.Solid.makeCylinder(7, 8).cut(cq.Solid.makeCylinder(2, 8))
+    screw = cq.Solid.makeCylinder(2.4, 12, (0, 0, 3))
+    assert engagement(screw, bore, screw.intersect(bore))["depth_mm"] == pytest.approx(5)
+    shifted = screw.translate((0.1, 0, 0))
+    assert engagement(shifted, bore, shifted.intersect(bore)) is None
+
+
+def test_pattern_is_derived_in_host_frame_and_fails_closed():
+    import cadquery as cq
+
+    from mccad.linked_geometry import cylinders, drill
+    from mccad.supplier_library import Mount
+
+    shape = cq.Solid.makeBox(20, 20, 3).cut(cq.Solid.makeCylinder(2, 3, (7, 8, 0)))
+    axes = cylinders(shape)
+    idx = next(i for i, row in enumerate(axes) if row["internal"] and row["full"])
+    key = "1" * 64
+    spec = Mount(
+        sha256=key,
+        origin=[100, 10, -4],
+        drill=[{"host": "stock", "body": 0, "cylinders": [idx], "clearance_diameter_mm": 5}],
+    )
+    plan = {
+        "model": {"occurrences": {"stock": {"part": "plate"}}},
+        "placements": {"stock": {"origin": [100, 10, 0]}},
+        "links": {"fit": spec.model_dump()},
+    }
+    definitions = {key: ({}, {"bodies": [{"cylinders": axes}]}, [shape])}
+    host = cq.Solid.makeBox(20, 20, 5)
+    drilled = drill(plan, "plate", host, definitions)
+    assert any(r["start"] == [7, 8, 0] and r["diameter"] == 5 for r in cylinders(drilled))
+    plan["links"]["fit"]["degrees"] = 180
+    with pytest.raises(ValueError, match="stock axis"):
+        drill(plan, "plate", host, definitions)
+
+
+def test_cycle_keeps_previous_endpoint_and_stops_at_blocker(tmp_path):
+    import cadquery as cq
+
+    from mccad.operation_cycle import check
+
+    assy = cq.Assembly(name="Travel")
+    assy.add(cq.Solid.makeBox(2, 2, 2), name="slider")
+    assy.add(cq.Solid.makeBox(2, 2, 2, (15, 0, 0)), name="obstacle")
+    assy.export(str(tmp_path / "scene.step"))
+    save(tmp_path, "plan.json", {"model": {"occurrences": {"slider": {}, "obstacle": {}}}})
+
+    def step(name, travel):
+        return {
+            "name": name,
+            "required": travel,
+            "motion": {
+                "moving": ["slider"],
+                "joint": {"kind": "slide", "axis": [1, 0, 0], "travel_mm": travel},
+            },
+        }
+
+    save(tmp_path, "cycle.json", [step("rise", 10), step("cross", 10), step("return", -20)])
+    check(tmp_path)
+    report = json.loads((tmp_path / "cycle-results.json").read_bytes())
+    assert report["unreached"] == ["return"]
+    assert [r["status"] for r in report["stages"]] == ["clear", "blocked"]
+    assert json.loads((tmp_path / "pose-1.json").read_bytes())["bounds_mm"]["slider"][
+        0
+    ] == pytest.approx(10)
+
+
+def test_catalog_list_does_not_fetch_or_assert_stock(monkeypatch, tmp_path):
+    from mccad.supplier_library import supply
+
+    monkeypatch.setenv("MCCAD_OUT", str(tmp_path))
+    data = supply("list", "", None, False, None, 0)
+    assert data["catalog"] and not any(r["cached"] for r in data["catalog"])
+    assert not list(tmp_path.iterdir())
+
+
+def test_generic_rules_do_not_supply_product_choices():
+    from mccad.chat_agent import CHECKPOINT_GUIDANCE
+
+    assert "current available compatible hardware" in CHECKPOINT_GUIDANCE
+    assert "offer_direction" in CHECKPOINT_GUIDANCE
+    assert "Continue immediately" in CHECKPOINT_GUIDANCE
+    assert "explicit eligibility" in CHECKPOINT_GUIDANCE
+    assert "supplier_cad" in CHECKPOINT_GUIDANCE
+
+
+def test_duplicate_power_branch_and_stale_anchor():
+    from mccad.review_export import electrical_review
+
+    blocks = [{"label": k, "role": "device", "occurrence": k} for k in ("feed", "a", "b")]
+    links = [{"source": "feed", "target": k, "signal": "V", "branch": "1"} for k in ("a", "b")]
+    with pytest.raises(ValueError, match="Duplicate power branch"):
+        SensorDiagram.model_validate({"blocks": blocks, "links": links})
+    links[1]["branch"] = "2"
+    diagram = SensorDiagram.model_validate({"blocks": blocks, "links": links})
+    csv, svg, issues = electrical_review(diagram.model_dump(), {"a", "feed"})
+    assert b"b unbound" in csv and issues and b"<svg" in svg
+
+
+def test_block_private_sources_without_network():
+    from mccad.design_research import public_url
+
+    for value in [
+        "file:///tmp/model.step",
+        "http://example.org/part.step",
+        "https://example.local/x",
+        "https://user:pass@example.org/",
+    ]:
+        with pytest.raises(ValueError):
+            public_url(value)

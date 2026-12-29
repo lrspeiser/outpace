@@ -491,7 +491,7 @@ def blob(attachment):
     return outputs() / "workflow-files" / (attachment["id"] + attachment["extension"])
 
 
-def upload_attachment(request, data):
+def upload_attachment(request, data, *, provenance=None):
     if not data or len(data) > MAX_ATTACHMENT:
         raise ValueError("Use an attachment between 1 byte and 64 MiB")
     pages = []
@@ -500,6 +500,7 @@ def upload_attachment(request, data):
     digest = hashlib.sha256(data).hexdigest()
     attachment = {
         "id": digest,
+        **({"provenance": provenance} if provenance else {}),
         "filename": request.filename,
         "media_type": mime,
         "bytes": len(data),

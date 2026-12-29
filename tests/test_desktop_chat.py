@@ -15,6 +15,7 @@ from mccad.revisions import Missing, Read, Write, commit, read
 
 CHAT_TOOL_NAMES = frozenset(
     {
+        "offer_direction", "attach_reference", "supplier_cad", "audit_preview", "export_review",
         "project_sources",
         "propose_design_goals",
         "inspect_design_goals",
@@ -570,6 +571,7 @@ def test_explicit_checklist_recovery(tmp_path):
                 "branch": "main",
                 "topic": "checks",
                 "turn": turn,
+                "evidence_run": "a" * 32,
                 "text": answer,
             },
         )

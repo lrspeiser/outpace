@@ -123,6 +123,6 @@ def test_steer_receipt_and_findings_are_scoped_and_not_replayed(accepted, monkey
     asyncio.run(trial())
     assert len(sent) == 1 and sent[0]["params"]["expectedTurnId"] == "active"
     assert sent[0]["params"]["threadId"] == "one" and sent[0]["method"] == "turn/steer"
-    assert events[0] == ("steer_reply", {"id": str(token), "accepted": accepted})
+    assert [data for event,data in events if event=="steer_reply"] == [{"id": str(token), "accepted": accepted}]
     assert len([d for e, d in events if e == "research_finding"]) == 1
     assert [d for e, d in events if e == "research_image"] == [{"key": "card1", "jpeg": "raster"}]

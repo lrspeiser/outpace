@@ -1,0 +1,148 @@
+"""Continuous rigid travel checked in sequence on the signed scene, including supplier groups."""
+
+import json
+import sys
+from pathlib import Path
+
+from pydantic import Field
+
+from .travel import Motion
+from .validation import Strict
+
+
+class Stage(Strict):
+    name: str = Field(min_length=1, max_length=80)
+    motion: Motion
+    required: float = Field(description="Signed full stroke in mm or degrees")
+    support: list[list[str]] = Field(
+        default_factory=list,
+        max_length=24,
+        description="Named pairs requiring support at the endpoint",
+    )
+
+
+def check(folder):
+    from . import exchange
+    from .packages import save
+    from .solids import extents
+    from .travel_check import Hinge, check_pairs, transform, volume
+
+    plan = json.loads((folder / "plan.json").read_bytes())
+    detailed = (folder / "linked.json").is_file()
+    detail = json.loads((folder / "linked.json").read_bytes()) if detailed else {}
+    stages = [Stage.model_validate(s) for s in json.loads((folder / "cycle.json").read_bytes())]
+    names = set(detail["instances"] if detailed else plan["model"]["occurrences"])
+    shapes = {}
+    for _, _, path, pose, shape in exchange.components(exchange.read(folder / "scene.step", {})):
+        key = next((k for k in reversed(path) if k in names), None)
+        if not key or key in shapes or len(shape.Solids()) != 1:
+            raise ValueError(f"Unresolved motion body at {path}")
+        shapes[key] = shape.Solids()[0].moved(pose)
+    if shapes.keys() != names:
+        raise ValueError("Motion scene differs from the checked assembly")
+    results = []
+    for stage in stages:
+        motion = stage.motion
+        if motion.frame:
+            members = set(motion.resolve(plan))
+            secondary = set(motion.secondary(plan))
+            for instance, link in plan.get("links", {}).items():
+                if not detailed:
+                    break
+                proxies = set(link["replaces"])
+                selected = proxies & members
+                if selected and selected != proxies:
+                    raise ValueError(
+                        f"Use explicit supplier groups for partial motion of {instance}"
+                    )
+                if selected:
+                    members.update(
+                        k for k, row in detail["instances"].items() if row["instance"] == instance
+                    )
+                    if proxies & secondary:
+                        if not proxies <= secondary:
+                            raise ValueError("Use explicit groups for nested supplier motion")
+                        secondary.update(
+                            k
+                            for k, row in detail["instances"].items()
+                            if row["instance"] == instance
+                        )
+            members &= names
+            secondary &= names
+        else:
+            members = set()
+            secondary = set()
+            for moving in motion.moving:
+                if moving in names:
+                    members.add(moving)
+                    continue
+                group = {
+                    k
+                    for k, g in detail.get("groups", {}).items()
+                    if detail["instances"][k]["instance"] + "__" + g == moving
+                }
+                if not group:
+                    raise ValueError(f"Unknown moving body or supplier group {moving}")
+                members.update(group)
+        if not members or not names - members:
+            raise ValueError("Choose moving and stationary parts of this scene")
+        result = check_pairs(shapes, sorted(members), motion, secondary=secondary)
+        joint = motion.joint
+        travel = joint.travel_deg if isinstance(joint, Hinge) else joint.travel_mm
+        gaps = [
+            (i["gap_bound_mm"], p["pair"])
+            for p in result["pairs"]
+            for i in p.get("intervals", [])
+            if i.get("gap_bound_mm") is not None
+        ]
+        row = {
+            "name": stage.name,
+            "unit": result["unit"],
+            "coverage": "complete"
+            if stage.required and travel / stage.required >= 1 - 1e-10
+            else "partial",
+            "required": stage.required,
+            "interval": [0, travel],
+            "status": result["status"],
+            "witness": result["witness"],
+            "limiting_lower_bound_mm_and_pair": min(gaps) if gaps else None,
+            "certified": result["certified_pairs"],
+            "total": result["total_pairs"],
+            "endpoint_support": [],
+        }
+        results.append(row)
+        if result["status"] != "clear":
+            break
+        for k in members:
+            factor = 1 + motion.extra_travel_mm / travel if k in secondary else 1
+            shapes[k] = transform(shapes[k], joint, factor)
+        for pair in stage.support:
+            if len(pair) != 2 or pair[0] == pair[1] or set(pair) - names:
+                raise ValueError("Name two distinct bodies for a support contact")
+            a, b = [shapes[k] for k in pair]
+            gap = a.distance(b)
+            ok = gap < 1e-5 and volume(a.intersect(b)) < 1e-6
+            row["endpoint_support"].append({"pair": pair, "nominal_touch": ok, "gap_mm": gap})
+            if not ok:
+                row["status"] = "support missing"
+        if row["status"] != "clear":
+            break
+        save(
+            folder,
+            f"pose-{len(results)}.json",
+            {"name": stage.name, "bounds_mm": {k: extents(v) for k, v in shapes.items()}},
+        )
+    save(
+        folder,
+        "cycle-results.json",
+        {
+            "stages": results,
+            "unreached": [s.name for s in stages[len(results) :]],
+            "geometry": "linked scene" if detailed else "native scene",
+            "scope": "Rigid intervals in sequence. Endpoint touch does not prove continuous load support, traction, compliance, wiring or dynamics.",
+        },
+    )
+
+
+if __name__ == "__main__":
+    check(Path(sys.argv[1]))

@@ -73,6 +73,7 @@ def project_review_export(request: Export) -> dict[str, object]:
                 "cadRun",
                 "research",
                 "guideReady",
+                "diagram",
             )
             if k in m
         }
@@ -134,8 +135,9 @@ def project_review_export(request: Export) -> dict[str, object]:
                 if hashlib.sha256(content).hexdigest() != rid:
                     raise ValueError("Attachment changed")
                 add("references/" + rid + row["extension"], content)
+            automatic = review_files(add, encode, root, manifest, messages, state)
             checks = []
-            for motion_id in dict.fromkeys(request.motion_runs):
+            for motion_id in dict.fromkeys([*request.motion_runs, *automatic]):
                 motion_root, case, *_ = verified_manifest(local_handle(motion_id))
                 if (
                     case.get("status") != "preview_motion"
@@ -174,6 +176,10 @@ def project_review_export(request: Export) -> dict[str, object]:
                 " · ".join(f'<a href="{escape(n)}">{escape(n)}</a>' for n in hashes),
                 "<h2>Checks</h2>",
             ]
+            if "diagram.svg" in hashes:
+                page.append(
+                    '<h2>Conceptual wiring</h2><img alt="Proposed connections" src="diagram.svg" width="100%">'
+                )
             page.extend(checks)
             for c in (manifest.get("brief_checks") or {}).get("checks", []):
                 page.append(
@@ -219,6 +225,11 @@ def project_review_export(request: Export) -> dict[str, object]:
                     )
             add("index.html", "".join(page).encode())
             z.writestr("sha256.json", encode(hashes))
+        with ZipFile(dest / "review.zip") as archive:
+            for name, expected in hashes.items():
+                with archive.open(name) as entry:
+                    if hashlib.file_digest(entry, "sha256").hexdigest() != expected:
+                        raise ValueError(f"Offline review failed verification at {name}")
         return publish_files(
             dest,
             {
@@ -275,3 +286,178 @@ def motion_receipt(result):
         "motion_run": result.get("run"),
         "revision": result["revision"],
     }
+
+
+def table(rows):
+    import csv
+    import io
+
+    out = io.StringIO()
+    writer = csv.writer(out)
+    for row in rows:
+        writer.writerow(
+            [
+                (
+                    "'" + v
+                    if isinstance(v, str) and v.lstrip().startswith(("=", "+", "-", "@"))
+                    else v
+                )
+                for v in row
+            ]
+        )
+    return out.getvalue().encode()
+
+
+def electrical_review(diagram, occurrences):
+    """Draw exactly the posted edges. Never infer a physical termination from a concept."""
+    nodes = {row["label"]: row for row in diagram["blocks"]}
+    issues = []
+    lines = [
+        [
+            "source function",
+            "source CAD",
+            "port",
+            "branch",
+            "target function",
+            "target CAD",
+            "port",
+            "signal",
+            "status",
+        ]
+    ]
+    drawing = []
+    for i, link in enumerate(diagram["links"]):
+        left, right = link["source"], link["target"]
+        a, b = nodes[left], nodes[right]
+        status = []
+        for node in (a, b):
+            if node.get("occurrence") not in occurrences:
+                status.append(node["label"] + " unbound")
+            elif node.get("proposed_mount"):
+                status.append(node["label"] + " mount proposed")
+        if not link.get("source_port") or not link.get("target_port"):
+            status.append("terminals open")
+        if status:
+            issues.append({"pair": [left, right], "open": status})
+        lines.append(
+            [
+                a.get("function_id") or left,
+                a.get("occurrence"),
+                link.get("source_port"),
+                link.get("branch"),
+                b.get("function_id") or right,
+                b.get("occurrence"),
+                link.get("target_port"),
+                link["signal"],
+                ", ".join(status) or "proposed",
+            ]
+        )
+        y = i * 54 + 40
+        for x, text in [(10, left), (810, right)]:
+            drawing.append(
+                f'<rect x="{x}" y="{y - 24}" width="380" height="38" rx="6" fill="#d3eee9"/><text x="{x + 190}" y="{y}">{escape(text)}</text>'
+            )
+        drawing.append(
+            f'<path d="M390 {y}h420l-10 -5v10l10 -5" stroke="#106560" fill="#106560"/><text x="600" y="{y - 6}">{escape(link["signal"])}</text>'
+        )
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="{len(drawing) * 18 + 30}" font-family="sans-serif" font-size="11" text-anchor="middle"><rect width="100%" height="100%" fill="white"/>{"".join(drawing)}</svg>'
+    return table(lines), svg.encode(), issues
+
+
+def review_files(add, encode, root, manifest, messages, state):
+    from .project_parts import json_file, result_parts
+
+    run = manifest["run"]
+    home = outputs() / "review-index" / run
+    current = state.get("brief_version")
+    index = (
+        json.loads((home / "sources.json").read_bytes()) if (home / "sources.json").exists() else {}
+    )
+    if index:
+        add("sources.json", encode(index))
+    evidence = {
+        "run": run,
+        "revision": manifest.get("revision"),
+        "brief_version": index.get("brief_version"),
+        "current_brief": current,
+        "brief_changed": index.get("brief_version") != current,
+        "readiness": "Local draft only. No approval, sharing permission or physical verification.",
+        "topics": {},
+        "other_versions": [],
+    }
+    for row in messages:
+        if row.get("cadRun") == run:
+            evidence["topics"][row.get("topic") or "design"] = run
+        elif row.get("cadRun"):
+            evidence["other_versions"].append(
+                {"run": row["cadRun"], "topic": row.get("topic"), "status": "other version"}
+            )
+    plan = json_file(root, manifest, "plan.json", {})
+    evidence["pose"] = plan.get("study_pose")
+    occ = set(plan.get("model", {}).get("occurrences", {}))
+    if "linked.json" in manifest["sha256"]:
+        detail = json_file(root, manifest, "linked.json")
+        occ = set(detail["instances"])
+        records = {k: v["source"] for k, v in detail["sources"].items()}
+        add("supplier-sources.json", encode(records))
+        add(
+            "supplier-fit.json",
+            encode({k: v for k, v in detail.items() if k not in ("sources", "instances")}),
+        )
+        evidence["detail"] = (
+            "Simplified STEP and display only. Retrieve original supplier files by digest to rebuild locally."
+        )
+    estimate = result_parts(root, manifest, False)
+    add("purchase-preview.json", encode(estimate))
+    add(
+        "purchase-preview.csv",
+        table(
+            [["item", "quantity", "method", "vendor", "SKU", "date", "status"]]
+            + [
+                [
+                    r["item"],
+                    r["quantity"],
+                    r["method"],
+                    r.get("vendor"),
+                    r.get("sku"),
+                    r.get("observed_at"),
+                    r.get("note", "Confirm before ordering"),
+                ]
+                for r in estimate["items"]
+            ]
+        ),
+    )
+    diagram = next(
+        (
+            row["diagram"]
+            for row in reversed(messages)
+            if row.get("cadRun") == run and row.get("diagram")
+        ),
+        None,
+    )
+    if diagram:
+        from .sensor_diagram import SensorDiagram
+
+        verified = SensorDiagram.model_validate(diagram).model_dump(exclude_none=True)
+        csv, svg, issues = electrical_review(verified, occ)
+        add("diagram.json", encode(verified))
+        add("diagram.svg", svg)
+        add("wiring.csv", csv)
+        evidence["wiring_open"] = issues
+    audits = outputs() / "design-audits" / run
+    for path in sorted(audits.glob("*.json"), key=lambda p: p.stat().st_mtime_ns):
+        folder, receipt, *_ = verified_manifest(json.loads(path.read_bytes())["handle"])
+        if (
+            receipt.get("status") != "design_audit"
+            or receipt["selected"] != run
+            or receipt["revision"] != manifest["revision"]
+        ):
+            raise ValueError("Review is from another design")
+        name = "audits/" + receipt["run"] + ".json"
+        add(name, signed_bytes(folder, receipt, "review.json"))
+        for file in receipt["sha256"]:
+            if file.startswith("pose-") and file.endswith(".json"):
+                add("audits/" + receipt["run"] + "/" + file, signed_bytes(folder, receipt, file))
+        evidence["latest_audit"] = name
+    add("review-status.json", encode(evidence))
+    return [p.stem.removeprefix("motion-") for p in home.glob("motion-*.json") if len(p.stem) == 39]

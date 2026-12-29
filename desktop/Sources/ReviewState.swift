@@ -428,14 +428,20 @@ final class ReviewState: ObservableObject {
                      label: "Checking shop file", reveal: true)
     }
 
+    var hasDetail: Bool {
+        guard let active, active.viewer.lastPathComponent == "robot.glb" else {return false}
+        return FileManager.default.fileExists(atPath:active.folder.appendingPathComponent("detail-source.json").path)
+    }
+
     func showReviewScene(_ file: String) {
-        guard let active, operation == nil, (validation?.scenes.contains(file) == true || file == active.viewer.lastPathComponent) else { return }
+        guard let active, operation == nil, (validation?.scenes.contains(file) == true || file == active.viewer.lastPathComponent || (file == "assembly.glb" && hasDetail)) else { return }
         do {
             let data = try active.checkedFile(active.folder.appendingPathComponent(file))
             let replacement = try ReviewScene(data: data)
             comparison = nil
             geometryMeasurement = nil
             model = replacement
+            contents = SceneContents.load(active,names:replacement.names)
             alternateScene = file == active.viewer.lastPathComponent ? nil : file
             applyAssemblyColors()
             replacement.setScaleReference(shownScale,product:model?.combinedBounds(contents.product))

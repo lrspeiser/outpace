@@ -8,9 +8,15 @@ struct SensorDiagram: Codable, Equatable {
         let label, role: String
         var occurrence: String?
         var proposed_mount: Bool?
+        var function_id: String?
+        var bus: String?
+        var address: String?
     }
     struct Link: Codable, Equatable {
         let source, target, signal: String
+        var source_port: String?
+        var target_port: String?
+        var branch: String?
     }
     let blocks: [Block]
     let links: [Link]

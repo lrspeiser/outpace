@@ -122,10 +122,10 @@ CAD generation, secrets or network access. Never send private data to search or 
 Do not publish, purchase, share externally or apply changes. The user applies a preview.
 
 Understand the goals, context and limits while you work. Ask at most one high-impact question
-if the answer changes the design. Use ordinary chat or clarify_design. Avoid a required
+if the answer changes the design. Use offer_direction and proceed on its stated default. Avoid a required
 questionnaire. Respect requests to proceed, label provisional assumptions, keep unknowns visible.
 Update the design brief for real decisions. Resolve a pending decision only with an actual answer.
-For alternatives use set_workflow_review to populate Options. If asking the user to pick
+For alternatives use set_workflow_review to populate Options. Only if explicitly asked to pause for a choice
 between two concepts in a new design, use clarify_design before saving that first review.
 Supply concept_ids in answer order, suggestion first, and use those same IDs in the review.
 Skip concept_ids for unrelated questions. When the user chooses a concept and requests CAD,
@@ -485,7 +485,7 @@ async def run_session(request, path, binary, env, config, workflow, emit):
     # New tool bindings must always point to this turn, even after a restart.
     parallel = design_team.enabled(request)
     research = request.research and request.context.goal_task is None
-    save(path, "agent-mode.json", {"version": 1, "parallel_design": parallel})
+    save(path, "agent-mode.json", {"version": 1, "parallel_design": parallel, "research": research})
     work = path / "scratch"
     work.mkdir(mode=0o700)
     flags = ["app-server", "--listen", "stdio://"]
@@ -522,9 +522,32 @@ async def run_session(request, path, binary, env, config, workflow, emit):
         limit=32 * 1024 * 1024,
         start_new_session=True,
     )
-    server = Server(child, emit)
+    # Keep the normal idle limit. Allow active CAD work to complete without
+    # requiring the user to restart a long sequence of checked operations.
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 3600
+
+    def progress(event, **data):
+        if (
+            event == "tool_finish"
+            and data.get("outcome") == "completed"
+            and data.get("tool")
+            in {
+                "feature_plan",
+                "supplier_cad",
+                "iteration_preview",
+                "change_preview",
+                "preview_sweep",
+                "audit_preview",
+            }
+            and not timer.expired()
+        ):
+            timer.reschedule(min(deadline, loop.time() + 1500))
+        emit(event, **data)
+
+    server = Server(child, progress)
     try:
-        async with asyncio.timeout(1500):
+        async with asyncio.timeout(1500) as timer:
             await server.call(
                 "initialize", clientInfo={"name": "outpace", "title": "Outpace", "version": "1"}
             )

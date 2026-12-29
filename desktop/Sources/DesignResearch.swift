@@ -86,7 +86,7 @@ struct ResearchPanel: View {
                         let picked = card.selected == option.label
                         Button { choose(option.label) } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                sketch(option.sketch)
+                                if !option.sketch.isEmpty { sketch(option.sketch) }
                                 Text(option.label).font(.system(size: 13, weight: .semibold)).lineLimit(2)
                                 Text(option.tradeoff).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(3)
                                 Spacer(minLength: 0)
@@ -101,7 +101,7 @@ struct ResearchPanel: View {
                     }
                 }.frame(height: 155)
                 HStack {
-                Button { compareLarge.toggle() } label: { Label("Enlarge", systemImage:"plus.magnifyingglass") }
+                if !card.choices[0].sketch.isEmpty { Button { compareLarge.toggle() } label: { Label("Enlarge", systemImage:"plus.magnifyingglass") }
                     .buttonStyle(.borderless).popover(isPresented:$compareLarge) {
                         HStack(alignment:.top, spacing:16) {
                             ForEach(0..<2,id:\.self) { i in
@@ -114,7 +114,8 @@ struct ResearchPanel: View {
                             }
                         }.padding()
                     }
-                Text(card.selected.map { "You chose “" + $0 + "”" } ?? "Concept sketches · Choose one or reply below")
+                }
+                Text(card.selected.map { "You chose “" + $0 + "”" } ?? "Using “" + card.choices[0].label + "” unless you reply")
                     .lineLimit(1).font(.caption).foregroundStyle(.secondary).frame(height: 27)
                 }
             }

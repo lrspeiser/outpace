@@ -170,7 +170,7 @@ def run_audit(root, manifest, request, receipt_folder=None):
                 signed_bytes(root, manifest, "product.step" if detail else "assembly.step")
             )
             save(folder, "tests.json", request.model_dump()["access"])
-            worker("design_evidence", folder)
+            worker("design_evidence", folder, timeout_s=420 if detail else 120)
             access = json.loads((folder / "results.json").read_bytes())
     interfaces = [interface_check(row) for row in request.interfaces]
     holds = list(request.outstanding)
@@ -401,6 +401,8 @@ def register(server, project, path, write_pin):
         save(dest, receipt["run"] + ".json", {"handle": receipt["handle"]})
         return report | {"audit_run": receipt["run"]}
 
+    return audit_preview
+
 
 if __name__ == "__main__":
     import sys
@@ -408,14 +410,16 @@ if __name__ == "__main__":
     import cadquery as cq
 
     from .goal_review import tool_clearance
+    from .solids import extents
 
     folder = Path(sys.argv[1])
     bodies = cq.importers.importStep(str(folder / "assembly.step")).solids().vals()
+    bounds = [extents(body) for body in bodies]
     save(
         folder,
         "results.json",
         {
-            key: tool_clearance(bodies, AccessTest.model_validate(test))
+            key: tool_clearance(bodies, AccessTest.model_validate(test), bounds=bounds)
             for key, test in json.loads((folder / "tests.json").read_bytes()).items()
         },
     )

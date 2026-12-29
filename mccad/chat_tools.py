@@ -1008,10 +1008,37 @@ def profile(path: Path):
             run: str,
             motion: Motion,
             setup: Annotated[str, Field(max_length=220)] = "",
+            detailed: bool = False,
         ) -> dict[str, object]:
-            """Verify a visible checkpoint or option by run ID on its signed STEP. In setup, explain where this assembly is, what moves and why, and any deliberate fault or omitted parts. Use a frame with slide or hinge. For a nested slide add secondary_frame and extra_travel_mm. Name only known plane or coaxial mates. For a slide departing or reaching a physical stop, set the contact normal x/y/z and endpoint start/end. Retain the actual full stroke. A blocked witness is a sampled failure, not necessarily the earliest impact."""
+            """Verify a visible checkpoint or option by run ID on its signed STEP. Supply detailed=true or an instance__index or instance__group moving ID for supplier detail. Detailed checks return an audit_run with reached poses, not a motion_run. In setup, explain where this assembly is, what moves and why, and any deliberate fault or omitted parts. Use a frame with slide or hinge. For a nested slide add secondary_frame and extra_travel_mm. Name only known plane or coaxial mates. For a slide departing or reaching a physical stop, set the contact normal x/y/z and endpoint start/end. Retain the actual full stroke. A blocked witness is a sampled failure, not necessarily the earliest impact."""
             from .review_export import PreviewMotion, motion_receipt, project_chat_motion
 
+            ids = motion.moving + [k for mate in motion.contacts for k in (mate.first, mate.second)]
+            if detailed or any("__" in k for k in ids):
+                from .chat_iterations import ChatPreview, project_chat_preview
+                from .design_evidence import Audit
+                from .operation_cycle import Stage
+                from .travel import Hinge
+
+                record = project_chat_preview(ChatPreview(**project.model_dump(), run=run))
+                if "linked.json" in record["preview"]["sha256"]:
+                    joint = motion.joint
+                    travel = joint.travel_deg if isinstance(joint, Hinge) else joint.travel_mm
+                    stage = Stage(
+                        name=setup.strip()[:80] or "Supplier motion", motion=motion, required=travel
+                    )
+                    result = save_audit(run, Audit(cycle=[stage]))
+                    move = result["cycle"]["stages"][0]
+                    result["summary"] = (
+                        f"Supplier scene · {move['status']} · {travel:g} {move['unit']}"
+                    )
+                    if setup.strip():
+                        result["test_setup"] = setup.strip()
+                    return result
+                if detailed:
+                    raise ValueError(
+                        "No supplier detail on this preview. Use a native motion or choose a linked version."
+                    )
             result = motion_receipt(
                 project_chat_motion(
                     PreviewMotion(
@@ -1041,7 +1068,7 @@ def profile(path: Path):
 
     from .design_evidence import register as register_evidence
 
-    register_evidence(server, project, path, write_pin)
+    save_audit = register_evidence(server, project, path, write_pin)
 
     @server.tool()
     def update_design_brief(

@@ -165,6 +165,8 @@ def measure(shape, check, props, locks, bores):
     bounds = props.get("bounds_mm", {})
     refs = props.get("reference_roles", {})
     if isinstance(check, Fixture):
+        if check.pose and check.pose != props.get("study_pose"):
+            return evidence(check.label, "unverified", "Requires the named pose " + check.pose)
         if check.occurrence not in refs or check.occurrence not in bounds:
             return evidence(
                 check.label, "unverified", "Missing reference occurrence " + check.occurrence
@@ -313,6 +315,18 @@ def run(root):
             except (ValueError, RuntimeError):
                 pass
         bores = {}
+        linked = read("linked.json")
+        detail = None
+        if (
+            linked
+            and (root / "scene.step").is_file()
+            and linked["scene.step"]["sha256"] == sha(root / "scene.step")
+        ):
+            detail = {
+                **props,
+                "bounds_mm": {k: v["bounds"] for k, v in linked["instances"].items()},
+                "study_pose": linked.get("pose"),
+            }
         for check in contract.checks if contract else ():
             try:
                 if isinstance(check, OccurrenceGap):
@@ -328,6 +342,28 @@ def run(root):
                     )
                 elif isinstance(check, EngineeringLimit):
                     checks.append(evaluate(check, values))
+                elif linked and isinstance(check, (Span, Fixture)):
+                    if detail is None:
+                        checks.append(
+                            evidence(
+                                check.label, "unverified", "Supplier scene changed or missing."
+                            )
+                        )
+                    else:
+                        result = measure(shape, check, detail, locks, bores)
+                        result["detail"] = (
+                            f"Supplier scene · {linked.get('pose') or 'as placed'} · "
+                            + result["detail"]
+                        )
+                        checks.append(result)
+                elif linked and isinstance(check, Mass):
+                    checks.append(
+                        evidence(
+                            check.label,
+                            "unverified",
+                            "Supplier mass and material data are still required.",
+                        )
+                    )
                 else:
                     checks.append(measure(shape, check, props, locks, bores))
             except (ValueError, RuntimeError, OSError, KeyError):

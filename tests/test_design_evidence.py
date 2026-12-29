@@ -281,6 +281,23 @@ def test_arbitrary_component_link(tmp_path, monkeypatch):
     end = json.loads((tmp_path / "pose-1.json").read_text())
     assert end["frame"]["poses"]["installed__0"]["origin"] == pytest.approx([10, 20, 0])
     assert end["bounds_mm"]["installed__0"] == pytest.approx([8, 18, 0, 12, 22, 4], abs=1e-5)
+    turn = tmp_path / ("b" * 32)
+    turn.mkdir()
+    save(turn, "context.json", {"project": "other", "discussion_topic": "design"})
+    save(turn, "agent-mode.json", {"version": 1})
+    history = conversation_folder() / "other"
+    history.mkdir(parents=True, exist_ok=True)
+    save(
+        history,
+        "main.json",
+        {"project": "other", "messages": [], "options": [{"id": receipt["run"]}]},
+    )
+    server = profile(turn)
+    result = asyncio.run(
+        server.call_tool("preview_sweep", {"run": receipt["run"], "motion": stage["motion"]})
+    )[1]
+    assert result["cycle"]["geometry"] == "linked scene" and result["audit_run"]
+    assert "motion_run" not in result
     (folder / "source.step").write_bytes(b"changed")
     with pytest.raises(ValueError, match="changed"):
         verified(item.expected_sha256)
@@ -514,7 +531,16 @@ def test_multi_body_supplier_purchase_units(tmp_path, monkeypatch):
         }
         for label, y, key in [("left", 20, "block"), ("right", 40, "other")]
     }
-    receipt = preview(Write(project="caster", key="test", source=s), label="Pair of casters")
+    from mccad.brief_checks import Contract, Scope, Span
+
+    expected = Contract(checks=[Span(kind="span", label="caster clearance", axis="y", maximum=10)])
+    receipt = preview(
+        Write(project="caster", key="test", source=s),
+        label="Pair of casters",
+        brief=(Scope(), expected),
+    )
+    test = next(x for x in receipt["brief_checks"]["checks"] if x["label"] == "caster clearance")
+    assert test["status"] == "failed" and "41 mm" in test["detail"]
     root, manifest, *_ = verified_manifest(receipt["handle"])
     rows = result_parts(root, manifest, False)["items"]
     assert [(r["sku"], r["quantity"]) for r in rows] == [("B", 2), ("P", 4)]

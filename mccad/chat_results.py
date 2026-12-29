@@ -398,7 +398,7 @@ def receipts(tool, value, *, destination=None, title=None):
         yield {
             **({"motionRun": motion} if isinstance(motion, str) and re.fullmatch(r"[0-9a-f]{32}", motion) else {}),
             **({"reviewRun":item["review_run"]} if tool=="export_review" and item.get("review_run") else {}),
-            **({"auditRun":item["audit_run"]} if tool=="audit_preview" and item.get("cycle") and item.get("audit_run") else {}),
+            **({"auditRun":item["audit_run"]} if tool in ("audit_preview","preview_sweep") and item.get("cycle") and item.get("audit_run") else {}),
             **({"evidence_run":item["run"]} if tool in ("preview_sweep","export_review","audit_preview","check_environment","assembly_verify","inspect_design_goals") and item.get("run") else {}),
             "tool": tool,
             "title": title,

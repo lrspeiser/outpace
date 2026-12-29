@@ -48,6 +48,11 @@ class Bounds(Strict):
 
 class Fixture(Strict):
     kind: Literal["fixture"]
+    pose: Label | None = Field(
+        default=None,
+        exclude_if=lambda v: v is None,
+        description="Required study_pose for a movable reference. Omit only for invariant dimensions.",
+    )
     label: Label
     occurrence: Label
     axis: Literal["x", "y", "z"]

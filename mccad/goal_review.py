@@ -28,7 +28,7 @@ class DrawingWindow(Strict):
     flip: bool = False
 
 
-def tool_clearance(solids, test):
+def tool_clearance(solids, test, *, bounds=None):
     """Sweep a cylindrical tool from its starting plane over a straight approach."""
     import cadquery as cq
 
@@ -41,7 +41,15 @@ def tool_clearance(solids, test):
         cq.Vector(*test.direction).normalized(),
     )
     collisions = []
+    if bounds is not None:
+        from .solids import extents
+
+        area = extents(sweep)
     for i, solid in enumerate(solids):
+        if bounds is not None and any(
+            area[k] > bounds[i][k + 3] + 1e-6 or bounds[i][k] > area[k + 3] + 1e-6 for k in range(3)
+        ):
+            continue
         common = solid.intersect(sweep)
         if not common.isValid():
             raise ValueError("Unresolved sweep intersection")

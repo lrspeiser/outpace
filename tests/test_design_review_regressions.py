@@ -69,6 +69,8 @@ def test_dimensions_and_criteria():
     )
     props["bounds_mm"]["room"][5] = 1208.786
     assert status(f) == "failed"
+    assert status(f.model_copy(update={"pose": "start"})) == "unverified"
+    assert status(f.model_copy(update={"pose": "raised"})) == "failed"
     props["bounds_mm"]["room"][5] = 1209.675147
     assert status(f) == "passed"
 

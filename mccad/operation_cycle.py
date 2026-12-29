@@ -19,6 +19,11 @@ class Stage(Strict):
         max_length=24,
         description="Named pairs requiring support at the endpoint",
     )
+    release_after: list[str] = Field(
+        default_factory=list,
+        max_length=24,
+        description="Payload IDs to leave on a stationary support after this stroke. Each needs a verified endpoint support pair. Released loads remain collision obstacles.",
+    )
 
 
 def linked_members(plan, detail, motion):
@@ -94,6 +99,7 @@ def check(folder):
     elapsed = 0.0
     save_pose(0, "Initial pose")
     results = []
+    parked = {}
     for stage in stages:
         motion = stage.motion
         if motion.frame:
@@ -117,6 +123,31 @@ def check(folder):
                 if not group:
                     raise ValueError(f"Unknown moving body or supplier group {moving}")
                 members.update(group)
+        if not motion.frame and members.intersection(parked):
+            raise ValueError("A released payload must remain on its support for this cycle")
+        members.difference_update(parked)
+        secondary.difference_update(parked)
+        if members.intersection(parked.values()):
+            raise ValueError("A released payload needs a stationary support")
+        if motion.secondary_frame and (not secondary or secondary == members):
+            raise ValueError("Release leaves no distinct secondary motion group")
+        releasing = {}
+        for key in stage.release_after:
+            if (
+                key not in members
+                or plan["model"]["occurrences"].get(key, {}).get("role") != "payload"
+            ):
+                raise ValueError("Release a moving payload occurrence only")
+            for pair in stage.support:
+                if (
+                    len(pair) == 2
+                    and key in pair
+                    and (other := pair[1 - pair.index(key)]) not in members
+                ):
+                    releasing[key] = other
+                    break
+            else:
+                raise ValueError("Release needs an endpoint support pair with a stationary body")
         if not members or not names - members:
             raise ValueError("Choose moving and stationary parts of this scene")
         result = check_pairs(shapes, sorted(members), motion, secondary=secondary)
@@ -142,6 +173,7 @@ def check(folder):
             "certified": result["certified_pairs"],
             "total": result["total_pairs"],
             "endpoint_support": [],
+            "stationary_payloads": dict(parked),
         }
         results.append(row)
         if result["status"] != "clear":
@@ -168,6 +200,8 @@ def check(folder):
                 row["status"] = "support missing"
         if row["status"] != "clear":
             break
+        parked.update(releasing)
+        row["released"] = releasing
         save_pose(len(results), stage.name)
     save(
         folder,

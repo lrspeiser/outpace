@@ -575,3 +575,51 @@ def test_declared_departure_and_landing_keeps_full_interval():
     assert try_stroke(10, -9.9, "end")["status"] == "blocked"
     middle = cq.Solid.makeBox(1, 1, 1, (0, 0, 6))
     assert "stop" in try_stroke(0, 10, "start", middle)["witness"]["pair"]
+
+
+def test_release_keeps_supported_load_in_scene_as_obstacle(tmp_path):
+    import cadquery as cq
+
+    from mccad.operation_cycle import check
+
+    scene = cq.Assembly(name="Transfer")
+    items = {"tool": {"frame": "arm"}, "box": {"frame": "arm", "role": "payload"}, "table": {}}
+    for key, z in zip(items, [10, 6, 0], strict=True):
+        scene.add(cq.Solid.makeBox(2, 2, 2, (0, 0, z)), name=key)
+    scene.export(str(tmp_path / "scene.step"))
+    save(
+        tmp_path,
+        "plan.json",
+        {
+            "model": {"occurrences": items, "frames": {"arm": {}}},
+            "placements": {k: {"origin": [0, 0, 0]} for k in items},
+        },
+    )
+
+    def step(name, dz):
+        return {
+            "name": name,
+            "required": dz,
+            "motion": {
+                "frame": "arm",
+                "joint": {"kind": "slide", "axis": [0, 0, 1], "travel_mm": dz},
+            },
+        }
+
+    lower = step("lower", -4)
+    lower["motion"]["contacts"] = [
+        {"first": "box", "second": "table", "normal": "z", "endpoint": "end"}
+    ]
+    lower["release_after"] = ["box"]
+    save(tmp_path, "cycle.json", [lower])
+    with pytest.raises(ValueError, match="endpoint support pair"):
+        check(tmp_path)
+    lower["support"] = [["box", "table"]]
+    save(tmp_path, "cycle.json", [lower, step("withdraw", 4), step("strike", -7)])
+    check(tmp_path)
+    stages = json.loads((tmp_path / "cycle-results.json").read_bytes())["stages"]
+    assert [s["status"] for s in stages] == ["clear", "clear", "blocked"]
+    assert stages[1]["stationary_payloads"] == {"box": "table"}
+    assert set(stages[2]["witness"]["pair"]) == {"tool", "box"}
+    pose = json.loads((tmp_path / "pose-2.json").read_bytes())["frame"]["poses"]
+    assert pose["box"]["origin"] == [0, 0, -4] and pose["tool"]["origin"] == [0, 0, 0]

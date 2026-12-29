@@ -58,6 +58,8 @@ def report(workspace):
     elapsed = datetime.fromisoformat(events[-1]["time"]) - datetime.fromisoformat(start["time"])
     users = [m["text"] for m in chat["messages"] if m["role"] == "user"]
     calls = [e for e in events if e["event"] == "tool_finish"]
+    completed = {e["call_id"] for e in calls if e.get("call_id")}
+    errors = [e.get("text") or "Turn error" for e in events if e["event"] == "error"]
     replies = [e for e in events if e["event"] == "steer_reply" and e["accepted"]]
     runs = []
     for path in sorted(
@@ -99,7 +101,13 @@ def report(workspace):
         "provider": start["provider"],
         "model": start["model"],
         "elapsed_s": round(elapsed.total_seconds(), 1),
-        "turn_finished": any(e["event"] == "done" for e in events),
+        "turn_finished": events[-1]["event"] == "done" and not errors,
+        "errors": errors,
+        "unfinished_tools": [
+            e["tool"]
+            for e in events
+            if e["event"] == "tool_start" and e.get("call_id") and e["call_id"] not in completed
+        ],
         "initial_prompt": users[0] if users else None,
         "user_messages": len(users),
         "steering_replies": len(replies),

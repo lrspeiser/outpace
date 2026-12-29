@@ -28,5 +28,11 @@ cd "$root/clean"
 export MCCAD_OUT="$PWD/Workspace"
 export MCCAD_WCP_DIR="$PWD/vendor"
 export OUTPACE_COMPONENT_CACHE="$PWD/components"
-"$testApp/Contents/MacOS/McCAD" --unattended "$3" | tee "$root/unattended.log"
-python3 "$repo/desktop/tests/unattended_report.py" "$MCCAD_OUT" > "$root/replay-report.json"
+# Preserve evidence from incomplete turns, including the original failure status.
+status=0
+"$testApp/Contents/MacOS/McCAD" --unattended "$3" | tee "$root/unattended.log" || status=$?
+python3 "$repo/desktop/tests/unattended_report.py" "$MCCAD_OUT" > "$root/replay-report.json" || {
+    report_status=$?
+    if [[ $status == 0 ]]; then status=$report_status; fi
+}
+exit "$status"

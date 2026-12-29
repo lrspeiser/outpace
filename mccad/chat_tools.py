@@ -1009,7 +1009,7 @@ def profile(path: Path):
             motion: Motion,
             setup: Annotated[str, Field(max_length=220)] = "",
         ) -> dict[str, object]:
-            """Verify a visible checkpoint or option by run ID on its signed STEP. In setup, explain where this assembly is, what moves and why, and any deliberate fault or omitted parts. Use a frame with slide or hinge. For a nested slide add secondary_frame and extra_travel_mm. Name only known plane or coaxial mates. A blocked witness is a sampled failure, not necessarily the earliest impact."""
+            """Verify a visible checkpoint or option by run ID on its signed STEP. In setup, explain where this assembly is, what moves and why, and any deliberate fault or omitted parts. Use a frame with slide or hinge. For a nested slide add secondary_frame and extra_travel_mm. Name only known plane or coaxial mates. For a slide departing or reaching a physical stop, set the contact normal x/y/z and endpoint start/end. Retain the actual full stroke. A blocked witness is a sampled failure, not necessarily the earliest impact."""
             from .review_export import PreviewMotion, motion_receipt, project_chat_motion
 
             result = motion_receipt(

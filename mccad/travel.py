@@ -58,6 +58,11 @@ class Mate(Strict):
     first: Name
     second: Name
     normal: Literal["x", "y", "z", "coaxial", "linear_bearing"]
+    endpoint: Literal["start", "end"] | None = Field(
+        default=None,
+        exclude_if=lambda x: x is None,
+        description="For a slide leaving or approaching a stop along a plane normal. The requested endpoint must touch and the rest of the stroke must separate.",
+    )
     min_gap_mm: float = Field(default=0, ge=0, le=1)
     max_gap_mm: float = Field(default=0.001, ge=0, le=1)
 
@@ -89,6 +94,13 @@ class Motion(Strict):
             and isinstance(self.joint, Slide)
         ):
             raise ValueError("Coupled translation needs a distinct nested frame and extra travel")
+        for mate in self.contacts:
+            if mate.endpoint and (
+                not isinstance(self.joint, Slide)
+                or mate.normal not in ("x", "y", "z")
+                or self.joint.axis["xyz".index(mate.normal)] == 0
+            ):
+                raise ValueError("Endpoint contact needs a slide crossing the named plane normal")
         pairs = {frozenset((m.first, m.second)) for m in self.contacts}
         if len(pairs) != len(self.contacts) or any(len(k) != 2 for k in pairs):
             raise ValueError("Use unique pairs of distinct mating parts")

@@ -343,6 +343,47 @@ def check_pairs(objects, moving, request, budget=None, *, secondary=(), resume=(
             continue
         proof = None
         if mate:
+            if mate.endpoint:
+                # Project onto the declared normal. For a relative translation the
+                # signed separation is affine, so its smaller endpoint bounds the
+                # complete interval. Still require actual contact at that endpoint.
+                i = "xyz".index(mate.normal)
+                end = mate.endpoint == "end"
+                delta = joint.axis[i] * travel * relative
+                shift = delta if end else 0.0
+                positive_side = delta < 0 if end else delta > 0
+                minimum = a[i] + shift - b[i + 3] if positive_side else b[i] - a[i + 3] - shift
+                endpoint = transform(objects[key], joint, relative if end else 0)
+                gap = endpoint.distance(target)
+                overlap = volume(endpoint.intersect(target))
+                if (
+                    minimum >= mate.min_gap_mm - 1e-9
+                    and mate.min_gap_mm <= gap <= mate.max_gap_mm + EPS
+                    and overlap == 0
+                ):
+                    certify(
+                        {
+                            "pair": pair,
+                            "mate": mate.model_dump(),
+                            "gap_mm": gap,
+                            "proof": "Monotone separating plane and measured endpoint contact",
+                            "intervals": [
+                                {"from": 0, "to": travel, "gap_bound_mm": max(0, minimum)}
+                            ],
+                        }
+                    )
+                    continue
+                report.update(
+                    status="blocked",
+                    witness={
+                        "pair": pair,
+                        "at": travel if end else 0,
+                        "gap_mm": gap,
+                        "overlap_mm3": overlap,
+                        "reason": "Endpoint or separating plane could not be verified",
+                    },
+                )
+                return report
             if mate.normal == "linear_bearing":
                 gap = linear_fit(objects[key], target, joint, relative, mate)
                 if gap is not None:

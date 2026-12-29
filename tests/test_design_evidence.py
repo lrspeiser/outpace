@@ -520,3 +520,32 @@ def test_multi_body_supplier_purchase_units(tmp_path, monkeypatch):
     assert [(r["sku"], r["quantity"]) for r in rows] == [("B", 2), ("P", 4)]
     assert set(rows[0]["occurrences"]) == {"left__0", "right__0", "block", "other"}
     assert set(rows[1]["occurrences"]) == {"left__1", "left__2", "right__1", "right__2"}
+
+
+def test_declared_departure_and_landing_keeps_full_interval():
+    import cadquery as cq
+
+    from mccad.travel import Motion
+    from mccad.travel_check import check_pairs
+
+    def try_stroke(z, travel, endpoint, extra=None):
+        objects = {
+            "load": cq.Solid.makeBox(2, 2, 2, (0, 0, z)),
+            "table": cq.Solid.makeBox(10, 10, 5, (-3, -3, -5)),
+        }
+        if extra:
+            objects["stop"] = extra
+        case = Motion(
+            moving=["load"],
+            joint={"kind": "slide", "axis": [0, 0, 1], "travel_mm": travel},
+            contacts=[{"first": "load", "second": "table", "normal": "z", "endpoint": endpoint}],
+        )
+        return check_pairs(objects, ["load"], case)
+
+    assert try_stroke(0, 10, "start")["status"] == "clear"
+    assert try_stroke(10, -10, "end")["status"] == "clear"
+    assert try_stroke(0, -10, "start")["status"] == "blocked"
+    assert try_stroke(-0.01, 10, "start")["status"] == "blocked"
+    assert try_stroke(10, -9.9, "end")["status"] == "blocked"
+    middle = cq.Solid.makeBox(1, 1, 1, (0, 0, 6))
+    assert "stop" in try_stroke(0, 10, "start", middle)["witness"]["pair"]

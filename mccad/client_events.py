@@ -6,6 +6,35 @@ import time
 from uuid import uuid4
 
 from mcp.server.fastmcp import FastMCP, Image
+from mcp.types import TextContent
+
+
+def with_turn_budget(name, result):
+    """Give the agent time to deliver the saved work. Leave tool evidence unchanged."""
+    deadline = os.getenv("OUTPACE_TURN_DEADLINE")
+    if not deadline:
+        return result
+    try:
+        remaining = int(float(deadline) - time.monotonic())
+    except (ValueError, OverflowError):
+        return result
+    if remaining > 600:
+        return result
+    notice = (
+        f"Outpace turn limit in at most {max(0, remaining)} seconds. "
+        "Finish with the saved evidence. Leave inconclusive checks open. "
+        "Do not start another long operation or retry."
+    )
+    if name != "export_review":
+        notice += (
+            " For a full build with a saved design, export the local review now if still needed."
+        )
+    extra = TextContent(type="text", text=notice)
+    if isinstance(result, tuple) and len(result) == 2:
+        return [*result[0], extra], result[1]
+    if isinstance(result, list):
+        return [*result, extra]
+    return result
 
 
 class ChatServer(FastMCP):
@@ -14,7 +43,7 @@ class ChatServer(FastMCP):
 
         turn = os.getenv("OUTPACE_CHAT_EVENTS")
         if not turn:
-            return await super().call_tool(name, arguments)
+            return with_turn_budget(name, await super().call_tool(name, arguments))
         from .chat_agent import DISCOVERY_LABELS, LABELS, PLACEMENT_LABELS
         from .codex_session import AGENT_TOOLS, publish_result
 

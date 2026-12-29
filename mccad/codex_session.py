@@ -6,6 +6,7 @@ import json
 import os
 import signal
 import sys
+import time
 from uuid import UUID
 
 from . import design_research, design_team
@@ -574,6 +575,9 @@ async def run_session(request, path, binary, env, config, workflow, emit):
                 if k.startswith("mcp_servers.mccad.") and ".env." not in k
             }
             mcp["env"] = {k.split(".env.", 1)[1]: v for k, v in config.items() if ".env." in k}
+            # The tool process cannot see the parent event loop's clock. Share
+            # the hard cap in the system monotonic clock, independently of idle resets.
+            mcp["env"]["OUTPACE_TURN_DEADLINE"] = str(time.monotonic() + (deadline - loop.time()))
             mcp["enabled_tools"] = [
                 *LABELS,
                 *(

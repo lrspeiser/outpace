@@ -140,6 +140,7 @@ def test_resume_rebinds_mcp_and_filters_events(monkeypatch, tmp_path, research):
         assert (agent.design_research.GUIDANCE in developer) == research
         assert ("share_design_finding" in servers["mccad"]["enabled_tools"]) == research
         assert servers["mccad"]["env"]["OUTPACE_COMPONENT_CACHE"] == str(tmp_path / "packs")
+        assert float(servers["mccad"]["env"]["OUTPACE_TURN_DEADLINE"]) > 0
         assert req.text not in developer
         assert req.text in packets["turn/start"]["input"][0]["text"]
         assert 'web_search="{}"'.format("live" if research else "disabled") in flags
@@ -157,6 +158,22 @@ def test_resume_rebinds_mcp_and_filters_events(monkeypatch, tmp_path, research):
     assert [a["resumed"] for e, a in events if e == "agent_session"] == [False, True]
     assert [a["text"] for e, a in events if e == "delta"] == ["Done", "Done"]
     assert [a["text"] for e, a in events if e == "agent_update"] == ["Planning", "Checking"] * 2
+
+
+def test_budget_reminder_preserves_evidence(monkeypatch):
+    from mccad.client_events import with_turn_budget
+
+    receipt = ([], {"run": "unmodified"})
+    monkeypatch.setattr("mccad.client_events.time.monotonic", lambda: 1200)
+    monkeypatch.setenv("OUTPACE_TURN_DEADLINE", "1801")
+    assert with_turn_budget("audit_preview", receipt) is receipt
+    monkeypatch.setenv("OUTPACE_TURN_DEADLINE", "1800")
+    blocks, evidence = with_turn_budget("audit_preview", receipt)
+    assert evidence is receipt[1] and receipt[0] == []
+    assert "600 seconds" in blocks[0].text and "export" in blocks[0].text
+    assert "export" not in with_turn_budget("export_review", [])[0].text
+    monkeypatch.delenv("OUTPACE_TURN_DEADLINE")
+    assert with_turn_budget("audit_preview", receipt) is receipt
 
 
 def test_only_completed_public_updates_are_forwarded_in_full():

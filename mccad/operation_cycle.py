@@ -49,9 +49,11 @@ def linked_members(plan, detail, motion):
 
 
 def check(folder):
+    import cadquery as cq
+
     from . import exchange
     from .packages import save
-    from .solids import extents
+    from .solids import extents, location
     from .travel_check import Hinge, check_pairs, transform, volume
 
     plan = json.loads((folder / "plan.json").read_bytes())
@@ -67,6 +69,30 @@ def check(folder):
         shapes[key] = shape.Solids()[0].moved(pose)
     if shapes.keys() != names:
         raise ValueError("Motion scene differs from the checked assembly")
+    poses = {
+        k: exchange.placement(detail["instances"][k]["matrix"])
+        if detailed
+        else location(plan["placements"][k])
+        for k in shapes
+    }
+
+    def save_pose(number, label):
+        frames = {}
+        for key, loc in poses.items():
+            rows = exchange.transform(loc)[:3]
+            frames[key] = {"origin": [r[3] for r in rows], "rotation": [r[:3] for r in rows]}
+        save(
+            folder,
+            f"pose-{number}.json",
+            {
+                "name": label,
+                "bounds_mm": {k: extents(v) for k, v in shapes.items()},
+                "frame": {"at_s": elapsed, "poses": frames},
+            },
+        )
+
+    elapsed = 0.0
+    save_pose(0, "Initial pose")
     results = []
     for stage in stages:
         motion = stage.motion
@@ -120,9 +146,17 @@ def check(folder):
         results.append(row)
         if result["status"] != "clear":
             break
+        if isinstance(joint, Hinge):
+            pivot = cq.Location(tuple(joint.pivot_mm))
+            rotation = cq.Location((0, 0, 0), tuple(joint.axis), travel)
+            move = pivot * rotation * pivot.inverse
         for k in members:
             factor = 1 + motion.extra_travel_mm / travel if k in secondary else 1
+            if not isinstance(joint, Hinge):
+                move = cq.Location(tuple(v * travel * factor for v in joint.axis))
+            poses[k] = move * poses[k]
             shapes[k] = transform(shapes[k], joint, factor)
+        elapsed += motion.duration_s
         for pair in stage.support:
             if len(pair) != 2 or pair[0] == pair[1] or set(pair) - names:
                 raise ValueError("Name two distinct bodies for a support contact")
@@ -134,11 +168,7 @@ def check(folder):
                 row["status"] = "support missing"
         if row["status"] != "clear":
             break
-        save(
-            folder,
-            f"pose-{len(results)}.json",
-            {"name": stage.name, "bounds_mm": {k: extents(v) for k, v in shapes.items()}},
-        )
+        save_pose(len(results), stage.name)
     save(
         folder,
         "cycle-results.json",

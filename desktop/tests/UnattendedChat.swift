@@ -1,9 +1,24 @@
 // Build alongside the desktop sources with Main's @main attribute removed.
 // Only this harness reads a prompt. Worker processes use the normal packaged entry point.
 import AppKit
+import simd
 
 @main enum UnattendedChat {
     @MainActor static func main() async throws {
+        if CommandLine.arguments.dropFirst().first == "--check-poses", CommandLine.arguments.count == 3 {
+            _ = NSApplication.shared
+            NSApp.setActivationPolicy(.prohibited)
+            let study = try AuditPoses.load(CommandLine.arguments[2])
+            guard study.endpoints.count >= 2 else { throw ReviewError.invalid("No reached endpoints") }
+            let before = study.scene.modelBounds
+            for index in study.endpoints.indices { study.show(index) }
+            study.show(0)
+            guard simd_length(study.scene.modelBounds.lo - before.lo) < 0.00001,
+                  simd_length(study.scene.modelBounds.hi - before.hi) < 0.00001
+            else { throw ReviewError.invalid("Returning to the initial pose changed the bounds") }
+            print("Checked saved pose playback",study.endpoints.map{$0.name})
+            return
+        }
         if CommandLine.arguments.dropFirst().first == "--check-linked-view" {
             guard CommandLine.arguments.count == 3,
                   ProcessInfo.processInfo.environment["MCCAD_OUT"] != nil else {

@@ -389,6 +389,9 @@ def register(server, project, path, write_pin):
                 {
                     "status": "design_audit",
                     "selected": run,
+                    "viewer_sha256": manifest["sha256"].get(
+                        "robot.glb" if "linked.json" in manifest["sha256"] else "assembly.glb"
+                    ),
                     "revision": manifest["revision"],
                     **project.model_dump(),
                 },
@@ -396,7 +399,7 @@ def register(server, project, path, write_pin):
         dest = root.parent.parent / "design-audits" / run
         dest.mkdir(parents=True, exist_ok=True)
         save(dest, receipt["run"] + ".json", {"handle": receipt["handle"]})
-        return report
+        return report | {"audit_run": receipt["run"]}
 
 
 if __name__ == "__main__":

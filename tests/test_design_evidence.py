@@ -180,7 +180,17 @@ def test_run_continuity_and_offline_package(tmp_path, monkeypatch):
         "audit_preview",
         run=row["id"],
         review={
-            "cycle": [stage],
+            "cycle": [
+                {
+                    "name": "approach",
+                    "motion": {
+                        "moving": ["block"],
+                        "joint": {"kind": "slide", "axis": [1, 0, 0], "travel_mm": 5},
+                    },
+                    "required": 5,
+                },
+                stage,
+            ],
             "access": {
                 "plug": {
                     "start_mm": [1, 1, -2],
@@ -192,11 +202,14 @@ def test_run_continuity_and_offline_package(tmp_path, monkeypatch):
         },
     )
     assert (
-        report["cycle"]["stages"][0]["status"] == "blocked"
+        report["cycle"]["stages"][0]["status"] == "clear"
+        and report["cycle"]["stages"][1]["status"] == "blocked"
         and report["access"]["plug"]["status"] == "blocked"
     )
     pkg = call("export_review", run=row["id"])
     with ZipFile(tmp_path / "v2" / pkg["review_run"] / "review.zip") as z:
+        assert f"audits/{report['audit_run']}/pose-1.json" in z.namelist()
+        assert f"audits/{report['audit_run']}/pose-2.json" not in z.namelist()
         assert b"Next test" in z.read("index.html")
         assert b"Service or installation path obstructed." in z.read("index.html")
         assert "diagram.svg" in z.namelist()
@@ -253,6 +266,21 @@ def test_arbitrary_component_link(tmp_path, monkeypatch):
         ][0] == pytest.approx(x - 2)
         assert "other" not in linked["instances"]
         assert len(result_parts(root, manifest, False)["items"]) == 2
+    from mccad.design_evidence import Audit, run_audit
+
+    stage = {
+        "name": "swing",
+        "motion": {
+            "moving": ["installed__fixed"],
+            "joint": {"kind": "hinge", "axis": [0, 0, 1], "pivot_mm": [10, 0, 0], "travel_deg": 90},
+        },
+        "required": 90,
+    }
+    audit = run_audit(root, manifest, Audit(cycle=[stage]), tmp_path)
+    assert audit["cycle"]["stages"][0]["status"] == "clear"
+    end = json.loads((tmp_path / "pose-1.json").read_text())
+    assert end["frame"]["poses"]["installed__0"]["origin"] == pytest.approx([10, 20, 0])
+    assert end["bounds_mm"]["installed__0"] == pytest.approx([8, 18, 0, 12, 22, 4], abs=1e-5)
     (folder / "source.step").write_bytes(b"changed")
     with pytest.raises(ValueError, match="changed"):
         verified(item.expected_sha256)
@@ -308,7 +336,14 @@ def test_cycle_keeps_previous_endpoint_and_stops_at_blocker(tmp_path):
     assy.add(cq.Solid.makeBox(2, 2, 2), name="slider")
     assy.add(cq.Solid.makeBox(2, 2, 2, (15, 0, 0)), name="obstacle")
     assy.export(str(tmp_path / "scene.step"))
-    save(tmp_path, "plan.json", {"model": {"occurrences": {"slider": {}, "obstacle": {}}}})
+    save(
+        tmp_path,
+        "plan.json",
+        {
+            "model": {"occurrences": {"slider": {}, "obstacle": {}}},
+            "placements": {k: {"origin": [0, 0, 0]} for k in ("slider", "obstacle")},
+        },
+    )
 
     def step(name, travel):
         return {
@@ -324,6 +359,10 @@ def test_cycle_keeps_previous_endpoint_and_stops_at_blocker(tmp_path):
     check(tmp_path)
     report = json.loads((tmp_path / "cycle-results.json").read_bytes())
     assert report["unreached"] == ["return"]
+    pose = json.loads((tmp_path / "pose-1.json").read_bytes())["frame"]
+    assert pose["poses"]["slider"]["origin"] == [10, 0, 0]
+    assert not (tmp_path / "pose-2.json").exists()
+    assert pose["poses"]["obstacle"]["origin"] == [0, 0, 0]
     assert [r["status"] for r in report["stages"]] == ["clear", "blocked"]
     assert json.loads((tmp_path / "pose-1.json").read_bytes())["bounds_mm"]["slider"][
         0

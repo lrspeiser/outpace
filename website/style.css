@@ -261,3 +261,9 @@ footer nav { font-size: .88rem; }
 .team-lesson li { margin: 10px 0; }
 .playlist .team-lesson a { padding: 2px 0; color:var(--accent); }
 @media (max-width: 900px) { .team-lesson {grid-column:1 / -1;} }
+
+.windows-preview { margin-top: 24px; font-size: .94rem; }
+.windows-preview > a { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font-weight: 600; }
+.windows-preview > a:hover { text-decoration: underline; }
+.windows-preview p { margin-top: 6px; font-size: .81rem; color: var(--muted); line-height: 1.55; }
+.windows-preview p a { color: inherit; white-space: nowrap; }

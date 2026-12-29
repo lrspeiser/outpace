@@ -137,6 +137,10 @@ def preview(
                     if row.get("occurrences") and "volume_mm3" in row
                 }
 
+            existing = set(now)
+            if result.get("supplier"):
+                detail = json.loads((root / "linked.json").read_bytes())
+                existing = set(detail["instances"])
             prior_vol = volumes(old.get("issues", []))
             for issue in issues:
                 pair = tuple(sorted(issue.get("occurrences", [])))
@@ -148,7 +152,7 @@ def preview(
                         "occurrences": list(pair),
                         "previous_mm3": prior_vol[pair],
                         "status": "absent"
-                        if set(pair) - now.keys()
+                        if set(pair) - existing
                         else "no current overlap reported",
                     }
                 )

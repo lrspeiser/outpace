@@ -213,7 +213,7 @@ def run_audit(root, manifest, request, receipt_folder=None):
     if (manifest.get("brief_checks") or {}).get("status") != "passed":
         holds.append("Review outstanding brief evidence.")
     return {
-        "summary": f"Draft · {len(checks)} reference checks · {len(holds)} open items. {request.next_test}",
+        "summary": f"Draft · {len(checks)} dimensions · {len(moves)} motions · {len(cycle.get('stages', []))} stages · {len(access)} access checks · {len(holds)} open items.",
         "run": manifest["run"],
         "pose": plan.get("study_pose"),
         "revision": manifest["revision"],
@@ -305,7 +305,7 @@ def register(server, project, path, write_pin):
             None,
         )
         if previous and not refresh and previous["provenance"]["revision"] == revision:
-            if sha(blob(previous)) != previous["id"]:
+            if not blob(previous).is_file() or sha(blob(previous)) != previous["id"]:
                 raise ValueError("Saved document changed. Refresh the reference.")
             row = previous
         else:
@@ -353,6 +353,7 @@ def register(server, project, path, write_pin):
     ) -> dict[str, object]:
         """List catalog, fetch a pinned asset by ID or public supplier STEP by source, inspect by SHA or asset ID. Choose body for measured axes and bounds in mm. A new unpinned file establishes a local digest only. Never infer availability or kit contents from geometry."""
         data = supply(action, asset, source, online(), body, cursor)
+        data["action"] = action
         if "count" in data:
             data["summary"] = (
                 f"{data['source']['variant']} · {data['count']} bodies · {len(data['repairs'])} external shell repairs"

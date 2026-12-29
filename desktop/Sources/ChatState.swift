@@ -74,6 +74,10 @@ struct CADChatMessage: Codable, Identifiable {
 }
 
 struct CADIteration: Codable, Identifiable {
+    struct Supplier: Codable {
+        let solids, checks, contacts: Int
+    }
+    var supplier: Supplier? = nil
     struct Change: Codable {
         let occurrence: String
         let translation_mm: [Double]
@@ -98,7 +102,10 @@ struct CADIteration: Codable, Identifiable {
     var text: String {
         let solidLabel = solids == 1 ? "solid" : "solids"
         var result = ["\(solids) STEP \(solidLabel)"]
-        if phase == "wireframe" {
+        if let supplier {
+            result = ["\(supplier.solids) detailed scene solids · \(solids) simplified",
+                      "\(supplier.checks) supplier fit checks · \(supplier.contacts) thread contacts"]
+        } else if phase == "wireframe" {
             result.append(exact_wireframe ? "STEP-edge wireframe" : "Mesh wireframe")
         }
         if phase == "fit" || interference_count > 0 {

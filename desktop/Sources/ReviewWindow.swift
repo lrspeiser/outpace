@@ -943,7 +943,7 @@ struct ReviewWindow: View {
         let environment = workspace.panel == .environment
         if environment && workspace.canvasPage == .topic && canTryEnvironment {return nil}
         guard environment ? hasElements :
-                ((workspace.panel == .design || workspace.panel == nil) && (hasElements || state.contents.canGroup))
+                ((workspace.panel == .design || workspace.panel == nil) && (hasElements || state.contents.canGroup || state.hasDetail))
         else { return nil }
         let canCopy = canChangeDesign && chat.history.queue.isEmpty && !reviewingHistory &&
             item.revision != nil && !item.iteration && !item.sample
@@ -2353,7 +2353,8 @@ struct ReviewWindow: View {
         return VStack(alignment:.leading,spacing:8) {
             HStack(spacing:9) {
                 partMenu(iconOnly:true)
-                Text(item?.name ?? key).font(.headline).lineLimit(1).help(key)
+                Text(state.contents.supplierNames[key] ?? item?.name ?? key).font(.headline).lineLimit(1)
+                    .help(state.contents.title(key))
                     .accessibilityIdentifier("selected-part")
                 CopyControl("Copy part name",text:key)
                 Spacer()

@@ -32,6 +32,26 @@ class BorePattern(Strict):
     clearance_diameter_mm: float = Field(gt=0, le=250)
 
 
+class SeparateItem(Strict):
+    """A sales unit in the manufacturer's assembly that is sold separately."""
+
+    vendor: Text
+    sku: Text
+    item: Text
+    quantity: int = Field(ge=1, le=1000)
+    bodies: list[Annotated[int, Field(ge=0, lt=1024)]] = Field(
+        default_factory=list, max_length=1024
+    )
+    source: Annotated[str, Field(min_length=1, max_length=1800)]
+    observed: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+
+    @model_validator(mode="after")
+    def reference(self):
+        public_url(self.source)
+        date.fromisoformat(self.observed)
+        return self
+
+
 class Mount(Strict):
     """One read-only instance in a named native frame. Distances are mm."""
 
@@ -50,6 +70,12 @@ class Mount(Strict):
         max_length=128,
         description="Host fastener occurrence to tapped body index. Requires measured coaxial engagement.",
     )
+    separate: list[SeparateItem] = Field(
+        default_factory=list,
+        max_length=64,
+        exclude_if=lambda x: not x,
+        description="Documented separately purchased items, per installed unit. Assign only confirmed body indices.",
+    )
     included: list[ID] = Field(
         default_factory=list,
         max_length=128,
@@ -62,6 +88,10 @@ class Mount(Strict):
 
         if abs(math.hypot(*self.axis) - 1) > 1e-6 or max(map(abs, self.origin)) > 10000:
             raise ValueError("Use a unit axis and local origin in mm")
+        assigned = [i for row in self.separate for i in row.bodies]
+        products = {(r.vendor.casefold(), r.sku.casefold()) for r in self.separate}
+        if len(set(assigned)) != len(assigned) or len(products) != len(self.separate):
+            raise ValueError("Use each supplier body and sales item once per instance")
         members = [i for g in self.groups.values() for i in g]
         if len(set(members)) != len(members):
             raise ValueError("Each supplier body belongs to one group")
@@ -73,6 +103,7 @@ def validate_links(plan, links):
 
     occurrences = plan["model"]["occurrences"]
     claimed = set()
+    removed = {k for m in links.values() for k in m.replaces}
     for name, link in links.items():
         if link.frame and link.frame not in plan.get("frame_poses", {}):
             raise ValueError(f"{name} needs a named, used mount frame")
@@ -82,7 +113,7 @@ def validate_links(plan, links):
         for pattern in link.drill:
             if (
                 pattern.host not in occurrences
-                or pattern.host in link.replaces
+                or pattern.host in removed
                 or occurrences[pattern.host].get("role", "product") != "product"
             ):
                 raise ValueError("Use a retained host occurrence for the drill pattern")
@@ -103,12 +134,9 @@ def validate_links(plan, links):
             if key in claimed:
                 raise ValueError(f"{key} already belongs to a linked assembly")
             claimed.add(key)
-    if any(
-        set(link.threads) & {k for m in links.values() for k in m.replaces}
-        for link in links.values()
-    ):
+    if any(set(link.threads) & removed for link in links.values()):
         raise ValueError("Cannot remove threaded hardware from the fit check")
-    plan["links"] = {k: v.model_dump() for k, v in links.items()}
+    plan["links"] = {k: v.model_dump(mode="json") for k, v in links.items()}
     plan["fingerprints"]["supplier.links"] = digest(
         [plan["links"], plan.get("frame_poses"), plan["placements"]]
     )
@@ -214,13 +242,17 @@ def fetch(asset, source, online):
         expected = item["sha256"]
     else:
         raise ValueError("Choose an asset from supplier_cad() or provide source")
-    if expected and (directory() / expected).exists():
-        folder, existing = verified(expected)
+
+    def matching(digest):
+        folder, existing = verified(digest)
         if any(item[k] != existing[k] for k in ("vendor", "sku", "variant")):
             raise ValueError(
                 "The selected digest belongs to a different variant. Verify the source."
             )
         return folder, existing
+
+    if expected and (directory() / expected).exists():
+        return matching(expected)
     directory().mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=directory()) as tmp:
         dest = Path(tmp)
@@ -239,7 +271,7 @@ def fetch(asset, source, online):
         if expected and expected != key:
             raise ValueError("Supplier digest mismatch. Keep the original and review the revision.")
         if (directory() / key).exists():
-            return verified(key)
+            return matching(key)
         with step.open("rb") as f:
             if b"ISO-10303-21" not in f.read(1024):
                 raise ValueError("Use a direct STEP file. HTML and archives cannot establish fit.")
@@ -258,7 +290,7 @@ def fetch(asset, source, online):
         except OSError:
             if not (directory() / key).is_dir():
                 raise
-    return verified(key)
+    return matching(key)
 
 
 def supply(action, asset, source, online, body, cursor):
@@ -302,5 +334,5 @@ def supply(action, asset, source, online, body, cursor):
         if body is not None
         else [{k: r[k] for k in ("index", "name", "bounds")} for r in page],
         "next_cursor": cursor + 24 if body is None and len(rows) > cursor + 24 else None,
-        "usage": "Choose body to see local axes. In source.links use a unique instance ID as key and {sha256,frame,origin,axis,degrees,replaces,threads,groups} as value. Pose is relative to native frame or world. Body ID is instance__index. List only simplified proxies in replaces. Threads maps host screws to tapped body indices. Group body indices by moving or fixed function. For a unique solid stock host use drill:[{host,body,cylinders:[indices of complete bores],clearance_diameter_mm}] to drive holes from measured axes.",
+        "usage": "Choose body to see local axes. In source.links use a unique instance ID as key and {sha256,frame,origin,axis,degrees,replaces,threads,groups} as value. With frame use a local offset from that frame, without it use world coordinates. Never add a frame origin twice. Body ID is instance__index. List only simplified proxies in replaces. Put retained hardware occurrence IDs in included only with evidence the kit supplies them. Use separate:[{vendor,sku,item,quantity,bodies,source,observed}] per instance for separately sold components, with body indices, public HTTPS source and YYYY-MM-DD observation. Never count integrated items twice. Threads maps host screws to tapped body indices. Group body indices by moving or fixed function. For a unique solid stock host use drill:[{host,body,cylinders:[indices of complete bores],clearance_diameter_mm}] to drive holes from measured axes.",
     }

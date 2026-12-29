@@ -178,7 +178,13 @@ def drill(plan, name, shape, library):
                 continue
             pose = location(plan["placements"][host]).inverse * placement(plan, spec)
             for i in pattern["cylinders"]:
-                row = library[spec["sha256"]][1]["bodies"][pattern["body"]]["cylinders"][i]
+                try:
+                    row = library[spec["sha256"]][1]["bodies"][pattern["body"]]["cylinders"][i]
+                except IndexError as exc:
+                    raise ValueError(
+                        f"Unknown supplier body {pattern['body']} or axis {i} for {host}. "
+                        "Inspect the mounting body with supplier_cad."
+                    ) from exc
                 if not row["internal"] or not row["full"]:
                     raise ValueError(f"Select a complete bore for {host} axis {i}")
                 axis = np.array(row["axis"])
@@ -302,7 +308,15 @@ def build(root, plan, parts, objects, refs, library):
         }
         loc = placement(plan, spec)
         members = {idx: g for g, ids in spec["groups"].items() for idx in ids}
-        if any(i >= len(bodies) for i in [*members, *spec["threads"].values()]):
+        separate = spec.get("separate", [])
+        if any(
+            (r["vendor"].casefold(), r["sku"].casefold())
+            == (source["vendor"].casefold(), source["sku"].casefold())
+            for r in separate
+        ):
+            raise ValueError("This sales unit is already counted by the link")
+        sold = [i for row in separate for i in row["bodies"]]
+        if any(i >= len(bodies) for i in [*members, *spec["threads"].values(), *sold]):
             raise ValueError("Unknown supplier body. Check indices using supplier_cad.")
         for i, shape in enumerate(bodies):
             label = f"{name}__{i}"

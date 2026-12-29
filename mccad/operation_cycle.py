@@ -21,6 +21,33 @@ class Stage(Strict):
     )
 
 
+def linked_members(plan, detail, motion):
+    """Carry every attached supplier solid along with its mount, even without proxies."""
+    members = set(motion.resolve(plan))
+    secondary = set(motion.secondary(plan))
+    frames = plan["model"].get("frames", {})
+
+    def attached(frame, parent):
+        while frame and parent:
+            if frame == parent:
+                return True
+            frame = frames[frame].get("parent")
+        return False
+
+    for instance, link in plan.get("links", {}).items():
+        proxies = set(link["replaces"])
+        placed = {k for k, row in detail["instances"].items() if row["instance"] == instance}
+        for frame, selected in ((motion.frame, members), (motion.secondary_frame, secondary)):
+            if not frame:
+                continue
+            mounted = attached(link.get("frame"), frame)
+            if (mounted or proxies & selected) and not proxies <= selected:
+                raise ValueError(f"Use explicit supplier groups for partial motion of {instance}")
+            if mounted or proxies & selected:
+                selected.update(placed)
+    return members & detail["instances"].keys(), secondary & detail["instances"].keys()
+
+
 def check(folder):
     from . import exchange
     from .packages import save
@@ -44,31 +71,11 @@ def check(folder):
     for stage in stages:
         motion = stage.motion
         if motion.frame:
-            members = set(motion.resolve(plan))
-            secondary = set(motion.secondary(plan))
-            for instance, link in plan.get("links", {}).items():
-                if not detailed:
-                    break
-                proxies = set(link["replaces"])
-                selected = proxies & members
-                if selected and selected != proxies:
-                    raise ValueError(
-                        f"Use explicit supplier groups for partial motion of {instance}"
-                    )
-                if selected:
-                    members.update(
-                        k for k, row in detail["instances"].items() if row["instance"] == instance
-                    )
-                    if proxies & secondary:
-                        if not proxies <= secondary:
-                            raise ValueError("Use explicit groups for nested supplier motion")
-                        secondary.update(
-                            k
-                            for k, row in detail["instances"].items()
-                            if row["instance"] == instance
-                        )
-            members &= names
-            secondary &= names
+            if detailed:
+                members, secondary = linked_members(plan, detail, motion)
+            else:
+                members = set(motion.resolve(plan))
+                secondary = set(motion.secondary(plan))
         else:
             members = set()
             secondary = set()

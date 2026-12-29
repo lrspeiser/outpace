@@ -74,7 +74,7 @@ def test_decode_small_raster_only(monkeypatch):
 
 
 @pytest.mark.parametrize("accepted", [False, True])
-def test_steer_receipt_and_findings_are_scoped_and_not_replayed(accepted, monkeypatch):
+def test_steer_receipt_and_findings_are_scoped_and_not_replayed(accepted, monkeypatch, tmp_path):
     events = []
     sent = []
     token = uuid4()
@@ -95,7 +95,8 @@ def test_steer_receipt_and_findings_are_scoped_and_not_replayed(accepted, monkey
 
     async def trial():
         child = Child()
-        owner = Server(child, lambda tag, **content: events.append((tag, content)))
+        (tmp_path / "requests.json").write_text('["Initial request"]')
+        owner = Server(child, lambda tag, **content: events.append((tag, content)), tmp_path)
         owner.turn = "active"
         owner.thread = "one"
         for _ in range(2):
@@ -121,6 +122,9 @@ def test_steer_receipt_and_findings_are_scoped_and_not_replayed(accepted, monkey
 
     monkeypatch.setattr(research, "thumbnail", lambda url: "raster")
     asyncio.run(trial())
+    assert json.loads((tmp_path / "requests.json").read_text()) == ["Initial request"] + (
+        ["Change direction."] if accepted else []
+    )
     assert len(sent) == 1 and sent[0]["params"]["expectedTurnId"] == "active"
     assert sent[0]["params"]["threadId"] == "one" and sent[0]["method"] == "turn/steer"
     assert [data for event,data in events if event=="steer_reply"] == [{"id": str(token), "accepted": accepted}]

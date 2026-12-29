@@ -344,6 +344,10 @@ def receipts(tool, value, *, destination=None, title=None):
             yield receipt(tool,value)
         return
     # Empty supplier lookups are intermediate research, not an order list.
+    if tool == "supplier_cad" and value.get("action") in {"list", "inspect"}:
+        # Browsing individual bodies is one research session. The fetch receipt
+        # already names the assembly, body count and any necessary repairs.
+        return
     if tool == "catalog_search" and value.get("offers") == []:
         return
     if tool == "assembly_review_status" and value.get("candidates") == [] and len(value) == 1:

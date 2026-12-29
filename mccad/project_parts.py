@@ -219,7 +219,14 @@ def result_parts(root, manifest, refresh):
         rows.append(row)
     for digest, instances in kits.items():
         source = linked["sources"][digest]["source"]
-        keys = [k for k, r in linked["instances"].items() if r["instance"] in instances]
+        separate = defaultdict(list)
+        remaining = {k for k, r in linked["instances"].items() if r["instance"] in instances}
+        for instance in instances:
+            for sale in linked["links"][instance].get("separate", []):
+                ids = [f"{instance}__{n}" for n in sale["bodies"]]
+                remaining.difference_update(ids)
+                separate[sale["vendor"].casefold(), sale["sku"].casefold()].append((sale, ids))
+        keys = sorted(remaining)
         keys.extend(k for instance in instances for k in linked["links"][instance]["included"])
         row = priced_row("supplier:" + digest, source["variant"], len(instances), "buy", keys)
         row.update(
@@ -239,6 +246,27 @@ def result_parts(root, manifest, refresh):
                 observed_at=source["price_date"],
             )
         rows.append(row)
+        for index, group in enumerate(separate.values()):
+            first = group[0][0]
+            count = sum(sale["quantity"] for sale, _ in group)
+            line = priced_row(
+                f"supplier:{digest}:{index}",
+                first["item"],
+                count,
+                "buy",
+                [key for _, ids in group for key in ids],
+            )
+            line.update(
+                vendor=first["vendor"],
+                sku=first["sku"],
+                ordered_units=count,
+                units_per_pack=1,
+                observed_at=first["observed"],
+                product_url=first["source"],
+                sources=[{"url": sale["source"], "date": sale["observed"]} for sale, _ in group],
+                note="Separate from the base kit. Confirm variant, quantity, stock and price.",
+            )
+            rows.append(line)
     for extra in assignments.get("extras", []):
         rows.append(
             priced_row(

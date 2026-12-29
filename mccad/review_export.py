@@ -135,7 +135,7 @@ def project_review_export(request: Export) -> dict[str, object]:
                 if hashlib.sha256(content).hexdigest() != rid:
                     raise ValueError("Attachment changed")
                 add("references/" + rid + row["extension"], content)
-            automatic = review_files(add, encode, root, manifest, messages, state)
+            automatic, status, latest = review_files(add, encode, root, manifest, messages, state)
             checks = []
             for motion_id in dict.fromkeys([*request.motion_runs, *automatic]):
                 motion_root, case, *_ = verified_manifest(local_handle(motion_id))
@@ -173,6 +173,8 @@ def project_review_export(request: Export) -> dict[str, object]:
                 + "<br>STEP SHA-256 "
                 + hashes.get("assembly.step", "unavailable")
                 + "</p>",
+                overview(status, latest),
+                "<h2>Files</h2>",
                 " · ".join(f'<a href="{escape(n)}">{escape(n)}</a>' for n in hashes),
                 "<h2>Checks</h2>",
             ]
@@ -212,6 +214,8 @@ def project_review_export(request: Export) -> dict[str, object]:
                 page.append(
                     "<p><b>"
                     + escape(m.get("role", ""))
+                    + (" · " + escape(m["cadRun"][:8]) if m.get("cadRun") else "")
+                    + (" · Other version" if m.get("cadRun") and m["cadRun"] != request.run else "")
                     + "</b><br>"
                     + escape(m.get("text", ""))
                     + "</p>"
@@ -404,6 +408,15 @@ def review_files(add, encode, root, manifest, messages, state):
             "supplier-fit.json",
             encode({k: v for k, v in detail.items() if k not in ("sources", "instances")}),
         )
+        evidence["supplier"] = {
+            "bought_instances": len(detail["links"]),
+            "product_solids": detail["product.step"]["solids"],
+            "scene_solids": detail["scene.step"]["solids"],
+            "checked_interfaces": detail["checks"],
+            "thread_contacts": len(detail["contacts"]),
+            "unexpected": len(detail["unexpected"]),
+            "scope": detail["scope"],
+        }
         evidence["detail"] = (
             "Simplified STEP and display only. Retrieve original supplier files by digest to rebuild locally."
         )
@@ -444,6 +457,7 @@ def review_files(add, encode, root, manifest, messages, state):
         add("diagram.svg", svg)
         add("wiring.csv", csv)
         evidence["wiring_open"] = issues
+    latest = {}
     audits = outputs() / "design-audits" / run
     for path in sorted(audits.glob("*.json"), key=lambda p: p.stat().st_mtime_ns):
         folder, receipt, *_ = verified_manifest(json.loads(path.read_bytes())["handle"])
@@ -454,10 +468,56 @@ def review_files(add, encode, root, manifest, messages, state):
         ):
             raise ValueError("Review is from another design")
         name = "audits/" + receipt["run"] + ".json"
-        add(name, signed_bytes(folder, receipt, "review.json"))
+        data = signed_bytes(folder, receipt, "review.json")
+        latest = json.loads(data)["report"]
+        if latest["run"] != run or latest["revision"] != manifest["revision"]:
+            raise ValueError("Audit no longer matches this revision")
+        add(name, data)
         for file in receipt["sha256"]:
             if file.startswith("pose-") and file.endswith(".json"):
                 add("audits/" + receipt["run"] + "/" + file, signed_bytes(folder, receipt, file))
         evidence["latest_audit"] = name
     add("review-status.json", encode(evidence))
-    return [p.stem.removeprefix("motion-") for p in home.glob("motion-*.json") if len(p.stem) == 39]
+    motions = [
+        p.stem.removeprefix("motion-") for p in home.glob("motion-*.json") if len(p.stem) == 39
+    ]
+    return motions, evidence, latest
+
+
+def overview(status, latest):
+    lines = ["<h2>Selected design</h2>"]
+    if status["brief_version"] is None:
+        lines.append("<p>Brief version unknown. Confirm which requirements apply.</p>")
+    elif status["brief_changed"]:
+        lines.append(
+            "<p>The brief has changed since this version. Recheck the current requirements.</p>"
+        )
+    if status.get("pose"):
+        lines.append("<p>Pose · " + escape(status["pose"]) + "</p>")
+    if supplier := status.get("supplier"):
+        lines.append(
+            "<p><b>Supplier detail · local model</b><br>"
+            f"{supplier['product_solids']} product solids · {supplier['scene_solids']} in the scene<br>"
+            f"{supplier['checked_interfaces']} candidate pairs · {supplier['thread_contacts']} thread contacts · "
+            f"{supplier['unexpected']} unresolved pairs<br>"
+            + escape(supplier["scope"])
+            + "<br>"
+            + escape(status["detail"])
+            + "</p>"
+        )
+    if status.get("wiring_open"):
+        lines.append(
+            f"<p>{len(status['wiring_open'])} connections have unconfirmed terminals or mounts. "
+            '<a href="wiring.csv">Review wiring</a></p>'
+        )
+    if latest:
+        lines.append("<h2>Latest audit</h2><p>" + escape(latest["summary"]) + "</p>")
+        for key, title in [("assumptions", "Assumptions"), ("outstanding", "Still open")]:
+            if latest.get(key):
+                lines.append("<b>" + title + "</b><ul>")
+                lines.extend("<li>" + escape(item) + "</li>" for item in latest[key])
+                lines.append("</ul>")
+        lines.append("<p><b>Next test</b><br>" + escape(latest["next_test"]) + "</p>")
+    else:
+        lines.append("<p>No design audit was recorded for this version.</p>")
+    return "".join(lines)

@@ -27,6 +27,7 @@ def describe_step(result, phase, label):
             k: result[k]
             for k in (
                 "scope",
+                "supplier",
                 "removed_occurrences",
                 "changed_part_ids",
                 "repaired_pairs",

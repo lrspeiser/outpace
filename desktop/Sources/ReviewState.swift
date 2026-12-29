@@ -248,7 +248,10 @@ final class ReviewState: ObservableObject {
             comparison = nil
             baselineHidden = []
             baselineHighlights = []
-            display = (item.isFlowLayout || item.iterationPhase == "wireframe") ? .wireframe : .solid
+            // The exact edge file belongs to the simplified model, never the linked scene.
+            let linked = item.viewer.lastPathComponent == "robot.glb"
+                && FileManager.default.fileExists(atPath:item.folder.appendingPathComponent("detail-source.json").path)
+            display = !linked && (item.isFlowLayout || item.iterationPhase == "wireframe") ? .wireframe : .solid
             if display == .wireframe {
                 let file = item.folder.appendingPathComponent("wireframe.json")
                 if let data = try? item.checkedFile(file),
@@ -340,7 +343,7 @@ final class ReviewState: ObservableObject {
             projection = previousProjection
             resetCamera()
         }
-        if iteration?.phase == "wireframe" && display != .wireframe { setDisplay(.wireframe) }
+        if !hasDetail && iteration?.phase == "wireframe" && display != .wireframe { setDisplay(.wireframe) }
         if let changes = iteration?.changes, let errors=model?.poseDiscrepancies(changes), !errors.isEmpty {
             problem = "The view differs from this checkpoint. Check these parts before relying on the pose: " + errors.prefix(5).joined(separator:", ")
         }
@@ -441,7 +444,7 @@ final class ReviewState: ObservableObject {
             comparison = nil
             geometryMeasurement = nil
             model = replacement
-            contents = SceneContents.load(active,names:replacement.names)
+            contents = SceneContents.load(active,names:replacement.names,detail:file == "robot.glb")
             alternateScene = file == active.viewer.lastPathComponent ? nil : file
             applyAssemblyColors()
             replacement.setScaleReference(shownScale,product:model?.combinedBounds(contents.product))
@@ -661,7 +664,8 @@ final class ReviewState: ObservableObject {
     }
 
     var canArrange:Bool {
-        model != nil && motion == nil && comparison == nil && alternateScene == nil &&
+        model != nil && motion == nil && comparison == nil &&
+            (alternateScene == nil || (hasDetail && alternateScene == "assembly.glb")) &&
             section == nil && display != .wireframe && !delta.contains(where:{ $0 != 0 }) &&
             !contents.product.isEmpty
     }

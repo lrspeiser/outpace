@@ -4,6 +4,46 @@ import AppKit
 
 @main enum UnattendedChat {
     @MainActor static func main() async throws {
+        if CommandLine.arguments.dropFirst().first == "--check-linked-view" {
+            guard CommandLine.arguments.count == 3,
+                  ProcessInfo.processInfo.environment["MCCAD_OUT"] != nil else {
+                throw ReviewError.invalid("Provide a test workspace and one linked run.")
+            }
+            _ = NSApplication.shared
+            NSApp.setActivationPolicy(.prohibited)
+            let folder = AppPaths.workspace.appendingPathComponent("v2/" + CommandLine.arguments[2])
+            let state = ReviewState()
+            guard let item = ReviewItem.load(folder:folder,sample:false),
+                  state.choose(item), state.hasDetail, state.canArrange,
+                  let key = state.contents.supplierNames.keys.sorted().first,
+                  let name = state.contents.supplierNames[key],
+                  let group = state.contents.groups.first(where:{ $0.members.contains(key) }) else {
+                throw ReviewError.invalid(state.problem ?? "Missing supplier scene or label")
+            }
+            let names = state.model?.names ?? []
+            guard Set(names).count == names.count else {
+                throw ReviewError.invalid("Duplicate detailed body")
+            }
+            state.focusProduct(group)
+            state.select(key)
+            guard state.part == key, !state.hidden.contains(key) else {
+                throw ReviewError.invalid("Cannot select a supplier body")
+            }
+            for _ in 0..<2 {
+                state.showReviewScene("assembly.glb")
+                guard state.canArrange, state.alternateScene == "assembly.glb",
+                      state.contents.supplierNames.isEmpty, state.part == nil else {
+                    throw ReviewError.invalid(state.problem ?? "Lost simplified controls")
+                }
+                state.showReviewScene("robot.glb")
+                guard state.canArrange, state.alternateScene == nil, state.model?.names == names,
+                      state.contents.supplierNames[key] == name else {
+                    throw ReviewError.invalid(state.problem ?? "Lost detailed scene identity")
+                }
+            }
+            print("Checked two scene switches. Selected", name, key, "among", names.count, "bodies.")
+            return
+        }
         guard CommandLine.arguments.dropFirst().first == "--unattended" else {
             Main.main()
             return

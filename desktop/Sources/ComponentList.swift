@@ -31,8 +31,8 @@ struct ComponentListView:View {
     }
     private var matches:[ComponentFamily] {
         families.filter { item in
-            query.isEmpty || SceneContents.label(item.id).localizedCaseInsensitiveContains(query) ||
-            item.members.contains{SceneContents.label($0).localizedCaseInsensitiveContains(query)}
+            query.isEmpty || contents.title(item.id).localizedCaseInsensitiveContains(query) ||
+            item.members.contains{contents.title($0).localizedCaseInsensitiveContains(query)}
         }
     }
     private func refresh() {
@@ -81,12 +81,12 @@ struct ComponentListView:View {
                     LazyVStack(spacing:3) {
                         ForEach(matches) { item in
                             Button {
-                                let hit=item.members.first{!query.isEmpty && SceneContents.label($0).localizedCaseInsensitiveContains(query)}
+                                let hit=item.members.first{!query.isEmpty && contents.title($0).localizedCaseInsensitiveContains(query)}
                                 choose(hit ?? item.members.first)
                             } label:{
                                 HStack(spacing:12) {
                                     MiniCanvas(model:model,keys:Set(item.members.prefix(1))).frame(width:54,height:46)
-                                    Text(SceneContents.label(item.id)).lineLimit(2)
+                                    Text(contents.title(item.id)).lineLimit(2)
                                     Spacer()
                                     Text("× \(item.members.count)").monospacedDigit()
                                 }.padding(.horizontal,12).padding(.vertical,3).contentShape(Rectangle())
@@ -112,12 +112,12 @@ struct ComponentListView:View {
             MiniCanvas(model:model,keys:[name]).frame(width:74,height:74)
             VStack(alignment:.leading,spacing:5) {
                 HStack {
-                    Text(SceneContents.label(family.id)).bold()
+                    Text(contents.title(family.id)).bold()
                     Spacer()
                     Button {choose(nil)} label:{ Image(systemName:"xmark") }.accessibilityLabel("Clear selection")
                 }
-                Menu(SceneContents.label(name)) {
-                    ForEach(family.members,id:\.self){key in Button(SceneContents.label(key)){choose(key)}}
+                Menu(contents.title(name)) {
+                    ForEach(family.members,id:\.self){key in Button(contents.title(key)){choose(key)}}
                 }.fixedSize().controlSize(.small)
                 if let size=model.envelopeMM(name) {
                     Text(units.sizes(size) + " · In assembly").font(.caption).textSelection(.enabled)

@@ -26,7 +26,7 @@ Start in Design with an ordinary description of what the object should do. The a
 ## Revising and reviewing
 
 16. **Corrections.** For a changed brief, provide a reason, preserve the previous contract and freeze updated checks. The existing option remains tied to its original brief version. Identical same-turn preview requests reuse the receipt. A viewer acknowledgement is distinct from an applied revision.
-17. **Inventory.** Parts and cost groups linked instances by digest and counts sales units. It excludes replaced proxies, declared included hardware and nonproduct references. Body IDs remain inspectable. Bundle contents and checkout availability require verification. An estimate never places an order.
+17. **Inventory.** Parts and cost groups linked instances by digest and counts sales units. It excludes replaced proxies, declared included hardware and nonproduct references. For each linked mount, use `included` for verified host hardware in a kit. Use `separate` for separately sold components with vendor, SKU, item, quantity per instance, body indices, supplier URL and observation date. A body can only be assigned to one sales unit per instance. Body IDs remain inspectable. Bundle contents and checkout availability require verification. An estimate never places an order.
 18. **Electrical.** Use one diagram with stable function IDs, occurrences, bus addresses, branch assignments and terminal names. The diagram and CSV share the connections. Duplicate identities and branches are rejected. Unknown endpoints and missing terminals stay open. Mechanical designs do not require a diagram.
 19. **Project sections.** Pin results, diagrams, tests and updates to the run they describe. Review status separates other versions and flags brief drift. Keep project decisions and assumptions separate from tool measurements.
 20. **Inspection.** The viewer switches between simplified and static supplier detail. Focus, selection and environment visibility use that scene's occurrence map. Local product and scene STEP exports are reopened to compare identities, counts, positions, validity and volume. A named motion remains scoped to its tested geometry.
@@ -42,10 +42,18 @@ Run the Python suite with the project's development, vision and motion dependenc
 desktop/test-unattended.sh /Applications/Outpace.app "$HOME/Desktop/Outpace-control" "Design a small mechanical bracket to hold a shelf."
 ```
 
-The recorded prompt is passed as one argument. The runner does not add dimensions, attachments, scripts or answer keys. The test directory contains the app, transcript log and an isolated workspace. To repeat on a populated cache, retain the original workspace, create a new project and use the same prompt through native chat. Keep development fixtures outside the workspace used for autonomous tests.
+The recorded prompt is passed as one argument. The runner does not add dimensions, attachments, scripts or answer keys. The test directory contains the app, a truncated progress log, the original conversation in the isolated workspace, and `replay-report.json`. The report reads saved artifacts after the session. It counts requests, steering, failures, previews and current review files, then verifies the ZIP index. A completed turn can still leave the design unfinished. To repeat on a populated cache, retain the original workspace, create a new project and use the same prompt through native chat. Keep development fixtures outside the workspace used for autonomous tests.
 
 Use the focused regression suite before testing a release.
 
 ```sh
 python -m pytest tests/test_design_evidence.py tests/test_design_review_regressions.py tests/test_chat_iterations.py tests/test_chat_routing.py tests/test_design_research.py tests/test_sensor_diagram.py tests/test_project_parts.py
 ```
+
+### Reading the saved run
+
+The Geometry selector in Design switches static supplier detail and the simplified model. Search the component list by supplier label or stable occurrence. The STEP menu reveals the local, hash-checked product, scene and simplified files. A draft remains a draft. Before distributing files check the supplier's terms. The portable review uses a simplified STEP with retrieval information by default.
+
+To exercise the same scene controls on a separate saved fixture, use the test copy's executable with `--check-linked-view <run-id>` and point `MCCAD_OUT` at that fixture's workspace. It opens the named result, focuses and selects a supplier component, changes representation twice in both directions, then checks that labels, identities and controls survive. This diagnostic does not build CAD or post to chat.
+
+Report the number of actual user messages, any accepted steering, tool errors and invalid preflights separately. An intermediate model is a checkpoint until the agent stages a selectable option. A saved STEP is evidence of static geometry. A motion result needs the matching run ID, revision and interval. Where applicable also compare the final version to the selected review, exported purchases and any electrical diagram. Record corrections made after the test separately from that test's results.

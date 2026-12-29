@@ -20,6 +20,13 @@ struct SceneContents {
     }
 
     var product = Set<String>()
+    var supplierNames = [String:String]()
+
+    func title(_ key:String) -> String {
+        guard let name = supplierNames[key] else { return Self.label(key) }
+        return name + " · " + key
+    }
+
     var references: [Group] = []
     var groups: [Group] = []
     var external: Set<String> { Set(references.flatMap(\.members)) }
@@ -33,12 +40,29 @@ struct SceneContents {
         name.split(whereSeparator:{ $0 == "_" || $0 == "-" }).joined(separator:" ").capitalized
     }
 
-    static func load(_ item:ReviewItem, names:[String]) -> Self {
-        let detail = item.folder.appendingPathComponent("detail-source.json")
-        let url = FileManager.default.fileExists(atPath:detail.path) && names.contains(where:{$0.contains("__")}) ? detail : item.folder.appendingPathComponent("source.json")
+    static func load(_ item:ReviewItem, names:[String], detail:Bool = true) -> Self {
+        struct Linked: Decodable {
+            struct Instance: Decodable { let instance:String?; let names:[String] }
+            let instances:[String:Instance]
+        }
+        let source = item.folder.appendingPathComponent("detail-source.json")
+        let useDetail = detail && item.viewer.lastPathComponent == "robot.glb"
+            && FileManager.default.fileExists(atPath:source.path)
+        let url = useDetail ? source : item.folder.appendingPathComponent("source.json")
         guard let size = try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize,
               size <= 8 * 1024 * 1024, let data = try? item.checkedFile(url) else { return Self() }
-        return decode(data, names:Set(names))
+        var result = decode(data, names:Set(names))
+        let file = item.folder.appendingPathComponent("linked.json")
+        if useDetail, let length = try? file.resourceValues(forKeys:[.fileSizeKey]).fileSize,
+           length <= 32 * 1024 * 1024, let bytes = try? item.checkedFile(file),
+           let link = try? JSONDecoder().decode(Linked.self, from:bytes) {
+            for (key, entry) in link.instances where entry.instance != nil && result.product.contains(key) {
+                if let label = entry.names.last, !label.isEmpty {
+                    result.supplierNames[key] = String(label.prefix(180))
+                }
+            }
+        }
+        return result
     }
 
     static func decode(_ data:Data, names:Set<String>) -> Self {

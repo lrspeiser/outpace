@@ -450,6 +450,11 @@ def profile(path: Path):
         graph = getattr(request.source, "graph", None)
         info = inspect_graph(graph) if isinstance(graph, dict) else {}
         if info.get("issues"):
+            if any("unused" in issue for issue in info["issues"]) and getattr(request.source, "links", None):
+                info["issues"].insert(
+                    0, "Each mount frame must also carry native hardware or a simplified proxy. "
+                    "Otherwise specify the supplier pose in world coordinates and omit the unused frame."
+                )
             return {**info, "status": "invalid", "diagnostic": " | ".join(info["issues"][:15])}
         return {**info, **compile_feature_plan(request)}
 
@@ -1265,8 +1270,6 @@ def profile(path: Path):
         label = label.strip()
         if not 1 <= len(label) <= 80:
             raise ValueError("Give the option a short label")
-        if len(list(path.glob("option-*.json"))) >= 8:
-            raise ValueError("Review the existing options before generating more")
         title = None
         if isinstance(request, Write) and request.base is None:
             metadata = request.metadata or ProjectIntent()
@@ -1296,7 +1299,10 @@ def profile(path: Path):
 
         identity = digest(
             [
+                type(request).__name__,
                 request.model_dump(exclude={"key"}),
+                context.sketch if picture_reference is not None else None,
+                mount_check,
                 checked_brief_version,
                 [c.model_dump() if c else None for c in brief] if brief else None,
                 phase,
@@ -1305,6 +1311,8 @@ def profile(path: Path):
         repeat = path / f"staged-{identity}.json"
         if repeat.exists():
             return json.loads(repeat.read_bytes())
+        if len(list(path.glob("option-*.json"))) >= 8:
+            raise ValueError("Review the existing options before generating more")
         last_checkpoint = max(
             path.glob("iteration-*.json"), key=lambda file: file.stat().st_mtime_ns, default=None
         )

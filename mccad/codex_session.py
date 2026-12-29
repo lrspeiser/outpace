@@ -305,7 +305,8 @@ def publish_result(tool, value, call_id, emit):
 
 
 class Server:
-    def __init__(self, child, emit):
+    def __init__(self, child, emit, path=None):
+        self.path = path
         self.child = child
         self.emit = emit
         self.number = 0
@@ -371,7 +372,7 @@ class Server:
             return
         self.covered.add(token)
         self.number += 1
-        self.steering[self.number] = token
+        self.steering[self.number] = (token, text)
         await self.send(
             {
                 "id": self.number,
@@ -438,8 +439,17 @@ class Server:
         while True:
             event = await self.read()
             if "method" not in event and event.get("id") in self.steering:
-                token = self.steering.pop(event["id"])
+                token, text = self.steering.pop(event["id"])
                 accepted = (event.get("result") or {}).get("turnId") == self.turn
+                if accepted and self.path is not None:
+                    # Record only replies confirmed by this turn. A late reply is queued
+                    # in native chat for its next turn. Keep private text out of traces.
+                    recent = self.path / "requests.json"
+                    if recent.exists():
+                        prior = json.loads(recent.read_bytes())
+                        temp = recent.with_suffix(".tmp")
+                        save(self.path, temp.name, [*prior, text])
+                        temp.replace(recent)
                 self.emit("steer_reply", id=token, accepted=accepted)
                 continue
             method = event.get("method")
@@ -545,7 +555,7 @@ async def run_session(request, path, binary, env, config, workflow, emit):
             timer.reschedule(min(deadline, loop.time() + 1500))
         emit(event, **data)
 
-    server = Server(child, progress)
+    server = Server(child, progress, path)
     try:
         async with asyncio.timeout(1500) as timer:
             await server.call(

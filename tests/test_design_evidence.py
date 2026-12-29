@@ -197,6 +197,8 @@ def test_run_continuity_and_offline_package(tmp_path, monkeypatch):
     )
     pkg = call("export_review", run=row["id"])
     with ZipFile(tmp_path / "v2" / pkg["review_run"] / "review.zip") as z:
+        assert b"Next test" in z.read("index.html")
+        assert b"Service or installation path obstructed." in z.read("index.html")
         assert "diagram.svg" in z.namelist()
         assert b"terminals open" in z.read("wiring.csv")
         assert json.loads(z.read("review-status.json"))["latest_audit"]
@@ -371,3 +373,111 @@ def test_block_private_sources_without_network():
     ]:
         with pytest.raises(ValueError):
             public_url(value)
+
+
+def test_nested_mount_moves_with_frame_without_replacement():
+    from mccad.operation_cycle import linked_members
+    from mccad.travel import Motion
+
+    plan = {
+        "model": {
+            "frames": {"lift": {}, "extend": {"parent": "lift"}, "socket": {"parent": "extend"}},
+            "occurrences": {"beam": {"frame": "lift"}, "pin": {"frame": "socket"}, "floor": {}},
+        },
+        "links": {"tool": {"frame": "socket", "replaces": []}},
+    }
+    detail = {
+        "instances": {
+            "beam": {"instance": None},
+            "pin": {"instance": None},
+            "floor": {"instance": None},
+            "tool__0": {"instance": "tool"},
+        }
+    }
+    motion = Motion(
+        frame="lift",
+        secondary_frame="extend",
+        extra_travel_mm=2,
+        joint={"kind": "slide", "axis": [0, 0, 1], "travel_mm": 10},
+    )
+    assert linked_members(plan, detail, motion) == ({"beam", "pin", "tool__0"}, {"pin", "tool__0"})
+    plan["links"]["tool"]["replaces"] = ["floor"]
+    with pytest.raises(ValueError, match="partial motion"):
+        linked_members(plan, detail, motion)
+
+
+def test_one_supplier_receipt_per_fetch():
+    from mccad.chat_results import receipts
+
+    for action in ["list", "inspect"]:
+        assert not list(receipts("supplier_cad", {"action": action, "summary": "4 solids"}))
+    assert len(list(receipts("supplier_cad", {"action": "fetch", "summary": "4 solids"}))) == 1
+
+
+def test_mount_exclusions_apply_across_links():
+    from mccad.supplier_library import Mount, validate_links
+
+    plan = {"model": {"occurrences": {"bar": {"part": "stock"}}}}
+    first = Mount(
+        sha256="1" * 64,
+        drill=[{"host": "bar", "body": 0, "cylinders": [1], "clearance_diameter_mm": 3.4}],
+    )
+    second = Mount(sha256="2" * 64, replaces=["bar"])
+    with pytest.raises(ValueError, match="retained host"):
+        validate_links(plan, {"left": first, "right": second})
+
+
+def test_multi_body_supplier_purchase_units(tmp_path, monkeypatch):
+    import cadquery as cq
+
+    from mccad.change import preview
+    from mccad.project_parts import result_parts
+    from mccad.revisions import Write
+    from mccad.supplier_library import Mount
+
+    monkeypatch.setenv("MCCAD_OUT", str(tmp_path))
+    assembly = cq.Assembly(name="Ball caster")
+    for index in range(3):
+        assembly.add(cq.Solid.makeCylinder(1, 3, (index * 4, 0, 0)), name=f"part{index}")
+    step = tmp_path / "sample.step"
+    assembly.export(str(step))
+    data = step.read_bytes()
+
+    def retrieve(url, target, limit):
+        target.write_bytes(data)
+        return url
+
+    monkeypatch.setattr("mccad.supplier_library.retrieve", retrieve)
+    product = Supplier(
+        vendor="Shop", sku="B", variant="Caster", url="https://example.org/caster.step"
+    )
+    _, metadata = fetch("", product, True)
+    with pytest.raises(ValueError, match="different variant"):
+        fetch("", product.model_copy(update={"sku": "C"}), True)
+    sale = {
+        "vendor": "Shop",
+        "sku": "P",
+        "item": "Separate pins",
+        "quantity": 2,
+        "bodies": [1, 2],
+        "source": "https://example.org/pins",
+        "observed": "2026-01-15",
+    }
+    with pytest.raises(ValueError, match="once per instance"):
+        Mount(sha256=metadata["sha256"], separate=[sale, sale])
+    s = source()
+    s["links"] = {
+        label: {
+            "sha256": metadata["sha256"],
+            "origin": [0, y, 0],
+            "separate": [sale],
+            "included": [key],
+        }
+        for label, y, key in [("left", 20, "block"), ("right", 40, "other")]
+    }
+    receipt = preview(Write(project="caster", key="test", source=s), label="Pair of casters")
+    root, manifest, *_ = verified_manifest(receipt["handle"])
+    rows = result_parts(root, manifest, False)["items"]
+    assert [(r["sku"], r["quantity"]) for r in rows] == [("B", 2), ("P", 4)]
+    assert set(rows[0]["occurrences"]) == {"left__0", "right__0", "block", "other"}
+    assert set(rows[1]["occurrences"]) == {"left__1", "left__2", "right__1", "right__2"}

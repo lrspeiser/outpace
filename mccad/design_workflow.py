@@ -513,6 +513,7 @@ def upload_attachment(request, data, *, provenance=None):
         existing = next((item for item in state["attachments"] if item["id"] == digest), None)
         if (
             existing
+            and (provenance is None or existing.get("provenance") == provenance)
             and existing.get("first_page", 1) == request.first_page
             and (
                 not pages

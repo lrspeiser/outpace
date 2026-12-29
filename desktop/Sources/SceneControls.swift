@@ -165,10 +165,17 @@ struct SceneControls: View {
     var body: some View {
         VStack(spacing:0) {
             if state.hasDetail {
-                Picker("Geometry",selection:Binding(get:{state.alternateScene ?? "robot.glb"},set:{state.showReviewScene($0)})) {
-                    Text("Supplier · static").tag("robot.glb")
-                    Text("Simplified").tag("assembly.glb")
-                }.pickerStyle(.segmented).padding(.horizontal,14)
+                HStack {
+                    Picker("Geometry",selection:Binding(get:{state.alternateScene ?? "robot.glb"},set:{state.showReviewScene($0)})) {
+                        Text("Supplier · static").tag("robot.glb")
+                        Text("Simplified").tag("assembly.glb")
+                    }.pickerStyle(.segmented).labelsHidden()
+                    Menu("STEP") {
+                        Button("Supplier detail · product only") { state.showSTEP("product.step") }
+                        Button("Supplier detail · full scene") { state.showSTEP("scene.step") }
+                        Button("Simplified scene") { state.showSTEP("assembly.step") }
+                    }.fixedSize().help("Reveal checked draft files in Finder. Verify supplier permissions before sharing.")
+                }.padding(.horizontal,14).controlSize(.small)
             }
             Group {
                 if environment {

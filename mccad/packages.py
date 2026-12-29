@@ -82,7 +82,7 @@ def generate(root, source, plan, verify_spice, materials=None, design_checks=Non
         extra["profile_walls"] = walls
         if not all(v["passed"] for v in walls.values()):
             warnings.append("PROFILE_WALL")
-            extra["rejected"] = ["PROFILE_WALL"]
+            extra.setdefault("rejected", []).append("PROFILE_WALL")
     if design_checks:
         report = prop["design_checks"]
         extra["design_checks"] = report

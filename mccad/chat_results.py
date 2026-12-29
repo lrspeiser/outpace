@@ -139,6 +139,7 @@ fabrication_packet Fabrication packet
 review_history Design history
 design_team_results Component design
 wire_assembly Electrical layout
+placement_fit STEP pair fit
 placement_wiring STEP wiring study
 assembly_edit Assembly changes
 cad_import Imported CAD
@@ -193,6 +194,9 @@ _PRIORITY = (
 
 
 def _fields(value):
+    priority = _PRIORITY
+    if "moving_group" in value:
+        priority = ("summary", "moving_group", "requested_travel", "geometry", "test_setup", "limits") + priority
     rows = []
     limited = False
 
@@ -206,7 +210,7 @@ def _fields(value):
         if isinstance(obj, dict):
             keys = list(obj)
             for key in sorted(
-                keys, key=lambda k: _PRIORITY.index(k) if k in _PRIORITY else len(_PRIORITY)
+                keys, key=lambda k: priority.index(k) if k in priority else len(priority)
             ):
                 if len(rows) >= 100:
                     limited = True
@@ -333,6 +337,15 @@ def receipts(tool, value, *, destination=None, title=None):
         source = value.get("source")
         if isinstance(source, dict) and source.get("kind") == "exchange":
             return
+    if tool == "placement_fit" and "before" in value:
+        proposal = value.get("proposal")
+        fields, limited = _fields({k: v for k, v in value.items() if k != "proposal"})
+        yield {
+            "tool": tool, "topic": "inline", "title": TITLES[tool], "component": False,
+            "summary": value["summary"][:180], "fields": fields, "limited": limited,
+            **({"placementMove": proposal} if proposal else {}),
+        }
+        return
     if tool == "run_simulator" and value.get("evidence"):
         from .assembly_simulation import receipt
         yield receipt(value)
@@ -389,7 +402,7 @@ def receipts(tool, value, *, destination=None, title=None):
         summary = (
             lead["value"] if lead["label"] == "Summary" else lead["label"] + " · " + lead["value"]
         )
-        if tool == "check_environment":
+        if tool in {"check_environment", "preview_sweep"}:
             summary = next((row["value"] for row in fields if row["label"] == "Summary"), summary)
         if tool in ("inspect_design_goals", "assembly_verify"):
             summary = _goal_summary(item) or summary

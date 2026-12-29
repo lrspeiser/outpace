@@ -95,7 +95,7 @@ struct PartsList: View {
         let extras = rows.count-modeled.count
         return VStack(alignment:.leading,spacing:11) {
             HStack {
-                Text("\(rows.count.formatted()) lines · \(pieces.formatted()) CAD pieces per build").fontWeight(.medium)
+                Text("\(rows.count.formatted()) lines · \(pieces.formatted()) CAD pieces per build" + (n > 1 ? " · \((pieces*n).formatted()) total" : "")).fontWeight(.medium)
                 Spacer()
                 if let plan, !plan.totals.isEmpty {
                     Picker("Builds",selection:$state.quantity) {
@@ -119,7 +119,7 @@ struct PartsList: View {
                             Text("How costs are calculated").font(.headline)
                             Text(plan?.scope ?? state.estimate?.scope ?? "")
                             if let plan {Text(plan.assumptions)}
-                            Text("The lowest priced option starts each comparison. Choices apply to this version and quantity while it’s open. Export to keep a copy.")
+                            Text("Assigned routes and guide choices come first. Stock hardware may need a quote. Other lines start at the lowest estimated cost. Choices apply to this version and quantity while it’s open. Export to keep a copy.")
                         }.padding().frame(width:360).textSelection(.enabled)
                     }
             }.font(.callout)

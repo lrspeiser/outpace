@@ -192,14 +192,20 @@ struct BuildGuidePane: View {
                 Button("Cancel",action:clearPlate).controlSize(.small)
             }
         } else {
-            HStack {
-                Button { openPlate(report, index:step) } label: {
-                    Label("Open in Bambu Studio",systemImage:"arrow.up.right.square")
-                }.buttonStyle(.borderedProminent)
-                    .disabled(report.printer_profile == nil || report.guide_id == nil || busy)
-                    .accessibilityIdentifier("make-open-bambu")
-                if let plate {
-                    Button("Show files") { NSWorkspace.shared.activateFileViewerSelecting([plate.url]) }
+            if (try? ManufacturingReceipt.studioURL()) == nil {
+                Text("Bambu Studio isn't installed. Export an unsliced 3MF and check the plate in a slicer before printing.")
+                    .font(.callout).fixedSize(horizontal:false,vertical:true)
+                Button("Show export options",action:exports)
+            } else {
+                HStack {
+                    Button { openPlate(report, index:step) } label: {
+                        Label("Open in Bambu Studio",systemImage:"arrow.up.right.square")
+                    }.buttonStyle(.borderedProminent)
+                        .disabled(report.printer_profile == nil || report.guide_id == nil || busy)
+                        .accessibilityIdentifier("make-open-bambu")
+                    if let plate {
+                        Button("Show files") { NSWorkspace.shared.activateFileViewerSelecting([plate.url]) }
+                    }
                 }
             }
             if let plateError {

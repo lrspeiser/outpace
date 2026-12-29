@@ -253,6 +253,7 @@ def wire_placement(pin, request):
     source = install(pinned_file(), expected_sha=pin.sha)
     result = wire_assembly(AssemblyWiring(source=source, **request.model_dump()))
     pinned_file()
+    result["placement_revision"] = pin.revision
     return result
 
 
@@ -281,7 +282,7 @@ def receipt(tool, data):
     if drawing:
         add(
             "Pin schedule",
-            f"{drawing['modeled']} of {drawing['total']} wires modeled. {drawing['declared']} follow declared assignments. ? means a candidate pin.",
+            f"{drawing['modeled']} of {drawing['total']} wire sections modeled. {drawing['declared']} follow declared assignments. ? means a candidate pin.",
         )
         for study in data.get("motion", []):
             frames = study["poses"]
@@ -355,5 +356,7 @@ def receipt(tool, data):
         work["schematic"] = drawing["rows"]
     if re.fullmatch(r"[0-9a-f]{32}\.[0-9a-f]{64}", data.get("handle", "")):
         work["wiringSource"] = data["source"]
+        if "placement_revision" in data:
+            work["placementRevision"] = data["placement_revision"]
         work["wiringRun"] = data["handle"].split(".")[0]
     return work

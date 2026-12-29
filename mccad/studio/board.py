@@ -51,6 +51,7 @@ class Command(Strict):
         default=None, min_length=2, max_length=2
     )
     reproject: bool = False
+    delta_mm: list[float] | None = Field(default=None, min_length=3, max_length=3)
     # All stroke coordinates are in the two projected world axes, in mm.
     stroke: list[Annotated[list[float], Field(min_length=2, max_length=2)]] = Field(
         default_factory=list, max_length=500
@@ -361,6 +362,87 @@ def inspect_placement(pin, cursor=0, search=""):
         }
 
 
+def checked_delta(values):
+    delta = [round(float(v), 6) for v in values]
+    if len(delta) != 3 or not 1e-4 <= math.hypot(*delta) <= 1e7:
+        raise ValueError("Supply a nonzero XYZ displacement in mm.")
+    return delta
+
+
+def placement_fit(pin, moving_id, fixed_id, delta_mm=None):
+    """Measure saved solids, including prior offsets. No preview or file writes."""
+    from .assembly_job import moved
+
+    with board_lock(pin.thread) as directory:
+        state = load(directory / "state.json")
+        if not state or (state["sha"], state["revision"]) != (pin.sha, pin.revision):
+            raise ValueError("The STEP file changed. Reopen it and ask again.")
+        source = state["source"]
+        index = index_at(str(source_cache(source)), pin.sha)
+        rows = index["items"]
+        ids = [r["id"] for r in rows]
+        if moving_id == fixed_id or any(
+            k not in ids or len(group(rows, k)) != 1 for k in (moving_id, fixed_id)
+        ):
+            raise ValueError("Choose two different leaf occurrence IDs from placement_inspect.")
+        parts = bodies(source, index)
+        indices = [ids.index(k) for k in (moving_id, fixed_id)]
+        a, b = moved([parts[i] for i in indices], [rows[i] for i in indices], state["offsets"])
+    if any(not piece.Solids() or not piece.isValid() for piece in (a, b)):
+        raise ValueError("This check requires two valid solid occurrences.")
+
+    def measure(shape):
+        common = shape.intersect(b)
+        if not common.isValid():
+            raise ValueError("Inconclusive solid intersection. Do not assume clearance.")
+        overlap = sum(abs(s.Volume()) for s in common.Solids())
+        gap = 0.0 if overlap else shape.distance(b)
+        if not math.isfinite(overlap + gap) or gap < 0:
+            raise ValueError("Inconclusive solid distance.")
+        result = {"overlap_mm3": overlap, "gap_mm": gap}
+        if overlap:
+            box = common.BoundingBox()
+            result["overlap_bounds_mm"] = [
+                box.xmin,
+                box.ymin,
+                box.zmin,
+                box.xmax,
+                box.ymax,
+                box.zmax,
+            ]
+        return result
+
+    def label(row):
+        if row["overlap_mm3"]:
+            return f"{row['overlap_mm3']:.6g} mm³ overlap"
+        return f"{row['gap_mm']:.6g} mm gap"
+
+    before = measure(a)
+    result = {
+        "summary": label(before),
+        "moving_id": moving_id,
+        "fixed_id": fixed_id,
+        "before": before,
+        "scope": "Selected STEP pair only. Endpoints only. No saved change.",
+    }
+    if delta_mm is not None:
+        delta = checked_delta(delta_mm)
+        after = measure(a.translate(tuple(delta)))
+        result.update(
+            summary=label(before) + " → " + label(after),
+            after=after,
+            delta_mm=delta,
+            proposal={
+                "thread": pin.thread,
+                "sha": pin.sha,
+                "revision": pin.revision,
+                "target": moving_id,
+                "delta": delta,
+            },
+        )
+    return result
+
+
 def center(box):
     return [(box[i] + box[i + 3]) / 2 for i in range(3)]
 
@@ -495,12 +577,20 @@ def preview(s, rows, cmd):
     choice = next((r for r in pick["candidates"] if r["id"] == cmd.target), None)
     if not choice:
         raise ValueError("Select a part or group from the circle.")
-    point = tip(cmd.stroke)
-    # Translate only within the current screen plane. Keep depth exactly as selected.
-    shift = [coord - dot(axis, choice["center"]) for coord, axis in zip(point, camera, strict=True)]
-    delta = [
-        round(sum(axis[i] * d for axis, d in zip(camera, shift, strict=True)), 6) for i in range(3)
-    ]
+    if cmd.delta_mm is not None:
+        if cmd.stroke or len(group(rows, choice["id"])) != 1:
+            raise ValueError("Numeric previews require one selected occurrence and no stroke.")
+        delta = checked_delta(cmd.delta_mm)
+    else:
+        point = tip(cmd.stroke)
+        # Translate only within the current screen plane. Keep depth exactly as selected.
+        shift = [
+            coord - dot(axis, choice["center"]) for coord, axis in zip(point, camera, strict=True)
+        ]
+        delta = [
+            round(sum(axis[i] * d for axis, d in zip(camera, shift, strict=True)), 6)
+            for i in range(3)
+        ]
     length = math.hypot(*delta)
     if not 1e-4 <= length <= 1e7:
         raise ValueError("Draw the arrow to a different point.")

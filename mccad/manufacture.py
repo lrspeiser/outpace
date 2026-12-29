@@ -149,7 +149,11 @@ def bill(path, rows, choice, thickness):
                             row["quantity"],
                             choice.material if choice.part else "",
                             row.get("vendor"),
-                            choice.process if choice.part else row["method"],
+                            choice.process if choice.part else (
+                                f"{row['suggested_method']} (suggested, verify)"
+                                if row.get("suggested_method") and row["method"] == "unassigned"
+                                else row["method"]
+                            ),
                             f"{thickness / 25.4:.8f} in" if thickness else "",
                             choice.tolerances,
                             choice.finish,
@@ -224,9 +228,9 @@ def part_job(folder, root, manifest, data, choice, row, *, review=False):
 
 def export_manufacturing_files(request: Export) -> dict[str, object]:
     """Create downloadable review files locally for one exact part ID from make_guide_read. Use process=bom without part for the assembly CSV. Never slices, uploads, orders or drives machinery."""
-    data = snapshot(request, read_printer=False)
     choice = request.choice
     mode = choice.process
+    data = snapshot(request, read_printer=False, use_guide=mode == "bom")
     rows = data["items"]
     if mode == "bom":
         if any((choice.part, choice.material, choice.tolerances, choice.finish)):

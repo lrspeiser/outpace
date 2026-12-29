@@ -1,50 +1,57 @@
 WEBVTT
 
-00:00.360 --> 00:04.780
-These two plates make a mount for a sensor.
-Each one fits on its own.
+00:00:00.260 --> 00:00:02.410
+These two plates look like they fit.
 
-00:04.795 --> 00:09.134
-Put them on the same support, though, and
-one edge can run right into the other.
+00:00:02.580 --> 00:00:06.300
+Let's open the original STEP file in
+Outpace and turn the model for
 
-00:09.149 --> 00:12.631
-Our job is to find room for both before we
-cut the metal.
+00:00:06.300 --> 00:00:07.330
+a better look.
 
-00:13.249 --> 00:17.725
-Start by asking Outpace to check for parts
-that occupy the same space.
+00:00:09.303 --> 00:00:11.173
+Ask where the plates collide.
 
-00:18.253 --> 00:20.337
-Watch the strip between the plates.
+00:00:13.016 --> 00:00:14.886
+We'll speed up the calculation.
 
-00:20.772 --> 00:22.949
-Red means the solids overlap.
+00:00:15.016 --> 00:00:18.966
+Outpace checks the solid parts, even
+where one hides the other.
 
-00:23.477 --> 00:26.478
-The check measures four millimeters of
-interference.
+00:00:21.097 --> 00:00:25.207
+The rear plate actually sits four
+millimeters inside the front one.
 
-00:26.914 --> 00:29.578
-Now ask it to move the rear plate clear.
+00:00:26.012 --> 00:00:27.762
+Ask for a small gap.
 
-00:30.013 --> 00:32.202
-Here, it moves ten millimeters.
+00:00:30.027 --> 00:00:33.467
+Outpace holds the front plate still and
+checks a new position
 
-00:32.533 --> 00:34.570
-Four get us out of the overlap.
+00:00:33.467 --> 00:00:34.467
+for the rear one.
 
-00:34.715 --> 00:36.649
-The other six become the gap.
+00:00:39.081 --> 00:00:42.871
+Moving it four and a half millimeters
+leaves half a millimeter free.
 
-00:37.432 --> 00:40.143
-Check the new gap against what you need.
+00:00:43.996 --> 00:00:45.826
+Choose Preview Move.
 
-00:40.474 --> 00:43.673
-This study tested six hundred and forty
-layouts.
+00:00:45.916 --> 00:00:48.426
+The green part shows the proposed
+position.
 
-00:44.003 --> 00:47.446
-Six give different tradeoffs worth
-comparing.
+00:00:49.028 --> 00:00:52.578
+Look down on the joint, then choose
+Check and Apply.
+
+00:00:52.994 --> 00:00:56.664
+Outpace opens the saved file again to
+verify the gap.
+
+00:00:59.974 --> 00:01:02.324
+That checks the final position only.

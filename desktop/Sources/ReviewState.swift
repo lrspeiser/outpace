@@ -66,7 +66,7 @@ final class ReviewState: ObservableObject {
         }
     }
     @Published private(set) var scaleReference = UserDefaults.standard.string(forKey:"OutpaceScaleReference")
-        .flatMap(ScaleReference.init(rawValue:)) ?? .automatic
+        .flatMap(ScaleReference.init(rawValue:)) ?? .hidden
     var shownScale:ScaleReference {
         scaleReference.resolved(for:model,product:model?.combinedBounds(contents.product))
     }
@@ -308,7 +308,7 @@ final class ReviewState: ObservableObject {
             }
             evidence = report
             applyAssemblyColors()
-            model?.setScaleReference(shownScale,product:model?.combinedBounds(contents.product))
+            model?.setScaleReference(scaleReference,product:model?.combinedBounds(contents.product))
             if scaleReference != .hidden { resetCamera() }
             clearCADEdges()
             part = nil
@@ -447,7 +447,7 @@ final class ReviewState: ObservableObject {
             contents = SceneContents.load(active,names:replacement.names,detail:file == "robot.glb")
             alternateScene = file == active.viewer.lastPathComponent ? nil : file
             applyAssemblyColors()
-            replacement.setScaleReference(shownScale,product:model?.combinedBounds(contents.product))
+            replacement.setScaleReference(scaleReference,product:model?.combinedBounds(contents.product))
             if scaleReference != .hidden {resetCamera()}
             clearCADEdges()
             select(nil)
@@ -791,7 +791,7 @@ final class ReviewState: ObservableObject {
     func setScaleReference(_ value: ScaleReference) {
         scaleReference = value
         UserDefaults.standard.set(value.rawValue,forKey:"OutpaceScaleReference")
-        model?.setScaleReference(shownScale,product:model?.combinedBounds(contents.product))
+        model?.setScaleReference(scaleReference,product:model?.combinedBounds(contents.product))
         resetCamera()
     }
 
@@ -1340,6 +1340,7 @@ final class PartView: SCNView {
     }
 
     private func reportCamera() {
+        review?.updateScaleVisibility(in:self)
         if let cameraChanged, let camera = pointOfView {
             let point = defaultCameraController.target
             cameraChanged(ReviewCameraPose(node: camera, target: SIMD3(Float(point.x), Float(point.y), Float(point.z))))
@@ -1452,5 +1453,6 @@ struct CanvasView: NSViewRepresentable {
             view.pointOfView = model.camera
             view.reset = reset
         }
+        model.updateScaleVisibility(in:view)
     }
 }

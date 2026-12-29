@@ -233,7 +233,7 @@ def check_pairs(objects, moving, request, budget=None, *, secondary=(), resume=(
     }
     all_shapes = objects | obstacles
     bounds = {k: extents(s) for k, s in all_shapes.items()}
-    radii = {k: radius(objects[k], joint) for k in moving}
+    radii = {k: radius(shape, joint) for k, shape in all_shapes.items()}
     speeds = {k: 0.0 for k in all_shapes}
     speeds.update(dict.fromkeys(moving, 1.0))
     for k in secondary:
@@ -331,6 +331,12 @@ def check_pairs(objects, moving, request, budget=None, *, secondary=(), resume=(
         r = radii.get(key, 0.0)
         a, b = bounds[key], bounds[other]
         low = separation(sweep_box(a, joint, relative, r), b)
+        if turn and mobile:
+            # Rigid distances are invariant under the inverse rotation. Bound the
+            # reverse sweep separately before using the tighter chord bound for
+            # distance changes. Never shrink the moving body's own swept box.
+            low = max(low, separation(a, sweep_box(b, joint, -relative, radii[other])))
+            r = min(r, radii[other])
         mate = mates.get(frozenset(pair))
         if low >= request.clearance_mm and not mate:
             certify(

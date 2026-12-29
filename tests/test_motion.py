@@ -160,3 +160,21 @@ def test_cover_speed_limit(tmp_path, monkeypatch):
     assert result["attempts"][1]["motion"]["dynamics"]["ideal_peak_abs"] == pytest.approx(
         4 * 0.01439445677
     )
+
+
+def test_inverse_rotation_bound_preserves_clearance():
+    import cadquery as cq
+
+    from mccad.travel_check import check_pairs
+
+    request = Motion.model_validate(
+        {
+            "moving": ["arm"],
+            "joint": {"kind": "hinge", "axis": [0, 0, 1], "pivot_mm": [0, 0, 0], "travel_deg": 360},
+        }
+    )
+    parts = {"arm": cq.Solid.makeBox(100, 2, 2, (8, -1, 0)), "hub": cq.Solid.makeCylinder(1, 2)}
+    report = check_pairs(parts, ["arm"], request, budget=3)
+    assert report["status"] == "clear"
+    parts["hub"] = cq.Solid.makeBox(1, 1, 2, (-80, 0, 0))
+    assert check_pairs(parts, ["arm"], request)["status"] == "blocked"

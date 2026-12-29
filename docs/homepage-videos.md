@@ -1,8 +1,10 @@
 # Rebuilding the Outpace homepage videos
 
+For new footage use [the full-window recording workflow](#record-all-nine-lessons-with-the-full-window).
+
 Start with the [playlist](https://outpace.is/#tutorials). Each of the nine films has a finished MP4, a JPEG poster and timed English narration in [website/assets](../website/assets). The [homepage](../website/index.html) holds the chapter times, shot instructions, copyable prompts and example links. The [player](../website/site.js) handles seeking, pause after each step, copying and deep links.
 
-Daylight has a [scripted renderer](../examples/daylight/video). The earlier eight films have finished masters and the reconstruction notes below. The checkout does not contain their original edit timelines, private chat sessions or separate voice stems. Reuse their audio for a recut, or record a fresh session and update the narration to match what actually happened. Expect model replies and timings to vary.
+The full-window films use the [recording tools](../tools/replays) and the [timed voice workflow](#narrate-the-full-window-films). The original Daylight renderer and older project observations are retained below for comparison.
 
 ## Recover every script, prompt and cut point
 
@@ -17,7 +19,7 @@ cat "$work/briefs/wiring.json"
 
 [homepage_videos.py](../tools/homepage_videos.py) reads the live source files, so the briefs follow any edits to the website. It writes one plain narration transcript and one JSON production sheet per player ID. Read `chapters` in order for the shot list, exact prompt if present, instruction and start in seconds. Use `cues` for narration in and out points. A null prompt marks a demonstration or an action in the UI. Each sheet includes the asset paths, references, duration and hashes. The check requires a matching playlist link, ordered chapters starting at zero, audio and video streams, valid caption ranges and local reference files. Use `--decode` before publishing to check the full streams.
 
-## What to record for each film
+## Archived reference films before the full-window recordings
 
 The names below are player IDs. Select the linked captions for the full spoken script, then use the corresponding JSON for the exact on-screen direction and prompts.
 
@@ -59,28 +61,149 @@ Reopen the same press revision, request one illustrated step at a time and open 
 
 For prior cuts use `git log --oneline -- website/assets/<name>.mp4`. The follow-along redesign is in `390b0a7`, parts and assembly in `f37c83b`, revised lamp routing and pedal in `becd40a` and the bolt illustration in `9cdb391`.
 
-## Voice and edit
+## Earlier trial at 3d5a2a0
 
-For an unchanged script, reuse the finished track. The MP4 contains the full mix. Listen for other sound before treating an older track as clean speech.
+For a new recording, treat the numbers above as observations from the previous cuts. Record the actual results of the new run before writing narration. The following procedure was exercised at `3d5a2a0` with eight isolated projects for the nine lessons.
 
-```sh
-ffmpeg -i website/assets/daylight.mp4 -map 0:a:0 -c:a pcm_s16le "$work/voice.wav"
-```
-
-For new lines, use ElevenLabs Text to Speech in the team's account. **Old Man Storyteller** is the voice used for Daylight and the earlier wiring and pedal examples. The Daylight take used Eleven v4, stability 50%, similarity 75%, automatic language and MP3 at 44.1 kHz, 128 kbps. Other older sessions may have different settings. Use the original audio as the reference. Keep credentials and account history out of Git.
-
-Read the transcript in natural paragraphs. For Daylight spell out “L E D”, write “ninety percent”, “fifty three”, “twenty nine” and “forty five”, and read LIGHT as “Light”. Check the pronunciation of Outpace and KiCad. Keep symbols and digits in the captions. A new take changes timing. Align the speech first, then adjust the shots, VTT cue boundaries, chapter buttons, cross-links and displayed duration together. No background music is used in Daylight.
-
-For a fresh screen recording use a clean demo workspace, hide notifications and personal details, and capture one readable action per shot at 16:10. Keep error recovery where it explains a result. Shorten waits and disclose the edit. Lock the picture to the spoken action. Export the silent edited picture and a timed voice track separately. For example, with matching durations, run the following in a scratch directory.
+Start with a development app containing the matching engine. Use one output directory per project and the [native test driver](../desktop/tests/native_user_mcp.py). This launches the real desktop window with isolated project and Studio storage. Keep the two flower press lessons together. For a manual recording, use separate new projects in the same order.
 
 ```sh
-ffmpeg -i picture.mov -i voice.wav -map 0:v:0 -map 1:a:0 \
-  -vf 'scale=1280:800:force_original_aspect_ratio=decrease,pad=1280:800:(ow-iw)/2:(oh-ih)/2,fps=24,format=yuv420p' \
-  -c:v libx264 -crf 19 -preset slow -c:a aac -b:a 128k -movflags +faststart film.mp4
-ffmpeg -ss 5 -i film.mp4 -frames:v 1 -q:v 2 film.jpg
+app="/path/to/Outpace.app"
+lab=$(mktemp -d)
+bash desktop/prepare-user-mcp.sh "$app" "$lab/press"
+python3 desktop/tests/native_user_mcp.py "$lab/press" "$app"
 ```
 
-## Render Daylight again
+The last command starts an MCP server over standard input and output. Connect the driver to an MCP client, or follow the [Daylight recorder](../examples/daylight/video/record.py) to send native packets. Use the ordinary composer and Return. Keep the camera on the submitted text and shorten only the waiting and navigation. No hidden design instructions are needed. The pedal trial had verified simulators enabled. Leave optional steering questions at their announced defaults. Real provider use counts toward the signed-in account.
+
+Use the copyable messages from the website briefs. These two projects lack copyable prompts, so the review used the following inputs.
+
+- **Battery** — “Build a swerve drive base for a competition robot with a battery in the middle, two straps underneath, controls and bumpers. Check whether the braces get in the way and fix any clashes. Show me how I can reach the disconnect.”
+- **Pickup** — “Build a robot pickup arm that rolls a hollow tube in from the floor. Show me how it moves and where it might jam.”
+- **Pickup follow-up** — “Try a shorter swing. Would it still pick up the tube? What could go wrong if we moved the arm to a different robot?”
+
+| Lesson | What to capture in this interface |
+|---|---|
+| Lift | Use Drawing → Mark up view on the actual preview. Keep the user's note with the drawing. After “Print it”, verify which revision and single part appear in Make. Distinguish the centered 3MF from a sliced job. |
+| Daylight | Use the existing three-turn recorder and the actual template assembly. Match the two wiring clicks to the recorded checkpoints. Check loudness against the rest of the playlist before export. |
+| Battery | Hide the scale object and the environment. Rotate to the underside. Open Show or isolate groups and focus the battery bay. Verify actual interference pairs and distinguish a static fit from a complete steering test. |
+| Plates | Import only the overlapping STEP. If chat gives instructions, film the operator selecting the rear plate, using Move, dragging and choosing Check & apply. Measure the exported gap separately. |
+| Pickup | Show both generated interactive views. Identify whether the load was held during a sweep. Keep a failed clearance test and any unverified grip in the cut. |
+| Desk lamp | Open Sensors & wiring → Results. Compare the earliest and latest electrical results using Open routed CAD. Separate the unchanged imported file, proposed connection diagram and routed copy. |
+| Pedal | Compare the simulation evidence with the animation. Disclose example dimensions and the model assumptions. |
+| Parts | Compare the one-press export, preview occurrences and ten-press checklist. Verify washers on both sides. In Parts & cost, expand a row and choose Show in CAD. Flag any conflict with chat's buying recommendation. |
+| Assembly | Open the actual generated step for the first bolt. Show Exploded, In place, Detail and Checks. Update chapter numbers to match this revision. |
+
+For new footage, use the full-window procedure below. Distinguish generated illustrations from CAD measurements and simulation evidence. Keep raw sessions, private documents, credentials and supplier CAD out of the public film package. Cross-check the full MP4 decode, closed captions, chapter jumps, mobile layout and offline player before replacing a master.
+
+## Record all nine lessons with the full window
+
+Use this workflow for the next review or replacement of any homepage film. Keep the complete active Outpace window, including its title bar, throughout every scene. Enlarge an illustration with its own control inside Outpace. When Daylight opens its own window, follow that window. Keep the chat prompt, the result in context and the transition into any detail view. Do not insert a standalone render, a reconstructed screen, a simulated pointer or an offline copy of the viewer.
+
+Use a graphical Mac session with Screen Recording permission, the project Python environment, Swift, FFmpeg with H.264 and a signed-in provider. Allow verified simulators for the pedal. For Daylight install KiCad or set `MCCAD_KICAD_CLI` to the local executable. Build the app and native test host from the same checkout. The host uses isolated storage and the app's engine. Ordinary chat requests consume plan usage.
+
+```sh
+run=$(mktemp -d)
+app="$run/Outpace.app"
+bash desktop/build-mac.sh "$app"
+bash desktop/prepare-user-mcp.sh "$app" "$run/host"
+swiftc -parse-as-library tools/replays/WindowCapture.swift -o "$run/host/WindowCapture"
+echo "$run"
+python tools/replays/capture.py "$run/sim" "$app" --allow-verified-simulators
+```
+
+Use the printed path as `run` in a second terminal. Replace `sim` with the project key for each new recording. The output directory must be new. [capture.py](../tools/replays/capture.py) uses balanced quality, the ordinary composer, Return and the [frozen prompt list](../tools/replays/prompts.json). With `--paused` it opens a blank session without importing or sending anything. [WindowCapture.swift](../tools/replays/WindowCapture.swift) records only the active large window of that test process. Keep the app unobstructed and check the first JPEG before continuing. The helper slows capture during long waits.
+
+| Directory | Automatic start | Operator actions after the initial turns |
+|---|---|---|
+| `lift` | First three messages | Open Drawing and Mark up view. Circle the scoop with the pen. Send message 4 as a drawing note. Then send turn 5. Inspect the selected part and plate in Make. |
+| `daylight` | First two messages | Open wiring from chat, explore the actual lamp window and close it. Send turn 3, reopen the lamp and verify dimming, schematic, PCB, checks and build views. |
+| `chassis` | One message | Show the access illustration in context, orbit the model, and identify the exact scope of the clearance check. |
+| `fixture` | Import fixture-overlap.step and send two messages | Inspect Preview move, then Check & apply. Measure both exported solids again. |
+| `motion` | Both messages | Compare both versions, vary the pivot height and explain assumptions about contact. |
+| `wiring` | Import Desk-lamp.step and send one message | Open Sensors & wiring and Open routed CAD. Show Before, Paths and each net. Read the warnings. |
+| `sim` | One message | Enlarge the in-chat result, play and scrub all cases together. |
+| `bom` | First two messages | Compare 1 and 10, inspect sourcing and prices. End the parts cut here. Continue in this session with turn 3 for the separate `assembly` cut. Walk through the generated steps and open checks. |
+
+When `ready` appears, inspect the latest frame and `timeline.jsonl`. The recorder waits for an array of actions. Write atomically, send one batch at a time and check the prior batch's final event before continuing. The following example reveals the latest drawing and ends a session. Finish any desired interactions before sending the stop command.
+
+```sh
+session="$run/sim"
+printf '%s\n' '[{"tag":"inline","reveal_visual":"drawing"},{"sleep":2},{"stop":true}]' > "$session/actions.tmp"
+mv "$session/actions.tmp" "$session/action.json"
+```
+
+Use unique event tags for editing. A click has `tag`, `click_x` and `click_y` in points from the content's upper left. A drag has `tag` and `drag` with a list of [x, y] pairs. Read coordinates from this run because chat height and generated controls vary. Add `"lamp":true` for a gesture inside Daylight. Use `{"tag":"return","close_lamp":true}` to close it. Send `{"turn":3}` to enter the next saved message for Daylight or assembly. For lift markup, use `{"tag":"typed","note":4}`, click the visible Send button with tag `turn4-submit`, then use `{"tag":"checked","wait_for":"turn4"}` before `{"turn":5}`. If a steering question appears, inspect it and respect the displayed default. Record interruptions and fresh starts. Never supply hidden design instructions.
+
+### Edit and verify a full-window cut
+
+Create a JSON file such as `$run/sim.cut.json`. Each row contains the first event, end event, output seconds and caption. Zero keeps elapsed time. Event names accept offsets such as `turn1-fast+1.2`. Keep intervals chronological. Shorten slow waits and note this in captions. Adapt each line to the actual observed result.
+
+```json
+{
+  "title": "Pottery pedal",
+  "clips": [
+    ["first", "turn1-begin", 0, "Start in a blank project."],
+    ["turn1-begin", "turn1-submit", 0, "Compare a harder push with a lower stop."],
+    ["turn1-submit", "turn1-fast", 15, "Outpace runs the simulation. The wait is shortened."],
+    ["turn1-fast", "last", 0, "Review the result in Outpace."]
+  ]
+}
+```
+
+```sh
+python tools/replays/encode.py "$run/sim" "$run/sim.cut.json" "$run/cuts/sim.mp4"
+ffmpeg -v error -xerror -i "$run/cuts/sim.mp4" -map 0:v:0 -f null -
+```
+
+[encode.py](../tools/replays/encode.py) uses the original JPEG sequence in time order. It produces a silent 12 fps H.264 review copy with selectable English subtitles, a matching VTT and a JSON record of the actual first and last JPEG per scene. The canvas is 1420 × 932. A smaller window is centered with padding. If display scaling produces larger captures, enlarge the even-sized canvas to contain all source frames. Never crop controls to fit.
+
+Compare the saved user messages with the prompt list, including punctuation. Decode every frame, check the frame count against the last cue end multiplied by 12 and compare both boundaries of each scene to the named captures. Allow for compression and centered padding. Inspect transitions, chapter seeks, phone and desktop playback, account details and any visible local paths. Preserve the raw sessions privately. Keep the review cuts separate from production. For approved replacements record a new voice pass matched to the observed run, update captions and chapters, then follow the publishing checks below.
+
+## Narrate the full-window films
+
+The nine current masters use the same ElevenLabs voice, **Old Man Storyteller** (`rPZcDAY6w7P5W4oOXZYc`). Use Eleven v4, stability 0.50, similarity 0.75 and MP3 at 44.1 kHz, 128 kbps. The [narration score](../tools/replays/voice.json) holds the spoken text per lesson. Each `at` is the time in seconds of a visual cue in the reviewed cut. Adjust those anchors after recording new footage. The [original prompt list](../tools/replays/prompts.json) contains the 18 messages in eight fresh projects. The third press turn starts the assembly video.
+
+Use Python 3.12 with NumPy and FFmpeg on PATH. Keep the review MP4 and its encoder JSON side by side in `$run/cuts` for every lesson. The input basenames are `lift`, `daylight`, `chassis`, `fixture`, `motion`, `wiring`, `sim`, `bom` and `assembly`. Keep credentials, raw recordings, takes and provider responses outside Git. For a new take load `ELEVENLABS_API_KEY` from the team's credential store in the shell. Check available credits first. The first command spends credits for missing takes. The second remixes existing ones locally.
+
+```sh
+python tools/replays/narrate.py "$run/cuts" "$run/takes" "$run/masters" --generate
+python tools/replays/narrate.py "$run/cuts" "$run/takes" "$run/masters"
+```
+
+Use `--only sim` to test a single lesson. The [mixer](../tools/replays/narrate.py) requests timestamped speech once per film. It uses the original character alignment, finds quiet breaks and spaces complete sentences over the relevant actions. It normalizes the voice to a target of −16 LUFS, encodes mono AAC and copies the entire original video stream. The public VTT contains the spoken words. The silent review track stays in the private source MP4. A script change requires a new take. Timing-only edits can reuse unchanged audio.
+
+Listen for word boundaries, names and units. Confirm the output includes the end of each explanation and that captions match. Compare the two video hashes below. They should match because the picture is copied.
+
+```sh
+ffmpeg -v error -i "$run/cuts/lift.mp4" -map 0:v:0 -c:v copy -f hash -
+ffmpeg -v error -i "$run/masters/phone-lift.mp4" -map 0:v:0 -c:v copy -f hash -
+```
+
+For the current posters, extract the complete window at the seconds in this table. The three lift workflow stills use 30, 92 and 136 seconds. Pick new timestamps if the action moves. Review the cuts for private information before publication.
+
+| Website basename | Poster second | What the film demonstrates |
+|---|---:|---|
+| phone-lift | 91 | Send a drawing note and export the single support on an unsliced P1S plate. |
+| daylight | 84 | Follow the app into its lamp window, simulate light changes and review KiCad checks. |
+| chassis | 44 | Inspect brace clearance and rear access. Distinguish the envelope from a steering sweep. |
+| fixture | 46 | Preview the proposed translation and verify the final 0.5 mm gap. |
+| motion | 75 | Compare two swing lengths and test pivot height. |
+| wiring | 55 | Switch between the imported STEP and proposed leads, then isolate each net. |
+| sim | 47 | Compare force with stop position in the interactive replay. |
+| bom | 65 | Compare 18 and 180 parts. Check missing prices. |
+| assembly | 74 | Walk through all 21 steps and the draft checks on the same press. |
+
+```sh
+ffmpeg -ss 91 -i "$run/masters/phone-lift.mp4" -frames:v 1 -q:v 2 "$run/masters/phone-lift.jpg"
+```
+
+Copy reviewed MP4, VTT and JPEG files to `website/assets`. Update chapter times and tips, playlist durations, the hero links, workflow images and related downloads together. Preserve the authoring context for the lift's fourth prompt and the press continuation. Leave the Mac download version alone until the signed release ships.
+
+
+## Reproduce the archived Daylight edit
+
+This older recipe uses crops and viewer cutaways. Keep it for reproducing the archived master only. For new footage, follow [the full-window workflow](#record-all-nine-lessons-with-the-full-window).
 
 Use the Mac development build from this checkout, a graphical session, the project Python environment and a signed-in ChatGPT via Codex account. This recording makes **three real agent turns** and consumes plan usage. Use the same KiCad version as the film (10.0.9) and run the [kit and Mac checks](../examples/daylight/README.md#reproduce-the-mac-tests) first. A standalone UI build lacks the engine. Use [build-mac.sh](../desktop/build-mac.sh) for a complete development app, or point `app` at an existing scratch build with a matching engine. Never modify an installed or signed copy for filming.
 
@@ -118,7 +241,7 @@ cp "$work/render/daylight.mp4" "$work/render/daylight.jpg" "$work/render/dayligh
 
 1. In [index.html](../website/index.html), pair each `data-player` article with exactly one playlist `data-film` entry. Keep a native MP4 link, poster, captions track, chapter tips, optional prompts and related downloads. Preserve IDs so `#daylight` and `#daylight-51.3` still resolve. Update README links and this guide when adding a film.
 2. Run the catalog check again. Serve the site with byte-range support for seeking. With the project environment active run the first command below from the repository root. Use another shell with the same `NODE_PATH` for the second command.
-3. Listen through the end, inspect captions and test Pause after each step, Next step and any copy prompts. Check the desktop and mobile layout. The [browser smoke test](../tools/check_homepage.cjs) exercises all nine deep links and the Daylight captions, seeks, simulation, PCB, assembly and download bytes at both widths.
+3. Listen through the end, inspect captions and test Pause after each step, Next step and any copy prompts. Check the desktop and mobile layout. The [browser smoke test](../tools/check_homepage.cjs) exercises all nine deep links, captions, chapter seeks, original prompts and pause controls at both widths. It also compares the Daylight kit downloads and checks the simulation, PCB and assembly.
 4. Commit the production assets and source changes together. Leave scratch frames and account data outside the repository. After the production deployment run the same browser test against `https://outpace.is/` and compare downloaded media hashes with the catalog. The Mac app has a separate signing and release process.
 
 ```sh

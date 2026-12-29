@@ -1,0 +1,36 @@
+{
+  "chassis": [
+    "Build a swerve drive base for a competition robot with a battery in the middle, two straps underneath, controls and bumpers. Check whether the braces get in the way and fix any clashes. Show me how I can reach the disconnect."
+  ],
+  "motion": [
+    "Build a robot pickup arm that rolls a hollow tube in from the floor. Show me how it moves and where it might jam.",
+    "Try a shorter swing. Would it still pick up the tube? What could go wrong if we moved the arm to a different robot?"
+  ],
+  "bom": [
+    "I want to make a little press for drying flowers. Just two wooden boards with four bolts, washers and wing nuts, one in each corner. Show me a simple 3D model. Pick a size I can try at home.",
+    "Can you show me a visual bill of materials for one press and for ten? Separate what to cut from what to buy. Leave the flowers and paper out of the parts count. Don’t place an order.",
+    "I’m new to this. Show me how to assemble one flower press. Show just the parts and tools for each step. Which side does each piece go in from? Check that I can reach it and tell me how to tell when it’s seated."
+  ],
+  "lift": [
+    "My folding iPhone sits too low to charge in my Model Y. I don't know the measurements. Can you look up how they fit and help me make a little lift I can print?",
+    "Let's try one removable bar. I don't have a ruler. Pick a sensible first size for a test print and show me the model.",
+    "Is that gap real or just rounding? Can you check it without changing the shape again?",
+    "Make this scoop a little deeper for my finger. Keep the phone at the same height.",
+    "Print it."
+  ],
+  "daylight": [
+    "Use the Daylight lamp template. Build the base with the board, dial and display.",
+    "Add the hollow arm, shade, LED and top sensor. Show me the wiring.",
+    "Test auto-dimming at 90%, check the board in KiCad and prepare the build kit."
+  ],
+  "sim": [
+    "I’m making a foot pedal for my pottery wheel. It hits the stop before I can tip my foot far enough. Would pushing harder help, or should I lower the stop? Can you simulate it and show me the pedals moving side by side? Use example sizes so I can see the idea."
+  ],
+  "fixture": [
+    "Can these two plates fit together like this? Show me where they collide.",
+    "Move the rear plate clear of the front one. Leave a small gap and check the fit again."
+  ],
+  "wiring": [
+    "The lamp looks right, but there’s nothing connecting the battery on the base to the light under the shade. Can you add both wires to this model? Keep them close to the stand and out of the way of my book. Show me the route in 3D and flag anything I should check."
+  ]
+}

@@ -606,10 +606,10 @@ final class TranscriptScroll: NSScrollView {
                 storage.append(NSAttributedString(string:"\n",attributes:[.paragraphStyle:bar]))
                 addRowControl(i,"Save " + primary.ext.uppercased() + "…","chat-save-export")
                 if row.returnToMake {
-                    if row.fileLibrary && receipt.printFile != nil { addRowControl(i,"Bambu Studio","chat-open-bambu") }
+                    if row.fileLibrary && receipt.printFile != nil && (try? ManufacturingReceipt.studioURL()) != nil { addRowControl(i,"Bambu Studio","chat-open-bambu") }
                     addRowControl(i,"Open in Make","chat-return-make",more:true)
                 } else {
-                    if receipt.printFile != nil { addRowControl(i,"Open in Bambu Studio","chat-open-bambu") }
+                    if receipt.printFile != nil && (try? ManufacturingReceipt.studioURL()) != nil { addRowControl(i,"Open in Bambu Studio","chat-open-bambu") }
                     addRowControl(i,"All files…","chat-export-formats",more:true)
                 }
             } else if (row.buttonID == "daylight-chat-preview" || row.buttonID == "chat-simulation" || row.buttonID == "chat-motion-session" ||

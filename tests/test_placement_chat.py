@@ -49,7 +49,7 @@ def test_scoped_placement_chat(tmp_path, monkeypatch):
     board.save(path / "context.json", context.model_dump())
     args = cli_arguments(path, turn, None, tmp_path, placement=True)
     assert (
-        'mcp_servers.mccad.enabled_tools=["placement_inspect", "placement_wiring", "post_design_update", "read_project_discussions", "write_project_chat", "simulator_catalog", "run_simulator", "project_sources"]'
+        'mcp_servers.mccad.enabled_tools=["placement_inspect", "placement_fit", "placement_wiring", "post_design_update", "read_project_discussions", "write_project_chat", "simulator_catalog", "run_simulator", "project_sources"]'
         in args
     )
 
@@ -69,6 +69,7 @@ def test_scoped_placement_chat(tmp_path, monkeypatch):
                 "project_sources",
                 "post_design_update",
                 "placement_inspect",
+                "placement_fit",
                 "placement_wiring",
             ]
             result = await session.call_tool("placement_inspect", {"search": "panel"})
@@ -86,3 +87,61 @@ def test_scoped_placement_chat(tmp_path, monkeypatch):
             assert result.isError and "changed" in result.content[0].text
 
     asyncio.run(exercise())
+
+
+def test_pair_fit_uses_real_solids_and_saved_offsets(tmp_path, monkeypatch):
+    import cadquery as cq
+
+    from mccad.chat_results import receipts
+
+    monkeypatch.setenv("MCCAD_STUDIO_DIR", str(tmp_path))
+    directory = board.source_cache("sample")
+    directory.mkdir(parents=True)
+    file = directory / "geometry.bin"
+    cq.Compound.makeCompound(
+        [
+            cq.Solid.makeBox(10, 3, 4),
+            cq.Solid.makeBox(8, 3, 4, (7, 0, 0)),
+        ]
+    ).exportBin(str(file))
+    rows = [
+        {"name": "A", "id": "1.1", "box": [0, 0, 0, 10, 3, 4]},
+        {"name": "B", "id": "1.2", "box": [7, 0, 0, 15, 3, 4]},
+    ]
+    key = "a" * 64
+    board.save(
+        directory / "index.json",
+        {
+            "sha256": key,
+            "geometry_sha256": board.digest(file),
+            "items": rows,
+        },
+    )
+    pin = Context(
+        project="step-test",
+        placement={
+            "thread": "board_42",
+            "sha": key,
+            "revision": 7,
+            "target": "1.2",
+        },
+    ).placement
+    folder = board.folder(pin.thread)
+    folder.mkdir(parents=True)
+    state = {"sha": key, "source": "sample", "revision": 7, "offsets": {"1.2": [1, 0, 0]}}
+    board.save(folder / "state.json", state)
+    original = (folder / "state.json").read_bytes()
+    result = board.placement_fit(pin, "1.2", "1.1", [3, 0, 0])
+    assert result["before"]["overlap_mm3"] == pytest.approx(24)
+    assert result["after"] == {"overlap_mm3": 0, "gap_mm": 1}
+    (receipt,) = receipts("placement_fit", result)
+    assert receipt["component"] is False
+    assert receipt["placementMove"]["delta"] == [3, 0, 0]
+    assert not any(key in row["value"] for row in receipt["fields"])
+    assert (folder / "state.json").read_bytes() == original
+    for a, b, delta in [("1", "1.2", None), ("1.2", "1.2", None), ("1.2", "1.1", [0, 0, 0])]:
+        with pytest.raises(ValueError):
+            board.placement_fit(pin, a, b, delta)
+    board.save(folder / "state.json", {**state, "revision": 8})
+    with pytest.raises(ValueError, match="changed"):
+        board.placement_fit(pin, "1.2", "1.1")

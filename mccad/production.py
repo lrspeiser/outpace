@@ -9,7 +9,7 @@ from .delivery import BundleRef
 from .packages import verified_manifest
 from .project_parts import json_file, result_parts
 
-LOTS = (1, 100, 100_000)
+LOTS = (1, 10, 100, 100_000)
 SHOP_RATE = 45  # illustrative USD per operator hour
 SCOPE = (
     "Illustrative USD for CAD parts only. One setup, tool and shipment per part per batch. "
@@ -20,7 +20,7 @@ SCOPE = (
 
 class ProductionRequest(BundleRef):
     refresh: bool = False
-    quantity: Literal[1, 100, 100000] | None = None
+    quantity: Literal[1, 10, 100, 100000] | None = None
     occurrence: str | None = None
 
 
@@ -313,6 +313,7 @@ def production_plan(root, manifest, rows):
     model = json_file(root, manifest, "plan.json", {}).get("model", {})
     properties = json_file(root, manifest, "properties.json", {}).get("occurrences", {})
     parts = []
+    defaults = {}
     for row in rows:
         if not row["id"].startswith("part:"):
             continue
@@ -325,6 +326,11 @@ def production_plan(root, manifest, rows):
         density = spec.get("density_kg_m3")
         f = classify(name, density, op)
         options = routes(row, f, grams)
+        method = row.get("method")
+        if method in (None, "unassigned"):
+            method = row.get("suggested_method")
+        if method in ("buy", "stock", "make"):
+            defaults[row["id"]] = "make" if method == "make" else "catalog"
         parts.append(
             {
                 "id": row["id"],
@@ -353,6 +359,10 @@ def production_plan(root, manifest, rows):
             candidates = [
                 (r["lots"][i]["batch"], r["id"]) for r in part["routes"] if r["price"] is not None
             ]
+            preferred = defaults.get(part["id"])
+            if preferred:
+                choices[part["id"]] = preferred
+                candidates = [(c, r) for c, r in candidates if r == preferred]
             if candidates:
                 cost, route = min(candidates)
                 batch += cost
@@ -372,7 +382,7 @@ def production_plan(root, manifest, rows):
         "currency": "USD",
         "amounts": "integer cents",
         "scope": SCOPE,
-        "assumptions": "Family inferred from density, name and operation. Make at $45/h plus 1.5x material. Local processing plus 1.25x material. Overseas at 60% of local processing plus 1.25x material. Tooled cycle plus 1.1x material. Make setup applies separately to each distinct part in a batch. Material uses modeled mass. No slicer data, printer runtime or electricity included. Days are assumed delays to start, excluding production time.",
+        "assumptions": "Use assigned sourcing or current guide choices first. Stock hardware suggestions need a supplier match. Missing prices are excluded. Other options use illustrative cost based on density, name and operation. Make at $45/h plus 1.5x material. Local processing plus 1.25x material. Overseas at 60% of local processing plus 1.25x material. Tooled cycle plus 1.1x material. Make setup applies separately to each distinct part in a batch. Material uses modeled mass. No slicer data, printer runtime or electricity included. Days are assumed delays to start, excluding production time.",
         "parts": parts,
         "totals": totals,
     }

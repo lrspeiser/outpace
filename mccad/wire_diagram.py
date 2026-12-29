@@ -10,7 +10,7 @@ def diagram(report):
     made = [r for r in routes if "blocked" not in r]
     declared = sum(r["mapping"] == "declared" for r in made)
     report["summary"] = (
-        f"{len(made)} of {len(routes)} wires modeled · {declared} declared mappings · {len(report['motion'])} motion studies · review only"
+        f"{len(made)} of {len(routes)} wire sections modeled across {len({r['net'] for r in routes})} nets · {declared} declared mappings · {len(report['motion'])} motion studies · review only"
     )
     rows = []
     for wire in routes:

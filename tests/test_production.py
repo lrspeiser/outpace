@@ -49,8 +49,13 @@ def test_lots_and_missing_cost(sample):
     assert cover["count"] == 2 and cover["grams"] == 20
     assert pivot["family"] == "Metal shaft"
     assert all(r["price"] is None for r in unknown["routes"])
-    assert [t["volume"] for t in plan["totals"]] == [1, 100, 100000]
-    assert [t["choices"]["part:cover"] for t in plan["totals"]] == ["make", "local", "tool"]
+    assert [t["volume"] for t in plan["totals"]] == [1, 10, 100, 100000]
+    assert [t["choices"]["part:cover"] for t in plan["totals"]] == [
+        "make",
+        "local",
+        "local",
+        "tool",
+    ]
     for i, t in enumerate(plan["totals"]):
         assert t["missing"] == 1
         expected = 0
@@ -74,7 +79,7 @@ def test_filter_preserves_assembly_and_rejects_unknown(sample):
     one = project_production(
         ProductionRequest(handle=sample["handle"], occurrence="cover_b", quantity=100)
     )
-    assert one["totals"] == [all_parts["totals"][1]]
+    assert one["totals"] == [all_parts["totals"][2]]
     assert len(one["parts"]) == 1
     assert all(len(r["lots"]) == 1 for r in one["parts"][0]["routes"])
     with pytest.raises(ValueError, match="No matching"):
@@ -103,8 +108,8 @@ def test_saved_offer_pack_rounding_and_currency():
     row = priced_row("part:clip", "Clip", 2, "buy", ["first", "second"], offer)
     catalog = routes(row, None, None)[0]
     assert catalog["id"] == "catalog" and catalog["basis"] == "observed"
-    assert [l["ordered"] for l in catalog["lots"]] == [48, 216, 200016]
-    assert [l["batch"] for l in catalog["lots"]] == [3000, 13500, 12501000]
+    assert [l["ordered"] for l in catalog["lots"]] == [48, 48, 216, 200016]
+    assert [l["batch"] for l in catalog["lots"]] == [3000, 3000, 13500, 12501000]
     assert routes({**row, "currency": "EUR"}, None, None)[0]["price"] is None
     assert routes({**row, "available": False}, None, None)[0]["price"] is None
 
@@ -152,3 +157,56 @@ def test_print_piece_cost_reconciles_to_existing_batches():
         assert each == item["price"]
         for lot in item["lots"]:
             assert item["setup"] + each * lot["ordered"] == lot["batch"]
+
+
+def test_purchase_line_is_not_priced_as_cut_work(sample):
+    from mccad.production import production_plan
+    from mccad.project_parts import stock_hardware, stored_result
+
+    assert stock_hardware("large_m6_washer")
+    assert not stock_hardware("custom_washer")
+    assert not stock_hardware("screw_mount_plate")
+    root, manifest = stored_result(sample["run"])
+    row = priced_row("part:pivot", "Pivot", 2, "buy", ["pivot"])
+    plan = production_plan(root, manifest, [row])
+    for total in plan["totals"]:
+        assert total["choices"][row["id"]] == "catalog"
+        assert total["missing"] == 1 and total["batch"] is None
+    row["method"] = "make"
+    assert all(
+        t["choices"][row["id"]] == "make" for t in production_plan(root, manifest, [row])["totals"]
+    )
+
+
+def test_guide_defaults_pinned_to_version(tmp_path, monkeypatch):
+    from mccad.design_workflow import WorkflowProject, store
+    from mccad.project_parts import sourcing_defaults
+
+    monkeypatch.setenv("MCCAD_OUT", str(tmp_path))
+    monkeypatch.delenv("MCCAD_PROJECTS", raising=False)
+    monkeypatch.delenv("MCCAD_TEAM", raising=False)
+    request = WorkflowProject(project="fresh-design")
+    manifest = {"run": "d" * 32, "revision": "a" * 64}
+    with store(request, write=True) as state:
+        state["make_guides"] = {
+            manifest["run"]: {
+                "revision": manifest["revision"],
+                "brief_version": state["brief_version"],
+                "review_version": state.get("review_version"),
+                "guide": {
+                    "instructions": [
+                        {"items": ["part:brace"], "route": "make"},
+                        {"items": ["part:lever"], "route": "buy"},
+                    ]
+                },
+            }
+        }
+    assert sourcing_defaults(request.project, manifest) == {
+        "part:brace": "make",
+        "part:lever": "buy",
+    }
+    assert not sourcing_defaults(request.project, manifest | {"revision": "b" * 64})
+    assert not sourcing_defaults(request.project, manifest | {"branch": "other"})
+    with store(request, write=True) as state:
+        state["brief_version"] += 1
+    assert not sourcing_defaults(request.project, manifest)

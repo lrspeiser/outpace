@@ -305,7 +305,7 @@ struct ReviewWindow: View {
 
     @ViewBuilder private func panelContents(_ panel: WorkspacePanel) -> some View {
         if workspace.page == .assembly {
-            PlacementPanel(workspace: workspace, panel: panel).id(workspace.assemblyID)
+            PlacementPanel(openWiring:{ visitWork($0,focusTrial:true) },workspace: workspace, panel: panel).id(workspace.assemblyID)
         } else if panel == .simulate {
             VStack(alignment:.leading,spacing:6) {
                 if !reviewingHistory, let studies = chat.history.flowStudies, !studies.isEmpty {
@@ -479,12 +479,20 @@ struct ReviewWindow: View {
         .frame(minWidth: 1040, minHeight: 690)
     }
 
+    // Sourcing instructions can change without a new CAD version. Keep manual
+    // price overrides, but reload the default routes when a guide is published.
+    private var pricingKey: [String] {
+        let run = pricingRun
+        let guide = chat.history.messages.last { $0.guideReady == true && $0.cadRun == run }
+        return [run ?? "", guide?.id ?? ""]
+    }
+
     private var reviewContent: some View {
         reviewLayout
         .task(id: (state.active?.id ?? "") + chat.engineeringRefresh) {
             await engineering.load(state.active?.sample == false ? state.active?.id : nil)
         }
-        .task(id: pricingRun) {
+        .task(id: pricingKey) {
             state.productionContext = { [weak parts] run, key in parts?.snapshot(run,key) }
             await parts.open(pricingRun)
         }
@@ -882,6 +890,8 @@ struct ReviewWindow: View {
                         CanvasTabs(model:"Shared CAD",topic:nil,detail:nil,current:.model) {_ in}
                     }
                     canvasBar
+                    PlacementActions(workspace:workspace, chat:workspace.placementChat,
+                                     open:{ visitWork($0,focusTrial:true) })
                     DesignStudio(measures: measures, workspace: workspace, assembly: true)
                         .id(workspace.storageRevision)
                         .overlay { if workspace.page == .assembly { drawingCanvas } }
@@ -2559,6 +2569,12 @@ struct ReviewWindow: View {
                 return
             }
             state.refresh(followResults:false)
+            if workspace.page == .assembly, link.result.tool == "placement_wiring",
+               (link.result.wiringSource != workspace.placementChat.placement?["sha"] as? String ||
+                (link.result.placementRevision ?? 0) != workspace.placementRevision) {
+                workspace.problem = "This route is for an earlier placement. Open the saved STEP and rerun the layout."
+                return
+            }
             guard ["placement_wiring","wire_assembly"].contains(link.result.tool),
                   let source = link.result.wiringSource,
                   let item = state.options.first(where:{$0.id == run && !$0.sample && $0.revision == source}),

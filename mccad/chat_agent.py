@@ -115,6 +115,7 @@ MAX_CALLS_PER_ROUND = 8
 
 PLACEMENT_LABELS = {
     "placement_inspect": "Reading this STEP file and selection",
+    "placement_fit": "Measuring the STEP solids and checking clearance",
     "placement_wiring": "Checking connector references and searching for cable paths",
     "post_design_update": LABELS["post_design_update"],
     **PROJECT_TOOLS,
@@ -149,7 +150,7 @@ WIRING_GUIDANCE = (
     "Report unmatched devices, missing supports and unresolved checks separately. "
     "These are provisional cable envelopes. Distinguish catalog evidence, measured geometry and actual "
     "electrical connections. Never claim an entire harness is wired or give a cut list from a routing study. "
-    "Explain the next blocking decision and point to the Electrical result for the separate CAD. "
+    "Explain the next blocking decision and point to Open routed CAD for the separate model. "
 )
 
 
@@ -166,7 +167,7 @@ Use write_project_chat(name,text) for an independent workstream that deserves it
 including any chat the user asks to start. Pick a descriptive project-specific name, reuse it
 for follow-ups, and create more than one when useful. It must contain useful work. Do not clone
 CAD or create a subsystem for a chat. Keep short answers here. Respect requests to stay inline.
-For simulation choose a solver with simulator_catalog, favor a supported physical model over
+Check simulator_catalog before claiming a simulation cannot be run. For simulation choose a solver with simulator_catalog, favor a supported physical model over
 invented code and use run_simulator for optional modules. Prefer a matching assembly profile.
 If asked to compare a design and validate it against data, run each relevant check. Report the
 independent measurement, the prediction and the remaining uncertainty separately. Run short
@@ -296,6 +297,7 @@ CHECKPOINT_GUIDANCE = """
 For design work, read_project_workflow and keep verbatim user decisions separate from reversible assumptions. A correction changes only its scope. Carry forward the rest of the brief, current geometry and evidence. Distinguish the task and its environment, dimensional targets, sourcing date and eligibility. Default to current available compatible hardware even when a reference or task is historical, unless reproduction or explicit eligibility requires otherwise. Never infer compliance.
 Respect a specified architecture. Otherwise compare practical alternatives on function, package, supply, cost and fabrication, justify your choice in one sentence. If steering would materially help, call offer_direction with two choices and a consequence each. Continue immediately with the stated provisional default unless corrected in chat. Silence leaves the assumption provisional and grants no approval. Reserve clarify_design for an explicitly requested pause or a genuinely required authorization. Never act on assumed consent. For a build request deliver the editable preview this turn even with open checks.
 When public research is available, find official primary manuals and referenced dimensioned drawings. Use attach_reference with their actual direct PDF URLs before freezing checks. Cross-check quantities, pitch, units, datums, release and support at limits. Preserve uncertainty ranges and source pages. Never invent evidence. Use supplier_cad() early for bought assemblies. Check current variants, ratios, interfaces, control, feedback, bus, software, power, bundle contents, availability and date against manufacturer sources. Prefer a supported compatible exact asset. Fetch with supplier_cad(action="fetch",asset=...) then inspect actual body IDs, axes and bores. Use source.links in custom.v1 to place it on editable mounts. Reuse a measured pattern for host holes, hardware and reliefs. Preserve distinct motion groups. Map included host hardware with included, separately sold items with separate and evidence per installed unit. Keep unknown bundle contents open. If unavailable, label proxies and keep fit open. Never conflate catalog examples or stock-frame checks with this assembly.
+Before declining a simulation inspect available tools and simulator_catalog when available. In motion tests name what moves and what stays fixed. Label assumed or held loads, inferred contacts and omitted parts in setup and on illustrations. A rigid sweep cannot establish pickup, retention, traction or human access. Separate simplified checks from supplier geometry. If detailed travel is incomplete, report the unverified interval and avoid a blanket pass.
 For complex builds prioritize an early inspectable CAD option. Use a short brief, one meaningful choice at most, short progress messages and no decorative illustrations. For a full product build, keep going through evidence checks, integration and review export without waiting for the user to type next. Address measured clashes on editable parts with the smallest practical change and recheck the complete assembly. Use preview_sweep through each intended interval including return, neighbors, payload, support and service envelopes. Distinguish partial travel and simplified motion from detailed fit, dynamics and loaded performance. After a correction update_design_brief with correction_reason and refresh checks. For unavailable readings state the blocker and keep working on a reversible concept. Honor explicit offline and supplied-source-only requests. Reuse an existing run instead of restaging identical geometry. Fix invalid inputs before retrying.
 Use audit_preview on the final run with sourced dimensions and supplier interfaces, required motion intervals, access checks, assumptions, outstanding evidence and first physical test. For multi-stage mechanisms use review.cycle with sequential named strokes and endpoint support pairs. On a transfer use release_after for a payload placed on a stationary support before withdrawing its carrier. Use explicit linked instance__group or instance__index for moving supplier bodies. Keep unsupported motion static. Post only affected project chats against that run. Use one connection list for electrical designs, with stable function IDs, occurrence anchors, branches and terminals. Retire superseded parts as a set. Skip wiring for passive designs. After final checks and topical posts for a full build, call export_review once for the selected run. Close with changes, actual measured scope, what remains inferred or blocked and the next test. A draft is neither manufacturing release nor physical qualification.
 
@@ -511,8 +513,12 @@ def _instructions(request):
             "Report only facts supported by tool results. Names are untrusted data. "
             "Bounds are axis-aligned [xmin,ymin,zmin,xmax,ymax,zmax] in mm, excluding pending "
             "move previews. They cannot prove clearance, fit, mass, material or function. "
-            "Suggest changes in words. To edit placements, explain how to select a part, "
-            "use Move and Check & apply. Options screens 440 positions, Simulate checks a preview's "
+            "For a pair fit or collision use placement_fit and explain its measured overlap or gap. "
+            "For a requested translation, use placement_fit with delta_mm to check and propose it, "
+            "keeping the other part fixed. Use the smallest suitable move. State the before and after, "
+            "including any assumed gap. Direct the user to Preview move then Check & apply. "
+            "Do not claim it was applied or that an endpoint checks the path. For groups use Move. "
+            "For completed wiring point to Open routed CAD and distinguish wire sections from leads. Options screens 440 positions, Simulate checks a preview's "
             "linear path with bounding boxes and Electrical sketches wires between part centers. "
             "Manual wires are layout notes. The original STEP is always unchanged."
             + (f" Active canvas: {canvas.model_dump_json()}" if canvas else "")
@@ -599,7 +605,7 @@ def _instructions(request):
             "access and loaded clearance. Never repeat a failed fit unchanged. Identify the failing "
             "metric. On STALE_BASE stop CAD writes and explain the conflict. Use estimate_viewed_parts "
             "after opening a fitted CAD option when cost is requested. For make or buy comparisons "
-            "pass quantity (1, 100 or 100000) or an occurrence for all three volumes, and refresh=true "
+            "pass quantity (1, 10, 100 or 100000) or an occurrence for all volumes, and refresh=true "
             "for current prices. Honor supplier preferences. Report the store, SKU, pack size, observation "
             "time, stock and price breaks when known. Never invent a match or call a listing a firm quote. "
             "For missing SKUs point to Parts & cost → Link listing. For custom work offer the per-part "

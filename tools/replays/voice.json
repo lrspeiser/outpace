@@ -1,0 +1,476 @@
+{
+  "sim": [
+    {
+      "at": 0.0,
+      "say": "Why does this pottery wheel pedal stop so soon? Would pushing harder help, or should we lower the stop?"
+    },
+    {
+      "at": 9.833,
+      "say": "Ask Outpace to compare both ideas using example dimensions. While it runs the simulation, we'll speed up the wait."
+    },
+    {
+      "at": 24.833,
+      "say": "The replay appears right here in chat. Watch the first two pedals."
+    },
+    {
+      "at": 33.833,
+      "say": "Open the larger view. Now look at the third pedal."
+    },
+    {
+      "at": 38.833,
+      "say": "With the stop lower, it travels fifteen and a half degrees."
+    },
+    {
+      "at": 44.833,
+      "say": "Twice the force just gets us to seven point seven degrees sooner."
+    },
+    {
+      "at": 50.833,
+      "say": "Drag the slider back and compare all three."
+    }
+  ],
+  "fixture": [
+    {
+      "at": 0.0,
+      "say": "These two plates look like they fit. Let's open the original STEP file in Outpace and turn the model for a better look."
+    },
+    {
+      "at": 9.0,
+      "say": "Ask where the plates collide."
+    },
+    {
+      "at": 12.667,
+      "say": "We'll speed up the calculation. Outpace checks the solid parts, even where one hides the other."
+    },
+    {
+      "at": 20.667,
+      "say": "The rear plate actually sits four millimeters inside the front one."
+    },
+    {
+      "at": 25.667,
+      "say": "Ask for a small gap."
+    },
+    {
+      "at": 29.667,
+      "say": "Outpace holds the front plate still and checks a new position for the rear one."
+    },
+    {
+      "at": 38.667,
+      "say": "Moving it four and a half millimeters leaves half a millimeter free."
+    },
+    {
+      "at": 43.667,
+      "say": "Choose Preview Move. The green part shows the proposed position."
+    },
+    {
+      "at": 48.667,
+      "say": "Look down on the joint, then choose Check and Apply."
+    },
+    {
+      "at": 52.667,
+      "say": "Outpace opens the saved file again to verify the gap."
+    },
+    {
+      "at": 59.667,
+      "say": "That checks the final position only."
+    }
+  ],
+  "wiring": [
+    {
+      "at": 0.0,
+      "say": "Take a look at this desk lamp. There's a battery on the base and a light under the shade. How do we connect them?"
+    },
+    {
+      "at": 9.0,
+      "say": "Open the original STEP file and ask Outpace to keep both wires close to the stand, clear of the book."
+    },
+    {
+      "at": 16.917,
+      "say": "We'll speed up the wait. Outpace looks for possible terminals, checks the space around the arm, and adjusts the paths. The tricky part is knowing which model you're looking at. The original lamp stays intact. The proposed wiring opens in a separate copy."
+    },
+    {
+      "at": 39.917,
+      "say": "Here's Open Routed CAD, right beside the model."
+    },
+    {
+      "at": 44.917,
+      "say": "Sensors and Wiring lists the proposal separately from any connections you add yourself."
+    },
+    {
+      "at": 50.917,
+      "say": "Open that copy. The warnings mark joins along each wire."
+    },
+    {
+      "at": 56.917,
+      "say": "Choose Before to see the lamp alone."
+    },
+    {
+      "at": 60.917,
+      "say": "Paths reveals ten sections of wire."
+    },
+    {
+      "at": 64.917,
+      "say": "Follow the return lead by itself."
+    },
+    {
+      "at": 68.917,
+      "say": "Now switch to the supply lead."
+    },
+    {
+      "at": 72.917,
+      "say": "Check the actual pins, strain relief and slack before moving the arm."
+    }
+  ],
+  "daylight": [
+    {
+      "at": 0.0,
+      "say": "Can this lamp dim itself when the sun comes out?"
+    },
+    {
+      "at": 5.833,
+      "say": "Start with the Daylight template. Ask Outpace for the base and controls."
+    },
+    {
+      "at": 12.833,
+      "say": "Six pieces put the board, dial and display in place."
+    },
+    {
+      "at": 17.833,
+      "say": "Now add the arm, shade, light and sensor."
+    },
+    {
+      "at": 21.333,
+      "say": "The template supplies the dimensions and circuit. Outpace checks how the eleven pieces fit."
+    },
+    {
+      "at": 29.333,
+      "say": "Choose Open Wiring and Build Kit in chat."
+    },
+    {
+      "at": 34.333,
+      "say": "Through the shell, follow the green wires to the sensor at the top."
+    },
+    {
+      "at": 40.333,
+      "say": "Set a ninety percent ceiling."
+    },
+    {
+      "at": 44.167,
+      "say": "Ask for a dimming test, a board check in KiCad, and a build kit. We'll speed up the wait."
+    },
+    {
+      "at": 55.167,
+      "say": "Here are the results of the simulation and the board checks."
+    },
+    {
+      "at": 60.167,
+      "say": "Let's open the lamp again."
+    },
+    {
+      "at": 64.167,
+      "say": "The schematic shows where the sensor connects."
+    },
+    {
+      "at": 70.167,
+      "say": "Switch to the board layout to follow the signal across the board."
+    },
+    {
+      "at": 76.167,
+      "say": "Back in the wiring view, try changing the ambient light."
+    },
+    {
+      "at": 82.167,
+      "say": "At night, output reaches ninety percent."
+    },
+    {
+      "at": 86.167,
+      "say": "In sunlight, it drops to five."
+    },
+    {
+      "at": 90.167,
+      "say": "Turn off automatic dimming. The manual limit takes over."
+    },
+    {
+      "at": 95.167,
+      "say": "KiCad checks the electrical rules, board layout and agreement with the schematic."
+    },
+    {
+      "at": 101.167,
+      "say": "In Build, separate the pieces to see where the electronics go."
+    },
+    {
+      "at": 108.167,
+      "say": "The kit includes the files. The hardware still needs a bench test."
+    }
+  ],
+  "chassis": [
+    {
+      "at": 0.0,
+      "say": "Can we fit a battery in the middle of a swerve drive robot, strap it down, and still reach the disconnect?"
+    },
+    {
+      "at": 9.083,
+      "say": "Ask Outpace to build the base and check the braces. We'll speed up the work while it looks up supplier models and fits the four drive modules. This design uses a square frame, twenty-seven inches on a side. The battery sits between the controls, with two straps running underneath. The parts can look close from above. That's why we asked for a clearance check."
+    },
+    {
+      "at": 40.083,
+      "say": "Here the braces clear by about twenty-eight millimeters."
+    },
+    {
+      "at": 45.083,
+      "say": "The drawing beside the model answers the second question."
+    },
+    {
+      "at": 50.083,
+      "say": "Open it to see the approach from the rear."
+    },
+    {
+      "at": 54.083,
+      "say": "Follow the arrow over the bumper."
+    },
+    {
+      "at": 59.083,
+      "say": "The target is the breaker housing. Check the actual switch with a gloved hand."
+    },
+    {
+      "at": 65.083,
+      "say": "Turn the model over to inspect the straps and supports."
+    },
+    {
+      "at": 72.083,
+      "say": "The steering envelope still needs a full rotation check."
+    }
+  ],
+  "motion": [
+    {
+      "at": 0.0,
+      "say": "Could a robot scoop up a tube from the floor without jamming?"
+    },
+    {
+      "at": 6.583,
+      "say": "Ask Outpace to build a pickup arm and show how it moves. We'll speed up the design work. Look for two moments. First, can the tube get under the roller when the arm is open? Then, can the roller push it far enough in?"
+    },
+    {
+      "at": 31.583,
+      "say": "The first design swings through ninety degrees."
+    },
+    {
+      "at": 36.583,
+      "say": "Let's try a shorter swing and check the mounting height."
+    },
+    {
+      "at": 41.25,
+      "say": "Outpace keeps the original and creates a second version. The question is where to take twelve degrees out of the motion. We can start a little lower, or stop a little earlier. Those choices produce very different results."
+    },
+    {
+      "at": 60.25,
+      "say": "Starting lower keeps the same closing position."
+    },
+    {
+      "at": 65.25,
+      "say": "Here's the shorter swing beside the assembly."
+    },
+    {
+      "at": 69.25,
+      "say": "Open the illustration in chat."
+    },
+    {
+      "at": 73.25,
+      "say": "Watch the roller reach the same endpoint. This model assumes the tube doesn't slip."
+    },
+    {
+      "at": 79.25,
+      "say": "Stop early instead, and the roller finishes farther away."
+    },
+    {
+      "at": 85.25,
+      "say": "Now change the pivot height. A different robot could put the arm closer to the floor."
+    },
+    {
+      "at": 93.25,
+      "say": "At two hundred and twenty-five millimeters, the roller blocks the tube before the arm even moves."
+    },
+    {
+      "at": 100.25,
+      "say": "Reset the view. Grip and release still need a physical test."
+    }
+  ],
+  "bom": [
+    {
+      "at": 0.0,
+      "say": "Let's build a small flower press. Two wooden boards, with a bolt and a wing nut at each corner."
+    },
+    {
+      "at": 8.333,
+      "say": "Give Outpace that description and let it choose a size. We'll speed up the wait while it models the parts and checks the fit. Keep an eye on the washers. They're easy to miss when the press is closed."
+    },
+    {
+      "at": 26.333,
+      "say": "Each board measures two hundred ten by one hundred sixty millimeters."
+    },
+    {
+      "at": 31.333,
+      "say": "Now ask what to cut and what to buy for ten presses."
+    },
+    {
+      "at": 37.5,
+      "say": "Outpace counts every piece in the model. Four bolts, four wing nuts and two boards give us ten pieces before we add the washers."
+    },
+    {
+      "at": 50.5,
+      "say": "Leave paper and flowers off the list."
+    },
+    {
+      "at": 55.5,
+      "say": "The visual parts list appears beside the press."
+    },
+    {
+      "at": 60.5,
+      "say": "Enlarge it to compare the two quantities."
+    },
+    {
+      "at": 65.5,
+      "say": "Each bolt gets two washers. That's eighteen pieces per press."
+    },
+    {
+      "at": 70.5,
+      "say": "Parts and Cost treats the hardware as purchases. Prices are still open."
+    },
+    {
+      "at": 76.5,
+      "say": "Ten presses need a hundred and eighty pieces, including eighty washers."
+    },
+    {
+      "at": 82.5,
+      "say": "Let's assemble one."
+    }
+  ],
+  "assembly": [
+    {
+      "at": 0.0,
+      "say": "Stay in the flower press project and ask Outpace to walk you through the assembly."
+    },
+    {
+      "at": 6.75,
+      "say": "Tell it you're new to this. Ask which way each part goes in, how to reach it, and how to tell when it's seated. We'll speed up the planning. Watch how the guide changes the parts in view as you move along."
+    },
+    {
+      "at": 24.75,
+      "say": "Open the twenty-one steps. Start by checking the holes."
+    },
+    {
+      "at": 29.75,
+      "say": "Raise the bottom board so there's room underneath. Put a washer on each bolt before it goes in."
+    },
+    {
+      "at": 39.75,
+      "say": "Feed the bolts up through the corners. Check that each washer sits flat against the wood."
+    },
+    {
+      "at": 48.75,
+      "say": "Try the stack dry first. Lower the second board over the bolts, then add the four upper washers."
+    },
+    {
+      "at": 59.75,
+      "say": "Start each wing nut by hand. Leave some room so the top board can settle evenly."
+    },
+    {
+      "at": 69.75,
+      "say": "Look at the approach from the side. Can your fingers turn the wings?"
+    },
+    {
+      "at": 76.75,
+      "say": "Snug opposite corners a little at a time. Use paper to check whether the grip feels even."
+    },
+    {
+      "at": 85.75,
+      "say": "Review the open check before you build."
+    },
+    {
+      "at": 90.75,
+      "say": "Return to Parts and Cost and refresh."
+    },
+    {
+      "at": 95.75,
+      "say": "The boards are marked Make. The hardware stays on Buy."
+    }
+  ],
+  "lift": [
+    {
+      "at": 0.0,
+      "say": "My folding phone sits too low to charge in the car. Could a small printed bar lift it into place?"
+    },
+    {
+      "at": 7.667,
+      "say": "Start with that problem, even if you don't have a ruler. Ask Outpace to look up the phone and the charging tray. We've shortened the wait. Watch the conversation on the left. The sources and assumptions matter here, because the case and the tray can change the fit."
+    },
+    {
+      "at": 28.667,
+      "say": "Treat the dimensions as a starting point for a test print."
+    },
+    {
+      "at": 33.667,
+      "say": "Let's try one removable bar."
+    },
+    {
+      "at": 38.333,
+      "say": "Outpace models the phone and tray for reference. The little support between them is the only piece we want to print."
+    },
+    {
+      "at": 51.333,
+      "say": "This version lifts the phone sixteen millimeters."
+    },
+    {
+      "at": 56.333,
+      "say": "Is that gap in the middle real?"
+    },
+    {
+      "at": 60.333,
+      "say": "Ask for a measurement without changing the design. The phone rests on both ends, with four millimeters of room in the middle."
+    },
+    {
+      "at": 69.333,
+      "say": "I'd like more room for my finger."
+    },
+    {
+      "at": 74.333,
+      "say": "Go back to Design and open the drawing."
+    },
+    {
+      "at": 79.333,
+      "say": "Choose Mark Up View, then pick a red pen."
+    },
+    {
+      "at": 84.333,
+      "say": "Circle the scoop. Add a note asking for a deeper recess while keeping the phone at the same height."
+    },
+    {
+      "at": 93.333,
+      "say": "Send the drawing with the note."
+    },
+    {
+      "at": 96.333,
+      "say": "Now Outpace has the location and the constraint together. It can lower the floor of the scoop and check that the two ends still support the phone."
+    },
+    {
+      "at": 113.333,
+      "say": "Six millimeters deep. Same lift."
+    },
+    {
+      "at": 117.333,
+      "say": "Ask for a print."
+    },
+    {
+      "at": 119.583,
+      "say": "In Make, check the printer and the part. Here we're using a Bambu Lab P one S."
+    },
+    {
+      "at": 127.583,
+      "say": "Only the bar belongs on the plate."
+    },
+    {
+      "at": 132.583,
+      "say": "Save the centered three M F file. It still needs slicing and a charging test."
+    }
+  ]
+}

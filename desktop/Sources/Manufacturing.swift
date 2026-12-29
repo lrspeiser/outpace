@@ -143,7 +143,7 @@ struct ManufacturingReceipt: Codable, Equatable {
 
 struct ManufacturingFiles: View {
     let receipt: ManufacturingReceipt
-    var studioInstalled = true
+    var studioInstalled = (try? ManufacturingReceipt.studioURL()) != nil
     @State private var error: String?
     @State private var saved: URL?
     @State private var checking = false

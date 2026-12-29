@@ -890,6 +890,22 @@ async function placementAction(board, action, target, settings = {}) {
     });
     return true;
   }
+  if (action === 'suggestedMove') {
+    const {revision, sha, delta} = settings;
+    if (draft || scene.sha !== sha || scene.revision !== revision ||
+        !Array.isArray(delta) || delta.length !== 3 || !delta.every(Number.isFinite)) return false;
+    if (!await placementAction(board, 'part', target)) return false;
+    if (thread !== board || scene.sha !== sha || scene.revision !== revision ||
+        draft || choice?.id !== target) return false;
+    await run(async () => {
+      draft = await call('preview', {token: pick.token, target, delta_mm: delta, ...planePacket()});
+      mode = 'view';
+      ids = null;
+      if (fitted) fit();
+      present();
+    });
+    return !!draft;
+  }
   if (action === 'candidate') {
     const report = placementStudy?.report;
     if (!choice || !report || placementStudy.thread !== board ||

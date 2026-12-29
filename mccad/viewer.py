@@ -105,7 +105,7 @@ def viewer_design_preview(request: DesignPreview) -> dict[str, object]:
 class ViewerProduction(Strict):
     handle: Handle
     occurrence: Instance
-    quantity: Literal[1, 100, 100000]
+    quantity: Literal[1, 10, 100, 100000]
     route: Literal["make", "local", "offshore", "tool", "catalog", "auto"] | None = None
     batch_minor: int | None = Field(default=None, gt=0, le=100_000_000_000)
     cost_mode: Literal["home", "commercial"] | None = None

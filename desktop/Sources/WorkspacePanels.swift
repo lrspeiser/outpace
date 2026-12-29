@@ -174,11 +174,65 @@ extension OutpaceWorkspace {
         placementView?.callAsyncJavaScript("return window.placementAction(threadID, action, target, settings)",
             arguments: ["threadID": thread, "action": action, "target": target, "settings": settings], in: nil, in: .page) { [weak self] result in
                 if case .failure(let failure) = result { self?.problem = failure.localizedDescription }
+                if action == "suggestedMove", case .success(let value) = result, value as? Bool != true {
+                    self?.problem = "The move could not be previewed. Recheck the current STEP and selection."
+                }
             }
     }
 }
 
+/// Only expose actions for the STEP and revision which produced the evidence.
+struct PlacementActions: View {
+    @ObservedObject var workspace: OutpaceWorkspace
+    @ObservedObject var chat: CADChatState
+    let open: (ResultLink) -> Void
+
+    private var latest: CADChatMessage? {
+        chat.history.messages.last {
+            $0.work?.tool == "placement_fit" || $0.work?.wiringRun != nil
+        }
+    }
+
+    var body: some View {
+        if !chat.running, !workspace.drawingMode,
+           !["checking","exporting","reading"].contains(workspace.inspection?.status ?? ""),
+           let message = latest, let result = message.work {
+            if let move = result.placementMove, move.thread == workspace.assemblyID,
+               move.sha == chat.placement?["sha"] as? String,
+               move.revision == workspace.placementRevision, move.delta.count == 3,
+               move.delta.allSatisfy({ $0.isFinite }),
+               !workspace.preview || (workspace.stepView["preview_target"] as? String == move.target &&
+                                      workspace.stepView["preview_delta_mm"] as? [Double] == move.delta) {
+                HStack {
+                    Text(result.summary).lineLimit(1).minimumScaleFactor(0.8)
+                    Spacer()
+                    if workspace.preview {
+                        Button("Check & apply") { workspace.placementAction("apply") }
+                            .buttonStyle(.borderedProminent)
+                    } else {
+                        Button("Preview move") {
+                            workspace.canvasPage = .model
+                            workspace.placementAction("suggestedMove", target:move.target,
+                                settings:["sha":move.sha,"revision":move.revision,"delta":move.delta])
+                        }.buttonStyle(.borderedProminent)
+                    }
+                }.disabled(workspace.busy).padding(.horizontal,10).padding(.vertical,5)
+            } else if result.wiringRun != nil, !workspace.preview,
+                      result.wiringSource == chat.placement?["sha"] as? String,
+                      (result.placementRevision ?? 0) == workspace.placementRevision {
+                HStack {
+                    Text(result.summary).lineLimit(1).help(result.summary)
+                    Spacer()
+                    Button("Open routed CAD") { open(ResultLink(message)) }
+                        .buttonStyle(.borderedProminent)
+                }.disabled(workspace.busy).padding(.horizontal,10).padding(.vertical,5)
+            }
+        }
+    }
+}
+
 struct PlacementPanel: View {
+    let openWiring: (ResultLink) -> Void
     @AppStorage(DisplayUnits.key) private var measures = DisplayUnits.metric
     @ObservedObject var workspace: OutpaceWorkspace
     let panel: WorkspacePanel
@@ -411,8 +465,11 @@ struct PlacementPanel: View {
 
     @ViewBuilder private var electrical: some View {
         Text("Automatic cable layout").font(.subheadline.bold())
-        if workspace.placementChat.history.messages.contains(where:{$0.work?.wiringRun != nil}) {
-            Text("Proposed routes are saved separately. Check terminal locations before cutting wire.")
+        if let message = workspace.placementChat.history.messages.last(where:{$0.work?.wiringRun != nil}) {
+            Button("Open routed CAD") { openWiring(ResultLink(message)) }
+                .buttonStyle(.borderedProminent)
+                .disabled(workspace.preview || workspace.busy || workspace.placementChat.running)
+            Text("The proposed routes are in a separate model. Check terminal locations before cutting wire.")
                 .font(.callout).foregroundStyle(.secondary)
         } else {
             Text("Ask in chat to find connectors or propose routes and tie mounts.")
@@ -447,7 +504,7 @@ struct PlacementPanel: View {
                 .disabled(selected == nil || blocked || workspace.preview)
         }
         Divider()
-        Text("Connections · \(inspection?.wires.count ?? 0)").fontWeight(.medium)
+        Text("Manual connections · \(inspection?.wires.count ?? 0)").fontWeight(.medium)
         ForEach(inspection?.wires ?? []) { wire in
             HStack {
                 Text(wire.name).fontWeight(.semibold)

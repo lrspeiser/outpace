@@ -598,7 +598,8 @@ final class ReviewScene {
         for (key,node) in indexed {
             node.opacity = selected == nil || key == selected ? 1 : 0.09
         }
-        scaleNode?.isHidden = selected != nil
+        movingSelection = selected != nil
+        scaleNode?.isHidden = movingSelection
         guard let selected else {return}
         camera.camera?.usesOrthographicProjection = true
         let aspect=Float((drawingView?.bounds.width ?? 1)/max(drawingView?.bounds.height ?? 1,1))
@@ -682,10 +683,27 @@ final class ReviewScene {
         }
     }
 
+    private var automaticScale = false
+    private var movingSelection = false
+
+    func updateScaleVisibility(in view: SCNView) {
+        guard automaticScale, let scaleNode, let scaleBounds, !movingSelection,
+              view.bounds.width > 0, view.bounds.height > 0 else { return }
+        func projected(_ box: Bounds) -> CGRect {
+            box.corners.reduce(CGRect.null) { rect, corner in
+                let p = view.projectPoint(SCNVector3(corner))
+                return rect.union(CGRect(x: CGFloat(p.x), y: CGFloat(p.y), width: 1, height: 1))
+            }
+        }
+        let covered = projected(total).intersects(projected(scaleBounds))
+        if scaleNode.isHidden != covered { scaleNode.isHidden = covered }
+    }
+
     func setScaleReference(_ reference: ScaleReference,product:Bounds?=nil) {
         scaleNode?.removeFromParentNode()
         scaleNode = nil
         scaleBounds = nil
+        automaticScale = reference == .automatic
         let reference=reference.resolved(for:self,product:product)
         let width:Float, height:Float, halfDepth:Float
         switch reference {

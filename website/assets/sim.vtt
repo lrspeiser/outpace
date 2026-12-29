@@ -1,88 +1,41 @@
 WEBVTT
 
-00:00.360 --> 00:04.803
-Imagine you're at a pottery wheel. This
-pedal controls the speed.
+00:00:00.260 --> 00:00:03.490
+Why does this pottery wheel pedal stop
+so soon?
 
-00:04.818 --> 00:09.099
-You press with your toe, but the pedal hits
-the little orange stop before your
+00:00:03.780 --> 00:00:06.930
+Would pushing harder help, or should we
+lower the stop?
 
-00:09.114 --> 00:15.835
-foot can tilt far enough. Would pushing
-harder help? Or should we move the stop?
+00:00:10.148 --> 00:00:14.338
+Ask Outpace to compare both ideas using
+example dimensions.
 
-00:16.368 --> 00:19.964
-Let's try both ideas before changing the
-hardware. In Outpace,
+00:00:16.568 --> 00:00:19.478
+While it runs the simulation, we'll
+speed up the wait.
 
-00:19.979 --> 00:24.875
-open the three dots beside Projects. Turn on
-Allow verified simulator downloads.
+00:00:25.155 --> 00:00:27.505
+The replay appears right here in chat.
 
-00:24.890 --> 00:27.106
-It's already enabled here.
+00:00:27.635 --> 00:00:29.425
+Watch the first two pedals.
 
-00:27.660 --> 00:29.804
-Click New. Say what your foot feels,
+00:00:34.147 --> 00:00:35.617
+Open the larger view.
 
-00:29.819 --> 00:33.276
-then ask Outpace to simulate both ideas side
-by side.
+00:00:35.747 --> 00:00:37.497
+Now look at the third pedal.
 
-00:33.291 --> 00:37.934
-I don’t have a pedal to measure, so I asked
-for example sizes. Press Return.
+00:00:39.160 --> 00:00:42.710
+With the stop lower, it travels fifteen
+and a half degrees.
 
-00:38.493 --> 00:42.367
-Outpace ran three tests using a physics
-engine called Pymunk.
+00:00:45.291 --> 00:00:49.041
+Twice the force just gets us to seven
+point seven degrees sooner.
 
-00:42.382 --> 00:44.991
-Scroll to the illustration and click
-Enlarge.
-
-00:45.006 --> 00:49.751
-The first pedal is our starting point. The
-middle one gets twice the push.
-
-00:49.766 --> 00:52.807
-On the right, we’ve moved the stop down.
-
-00:53.368 --> 00:57.846
-Drag the slider slowly to the right. Watch
-the middle pedal first.
-
-00:57.861 --> 01:01.236
-It hits its stop sooner, but look at the
-final angles.
-
-01:01.251 --> 01:04.710
-The first two both stop at just over seven
-degrees.
-
-01:05.243 --> 01:07.202
-Now follow the shoe on the right.
-
-01:07.217 --> 01:12.380
-With the lower stop the toe travels twice as
-far. That’s the change I’d prototype.
-
-01:12.395 --> 01:17.328
-On a real pedal we’d still need to check the
-spring, linkage and speed control.
-
-01:17.868 --> 01:24.111
-To see what actually ran, open Pedal travel
-and click Open in Simulation.
-
-01:24.126 --> 01:28.406
-Here’s the harder push. You can check the
-engine, its version,
-
-01:28.421 --> 01:31.355
-the force and the angle at first contact.
-
-01:31.370 --> 01:35.665
-The model only asks when a simple lever
-reaches a stop.
+00:00:51.153 --> 00:00:53.903
+Drag the slider back and compare all
+three.

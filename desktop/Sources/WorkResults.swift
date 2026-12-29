@@ -24,6 +24,13 @@ struct WorkResult: Codable, Equatable {
     var simulationRun:String?
     var wiringRun: String?
     var wiringSource: String?
+    var placementRevision: Int?
+    struct PlacementMove: Codable, Equatable {
+        let thread, sha, target: String
+        let revision: Int
+        let delta: [Double]
+    }
+    var placementMove: PlacementMove?
     struct Conductor: Codable, Equatable {
         let name, start, end, status: String
         let flagged: Bool

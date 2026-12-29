@@ -50,11 +50,15 @@ import CryptoKit
         return nil
     }
     static func inputField(_ root:NSView) -> NSTextView? {
-        if let current=root.window?.firstResponder as? NSTextView,
-           current.accessibilityIdentifier()=="cad-chat-input",!current.isHiddenOrHasHiddenAncestor {return current}
-        guard !root.isHiddenOrHasHiddenAncestor else {return nil}
-        if let field=root as? NSTextView,field.accessibilityIdentifier()=="cad-chat-input" {return field}
-        for child in root.subviews {
+        // Design and imported STEP pages stay mounted together. Hit-test the
+        // visible editor, so a background page never receives the user's text.
+        guard !root.isHiddenOrHasHiddenAncestor, root.alphaValue > 0 else {return nil}
+        if let field=root as? NSTextView,field.accessibilityIdentifier()=="cad-chat-input",
+           let content = field.window?.contentView, !field.visibleRect.isEmpty {
+            let p = NSPoint(x:field.visibleRect.midX,y:field.visibleRect.midY)
+            if content.hitTest(field.convert(p,to:content.superview)) === field { return field }
+        }
+        for child in root.subviews.reversed() {
             if let field=inputField(child) {return field}
         }
         return nil
@@ -176,7 +180,7 @@ import CryptoKit
             }
         }
         func type(_ typing:String,in field:NSTextView) async throws {
-            if task != nil && typing.count < 500 {
+            if (task != nil || ProcessInfo.processInfo.environment["OUTPACE_WINDOW_CAPTURE"] == "1") && typing.count < 500 {
                 for i in stride(from:0,to:typing.count,by:4) {
                     field.insertText(String(typing.dropFirst(i).prefix(4)),replacementRange:NSRange(location:field.string.utf16.count,length:0))
                     try await Task.sleep(nanoseconds:85_000_000)
@@ -185,7 +189,7 @@ import CryptoKit
             try await Task.sleep(nanoseconds:230_000_000)
         }
         func move(to end:NSPoint,in surface:NSView,window:NSWindow) async throws {
-            guard task != nil else {return}
+            guard task != nil || ProcessInfo.processInfo.environment["OUTPACE_WINDOW_CAPTURE"] == "1" else {return}
             let old=location, length=hypot(old.x-end.x,old.y-end.y)
             let frames=Int(min(38,14+length/39))
             for i in 1...frames {
@@ -272,11 +276,20 @@ import CryptoKit
                     try recording.start(output.appendingPathComponent(name),host:host,workspace:workspace)
                 }
             }
-            let target = win.attachedSheet ?? win
+            let lampWindow = NSApp.windows.first { $0.isVisible && $0.title == "Daylight · Auto-dimming lamp" }
+            if input["lamp"] as? Bool == true && lampWindow == nil {
+                print("OUTPACE_REPLY {\"rejected\":\"Lamp window is closed\"}")
+                fflush(stdout)
+                continue
+            }
+            let target = (input["lamp"] as? Bool == true ? lampWindow : nil) ?? win.attachedSheet ?? win
             if let x=input["point_x"] as? Double,let y=input["point_y"] as? Double {
                 try await recording.move(to:NSPoint(x:x,y:y),in:target.contentView ?? host,window:target)
             }
             let surface = target.contentView ?? host
+            if displayed && (input["click_x"] != nil || input["drag"] != nil) {
+                target.makeKey()
+            }
             if let pairs = input["drag"] as? [[Double]] {
                 if (2...180).contains(pairs.count), pairs.allSatisfy({
                     $0.count == 2 && $0[0] >= 0 && $0[1] >= 0 &&
@@ -372,6 +385,7 @@ import CryptoKit
                     fflush(stdout)
                     continue
                 }
+                win.makeFirstResponder(field)
                 try await recording.type(typing,in:field)
             }
             if let key=input["composer_key"] as? String {

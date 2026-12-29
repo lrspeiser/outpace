@@ -1,66 +1,91 @@
 WEBVTT
 
-00:00.360 --> 00:04.919
-This is a side view of a robot picking up a
-hollow tube from the floor.
+00:00:00.260 --> 00:00:03.890
+Could a robot scoop up a tube from the
+floor without jamming?
 
-00:04.934 --> 00:07.404
-The white circle is the end of the tube.
+00:00:07.085 --> 00:00:10.715
+Ask Outpace to build a pickup arm and
+show how it moves.
 
-00:07.419 --> 00:10.028
-The orange roller has to touch it and pull
-it in,
+00:00:12.801 --> 00:00:14.671
+We'll speed up the design work.
 
-00:10.043 --> 00:12.956
-without trapping it against the frame.
+00:00:16.838 --> 00:00:18.268
+Look for two moments.
 
-00:13.434 --> 00:16.749
-Follow the orange wheel as it swings toward
-the circle on the floor.
+00:00:20.394 --> 00:00:24.104
+First, can the tube get under the
+roller when the arm is open?
 
-00:17.080 --> 00:20.104
-A small change in angle changes whether they
-touch.
+00:00:26.271 --> 00:00:29.021
+Then, can the roller push it far enough
+in?
 
-00:20.308 --> 00:23.680
-Once the piece enters, the upper roller has
-to move out of the way.
+00:00:31.891 --> 00:00:34.641
+The first design swings through ninety
+degrees.
 
-00:23.709 --> 00:26.861
-The overlapping outlines show how much room
-it needs.
+00:00:36.883 --> 00:00:39.873
+Let's try a shorter swing and check the
+mounting height.
 
-00:27.006 --> 00:28.396
-Try a shorter swing.
+00:00:41.568 --> 00:00:44.998
+Outpace keeps the original and creates
+a second version.
 
-00:28.411 --> 00:30.588
-Watch where the arm stops this time.
+00:00:45.942 --> 00:00:49.772
+The question is where to take twelve
+degrees out of the motion.
 
-00:30.617 --> 00:32.364
-It still reaches the piece.
+00:00:50.716 --> 00:00:54.106
+We can start a little lower, or stop a
+little earlier.
 
-00:32.393 --> 00:34.408
-We haven't measured how well it grips.
+00:00:55.250 --> 00:00:58.000
+Those choices produce very different
+results.
 
-00:34.472 --> 00:37.217
-Now try the same mechanism on a different
-robot.
+00:01:00.630 --> 00:01:03.460
+Starting lower keeps the same closing
+position.
 
-00:38.163 --> 00:41.199
-Follow the path between the angled guide and
-the opening.
+00:01:05.559 --> 00:01:08.109
+Here's the shorter swing beside the
+assembly.
 
-00:41.530 --> 00:44.102
-There's a gap where the piece loses support.
+00:01:09.564 --> 00:01:11.434
+Open the illustration in chat.
 
-00:44.363 --> 00:47.736
-Swap the other way, and the path runs into
-an axle.
+00:01:13.601 --> 00:01:15.951
+Watch the roller reach the same
+endpoint.
 
-00:48.171 --> 00:50.963
-That's a reason to change the design before
-building.
+00:01:16.241 --> 00:01:18.671
+This model assumes the tube doesn't
+slip.
 
-00:51.491 --> 00:55.537
-A physical test still has to confirm the
-handoff.
+00:01:19.626 --> 00:01:23.576
+Stop early instead, and the roller
+finishes farther away.
+
+00:01:25.601 --> 00:01:27.231
+Now change the pivot height.
+
+00:01:27.441 --> 00:01:30.471
+A different robot could put the arm
+closer to the floor.
+
+00:01:33.521 --> 00:01:37.121
+At two hundred and twenty-five
+millimeters, the roller blocks the tube
+
+00:01:37.121 --> 00:01:39.111
+before the arm even moves.
+
+00:01:40.555 --> 00:01:41.785
+Reset the view.
+
+00:01:41.915 --> 00:01:44.745
+Grip and release still need a physical
+test.

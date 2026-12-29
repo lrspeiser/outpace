@@ -171,7 +171,7 @@ def expand(section, items, plan, prior=None):
     )
 
 
-def snapshot(request, *, read_printer=True):
+def snapshot(request, *, read_printer=True, use_guide=False):
     if os.getenv("MCCAD_TEAM") == "1" or os.getenv("MCCAD_PROJECTS"):
         raise ValueError("Make guides use a local workspace")
     root, manifest = stored_result(request.run)
@@ -182,13 +182,17 @@ def snapshot(request, *, read_printer=True):
         or not manifest.get("revision")
     ):
         raise ValueError("Open a completed CAD preview or saved revision on this branch")
-    bill = result_parts(root, manifest, False)
+    # A previous guide must not lock a replacement guide to its old recommendations.
+    bill = result_parts(root, manifest, False, use_guide=use_guide)
     if bill["project"] != request.project or bill["run"] != request.run:
         raise ValueError("This CAD result belongs to a different project")
     items = [
         {
             k: row[k]
-            for k in ("id", "item", "quantity", "method", "occurrences", "vendor", "sku", "note")
+            for k in (
+                "id", "item", "quantity", "method", "suggested_method",
+                "occurrences", "vendor", "sku", "note",
+            )
             if k in row
         }
         for row in bill["items"]

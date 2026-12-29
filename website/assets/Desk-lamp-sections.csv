@@ -1,0 +1,11 @@
+wire,network,from,to,mapping,model_mm,proposed_extra_mm,review
+wire_001,LED_supply,Battery_pos,post_0_pos,inferred,77.318,0.0,inferred · no motion data
+wire_002,LED_supply,post_0_pos,arm_1_pos,inferred,291.52,0.0,"inferred · geometry, no motion data"
+wire_003,LED_supply,arm_1_pos,arm_2_pos,inferred,176.913,0.0,"inferred · geometry, no motion data"
+wire_004,LED_supply,arm_2_pos,shade_3_pos,inferred,84.972,0.0,"inferred · geometry, no motion data"
+wire_005,LED_supply,shade_3_pos,LED_pos,inferred,47.962,0.0,"inferred · geometry, no motion data"
+wire_006,LED_return,Battery_neg,post_0_neg,inferred,74.37,0.0,inferred · no motion data
+wire_007,LED_return,post_0_neg,arm_1_neg,inferred,266.074,0.0,"inferred · geometry, no motion data"
+wire_008,LED_return,arm_1_neg,arm_2_neg,inferred,164.361,0.0,"inferred · geometry, no motion data"
+wire_009,LED_return,arm_2_neg,shade_3_neg,inferred,83.721,0.0,"inferred · geometry, no motion data"
+wire_010,LED_return,shade_3_neg,LED_neg,inferred,47.962,0.0,"inferred · geometry, no motion data"

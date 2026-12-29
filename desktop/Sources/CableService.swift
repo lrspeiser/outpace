@@ -85,12 +85,32 @@ struct CableTrial {
     }
 }
 
+/// A harness may have measured wire paths without a tie-mount access study.
+private struct WireSchedule: Decodable {
+    struct Section: Decodable {
+        let name: String
+        let net: String?
+        let start_pin, end_pin, mapping: String?
+        let blocked: String?
+    }
+    struct Fit: Decodable {
+        struct Overlap: Decodable { let ids: [String] }
+        let overlaps: [Overlap]
+        let unresolved: [[String]]
+    }
+    let source, summary: String
+    let routes: [Section]
+    let additions: [String:String]
+    let fit: Fit
+}
+
 struct CableServiceRail: View {
     let focusTrial:Bool
     let item:ReviewItem
     @ObservedObject var review:ReviewState
     let back:(()->Void)?
     @State private var study:CableStudy?
+    @State private var schedule: WireSchedule?
     @State private var names:[String:String]=[:]
     @State private var loaded=false
     @State private var chosen:String?
@@ -101,7 +121,7 @@ struct CableServiceRail: View {
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
             if let back { Button("STEP chat",systemImage:"chevron.left",action:back).buttonStyle(.plain) }
-            Text("Cable access").font(.title2.bold())
+            Text(schedule == nil ? "Cable access" : "Routed wiring").font(.title2.bold())
             if let study {
                 Text("Proposed paths • No verified pins").font(.callout).foregroundStyle(.orange)
                 HStack(spacing:5) {
@@ -115,15 +135,28 @@ struct CableServiceRail: View {
                 if let key=chosen, let path=study.service.paths.first(where:{$0.id == key}) {
                     detail(study,path)
                 } else { list(study) }
+            } else if let schedule {
+                wireList(schedule)
             } else if loaded {
-                Text("This review has no saved access check. Its routed CAD is still available.")
+                Text("The route report is unavailable. Reopen the source and check the cable layout.")
                 Spacer()
             } else {ProgressView();Spacer()}
         }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
             .padding(14).task(id:item.id) {
-                guard let bytes=try? item.checkedFile(item.folder.appendingPathComponent("wire-review.json")),
-                      let data=try? JSONDecoder().decode(CableStudy.self,from:bytes), data.source == item.revision
+                study=nil
+                schedule=nil
+                loaded=false
+                mode="Together"
+                guard let bytes=try? item.checkedFile(item.folder.appendingPathComponent("wire-review.json"))
                 else {loaded=true;return}
+                guard let data=try? JSONDecoder().decode(CableStudy.self,from:bytes), data.source == item.revision else {
+                    if let wires=try? JSONDecoder().decode(WireSchedule.self,from:bytes),
+                       wires.source == item.revision, !wires.routes.isEmpty {
+                        schedule=wires
+                    }
+                    loaded=true
+                    return
+                }
                 if let file=try? item.checkedFile(item.folder.appendingPathComponent("edit-tree.json")),
                    let tree=try? JSONDecoder().decode(CableStudy.Tree.self,from:file) {
                     var labels=[String:String]()
@@ -139,6 +172,53 @@ struct CableServiceRail: View {
             .onChange(of:review.model != nil) { _,ready in
                 if ready, let study { start(study) }
             }
+    }
+
+    @ViewBuilder private func wireList(_ data: WireSchedule) -> some View {
+        let nets = Dictionary(grouping:data.routes) { $0.net ?? $0.name }
+        let wires = Set(data.routes.compactMap { data.additions[$0.name] })
+        Text(data.summary).fixedSize(horizontal:false,vertical:true)
+        if data.routes.contains(where:{$0.mapping != "declared"}) {
+            Text("Proposed connections. Confirm pins, polarity and strain relief.")
+                .foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
+        }
+        HStack(spacing:5) {
+            ForEach(["Before","Together","Paths"],id:\.self) { name in
+                Button(name) {
+                    mode=name
+                    let original=Set(review.model?.names ?? []).subtracting(data.additions.values)
+                    review.cableView(item.id,only:name == "Before" ? original : name == "Paths" ? wires : nil,
+                                     focus:name == "Paths" ? wires : [])
+                }.tint(mode == name ? OutpacePalette.teal : .secondary).buttonStyle(.bordered)
+            }
+        }.disabled(wires.isEmpty || review.model == nil)
+        Text("\(data.fit.overlaps.count) static overlaps · \(data.fit.unresolved.count) unresolved pairs")
+            .font(.callout.bold()).fixedSize(horizontal:false,vertical:true)
+        ScrollView {
+            VStack(alignment:.leading,spacing:9) {
+                ForEach(nets.keys.sorted(),id:\.self) { net in
+                    let rows = nets[net] ?? []
+                    let members = Set(rows.compactMap { data.additions[$0.name] })
+                    Button("Isolate " + net) {
+                        mode=net
+                        review.cableView(item.id,only:members,focus:members)
+                    }.disabled(members.isEmpty || review.model == nil)
+                    ForEach(rows.indices,id:\.self) { i in
+                        let wire = rows[i]
+                        Text(wire.name).font(.caption.bold()).foregroundStyle(OutpacePalette.teal)
+                        Text((wire.start_pin ?? "?") + " → " + (wire.end_pin ?? "?"))
+                            .font(.callout).textSelection(.enabled)
+                        if let issue=wire.blocked {Text(issue).foregroundStyle(.orange)}
+                        let hits=data.fit.overlaps.filter { $0.ids.contains(wire.name) }
+                        ForEach(hits.indices,id:\.self) { j in
+                            Text("Overlap · " + hits[j].ids.joined(separator:" × "))
+                                .font(.caption).foregroundStyle(.orange)
+                        }
+                    }
+                    Divider()
+                }
+            }.frame(maxWidth:.infinity,alignment:.leading)
+        }
     }
 
     private func start(_ data:CableStudy) {

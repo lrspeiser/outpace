@@ -49,6 +49,8 @@ def test_advice(question):
         {"text": "How should I test this? No quick answer."},
         {"text": "How should we test the circled part?"},
         {"text": "Move the part 2 mm"},
+        {"text": "How should I test this? Can you simulate it and show the motion?"},
+        {"text": "Which design should I choose? Please run both tests."},
         {"text": "Generate and save a visual Assembly guide showing what to buy."},
         {"text": "How should I test this? One sentence."},
     ],
@@ -71,7 +73,16 @@ def test_only_current_text():
 
 
 @pytest.mark.parametrize(
-    "answer", ["SKIP", "I'll check that.", "See https://invalid.example", "x" * 361, None]
+    "answer",
+    [
+        "SKIP",
+        "I can’t simulate it here.",
+        "Simulation is unavailable.",
+        "I'll check that.",
+        "See https://invalid.example",
+        "x" * 361,
+        None,
+    ],
 )
 def test_skip_empty_or_unhelpful(monkeypatch, tmp_path, answer):
     async def stub(*args):

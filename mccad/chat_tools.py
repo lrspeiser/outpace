@@ -355,6 +355,16 @@ def profile(path: Path):
             return inspect_placement(pin, cursor, search)
 
         @server.tool()
+        def placement_fit(
+            moving_id: str, fixed_id: str,
+            delta_mm: Annotated[list[float], Field(min_length=3, max_length=3)] | None = None,
+        ) -> dict[str, object]:
+            """Measure overlap volume and gap of two STEP occurrence IDs. Optional XYZ displacement in mm checks an endpoint and offers a reversible preview. Does not apply edits or check a path."""
+            from .studio.board import placement_fit as measure_pair
+
+            return measure_pair(pin, moving_id, fixed_id, delta_mm)
+
+        @server.tool()
         def placement_wiring(request: LayoutOptions) -> dict[str, object]:
             """Survey the pinned STEP and check public connector references. Use harness to publish a pin schematic, individual wires and travel checks. Build estimates cable envelopes and pads. The input is unchanged."""
             from .electrical import wire_placement
@@ -1012,18 +1022,29 @@ def profile(path: Path):
         ) -> dict[str, object]:
             """Verify a visible checkpoint or option by run ID on its signed STEP. Supply detailed=true or an instance__index or instance__group moving ID for supplier detail. Detailed checks return an audit_run with reached poses, not a motion_run. In setup, explain where this assembly is, what moves and why, and any deliberate fault or omitted parts. Use a frame with slide or hinge. For a nested slide add secondary_frame and extra_travel_mm. Name only known plane or coaxial mates. For a slide departing or reaching a physical stop, set the contact normal x/y/z and endpoint start/end. Retain the actual full stroke. A blocked witness is a sampled failure, not necessarily the earliest impact."""
             from .review_export import PreviewMotion, motion_receipt, project_chat_motion
+            from .travel import Hinge
 
+            joint = motion.joint
+            turn = isinstance(joint, Hinge)
+            travel = joint.travel_deg if turn else joint.travel_mm
+            moving = motion.frame or ", ".join(motion.moving)
+            if motion.secondary_frame:
+                moving += f" + {motion.secondary_frame} ({motion.extra_travel_mm:g} mm extra)"
+            scope = {
+                "moving_group": moving,
+                "requested_travel": f"{travel:g} {'deg' if turn else 'mm'}",
+                "limits": "Prescribed rigid motion. Any attached load is held. Grip, retention and human reach are untested.",
+            }
+            if setup.strip():
+                scope["test_setup"] = setup.strip()
             ids = motion.moving + [k for mate in motion.contacts for k in (mate.first, mate.second)]
             if detailed or any("__" in k for k in ids):
                 from .chat_iterations import ChatPreview, project_chat_preview
                 from .design_evidence import Audit
                 from .operation_cycle import Stage
-                from .travel import Hinge
 
                 record = project_chat_preview(ChatPreview(**project.model_dump(), run=run))
                 if "linked.json" in record["preview"]["sha256"]:
-                    joint = motion.joint
-                    travel = joint.travel_deg if isinstance(joint, Hinge) else joint.travel_mm
                     stage = Stage(
                         name=setup.strip()[:80] or "Supplier motion", motion=motion, required=travel
                     )
@@ -1032,9 +1053,7 @@ def profile(path: Path):
                     result["summary"] = (
                         f"Supplier scene · {move['status']} · {travel:g} {move['unit']}"
                     )
-                    if setup.strip():
-                        result["test_setup"] = setup.strip()
-                    return result
+                    return {**scope, "geometry": "Detailed supplier scene", **result}
                 if detailed:
                     raise ValueError(
                         "No supplier detail on this preview. Use a native motion or choose a linked version."
@@ -1047,8 +1066,7 @@ def profile(path: Path):
                 )
             )
 
-            if setup.strip():
-                result["test_setup"] = setup.strip()
+            result.update(scope, geometry="Nominal STEP")
             index = outputs() / "review-index" / run
             index.mkdir(parents=True, exist_ok=True)
             save(index, "motion-" + result["motion_run"] + ".json", result)
@@ -1572,7 +1590,7 @@ def profile(path: Path):
     @server.tool()
     def estimate_viewed_parts(
         run: Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")] | None = None,
-        quantity: Literal[1, 100, 100000] | None = None,
+        quantity: Literal[1, 10, 100, 100000] | None = None,
         occurrence: str | None = None,
         refresh: bool | None = None,
     ) -> dict[str, object]:

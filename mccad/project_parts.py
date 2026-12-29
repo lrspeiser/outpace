@@ -166,7 +166,73 @@ def desktop_parts(request):
     return answer
 
 
-def result_parts(root, manifest, refresh):
+def sourcing_defaults(project, manifest):
+    """Only published, current instructions can set defaults for unassigned lines."""
+    import os
+
+    if (
+        not project
+        or not manifest.get("revision")
+        or os.getenv("MCCAD_TEAM") == "1"
+        or os.getenv("MCCAD_PROJECTS")
+        or not (outputs() / "workflows.sqlite").exists()
+    ):
+        return {}
+    from .design_workflow import WorkflowProject, store
+
+    request = WorkflowProject(project=project, branch=manifest.get("branch", "main"))
+    with store(request) as state:
+        record = state.get("make_guides", {}).get(manifest["run"])
+        if (
+            not record
+            or record.get("revision") != manifest["revision"]
+            or any(record.get(k) != state.get(k) for k in ("brief_version", "review_version"))
+        ):
+            return {}
+        return {
+            key: row["route"]
+            for row in record["guide"]["instructions"]
+            for key in row["items"]
+            if row["route"] in ("buy", "stock", "make")
+        }
+
+
+def stock_hardware(name):
+    # A suggestion only, never a SKU or a price. Exclude tools and custom parts.
+    words = re.findall("[a-z]+", name.lower())
+    if set(words) & {
+        "custom",
+        "printed",
+        "machined",
+        "tool",
+        "holder",
+        "mount",
+        "plate",
+        "jig",
+        "fixture",
+        "pocket",
+        "hole",
+        "boss",
+    }:
+        return False
+    return bool(
+        set(words)
+        & {
+            "washer",
+            "washers",
+            "nut",
+            "nuts",
+            "wingnut",
+            "bolt",
+            "bolts",
+            "screw",
+            "screws",
+            "circlip",
+        }
+    )
+
+
+def result_parts(root, manifest, refresh, *, use_guide=True):
     provenance = json_file(root, manifest, "provenance.json", {})
     project = provenance.get("project") or manifest.get("project")
     assignments = procurement(root, manifest, project)
@@ -190,6 +256,7 @@ def result_parts(root, manifest, refresh):
             members[occurrence["ref"]].append(occurrence["id"])
     rows = []
     locks = assignments.get("parts", {})
+    defaults = sourcing_defaults(project, manifest) if use_guide else {}
     makes = (
         {
             entry["part"]
@@ -214,6 +281,12 @@ def result_parts(root, manifest, refresh):
             occurrences,
             assignment.get("offer") if fit else None,
         )
+        if method == "unassigned" and row["id"] in defaults:
+            row["method"] = defaults[row["id"]]
+            row["note"] = "From the saved assembly guide. Confirm sourcing and fit."
+        elif method == "unassigned" and stock_hardware(part):
+            row["suggested_method"] = "buy"
+            row["note"] = "Likely stock hardware. Confirm dimensions and supplier before buying."
         if not fit:
             row["note"] = "Recheck the sourcing assignment after the geometry change."
         rows.append(row)

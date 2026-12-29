@@ -74,7 +74,7 @@ struct PartsLine: Identifiable {
 // on the display name, guess material, or manufacture a price.
 extension ProductionPlan {
     static func imported(_ run:String, instances:[PlacementInfo.Part]) -> Self {
-        let volumes = [1,100,100000]
+        let volumes = [1,10,100,100000]
         let lots = volumes.map{ Lot(volume:$0,required:$0,ordered:$0,batch:nil) }
         func option(_ id:String,_ title:String,_ check:String) -> Route {
             Route(piece_cost:nil,id:id,title:title,sketch:"",change:check,basis:"Needs review",

@@ -1,105 +1,97 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:02.560
-Start a new project in Outpace.
+00:00:00.260 --> 00:00:03.385
+Can this lamp dim itself when the sun
+comes out?
 
-00:00:02.640 --> 00:00:05.350
-In the Design chat, send this message.
+00:00:06.438 --> 00:00:08.428
+Start with the Daylight template.
 
-00:00:05.440 --> 00:00:07.580
-Use the Daylight lamp template.
+00:00:08.518 --> 00:00:11.028
+Ask Outpace for the base and controls.
 
-00:00:07.700 --> 00:00:10.880
-Build the base with the board, dial and display.
+00:00:13.251 --> 00:00:17.001
+Six pieces put the board, dial and
+display in place.
 
-00:00:11.010 --> 00:00:13.790
-The template supplies the circuit and the dimensions.
+00:00:18.102 --> 00:00:21.492
+Now add the arm, shade, light and
+sensor.
 
-00:00:13.880 --> 00:00:17.490
-Outpace builds the base and checks
-how those six parts fit.
+00:00:21.622 --> 00:00:24.332
+The template supplies the dimensions
+and circuit.
 
-00:00:17.590 --> 00:00:20.050
-The opening on the left is for the display.
+00:00:24.422 --> 00:00:27.052
+Outpace checks how the eleven pieces
+fit.
 
-00:00:20.170 --> 00:00:21.800
-In the same chat, type,
+00:00:29.741 --> 00:00:32.931
+Choose Open Wiring and Build Kit in
+chat.
 
-00:00:21.900 --> 00:00:26.410
-Add the hollow arm, shade, LED and top sensor.
+00:00:34.703 --> 00:00:38.533
+Through the shell, follow the green
+wires to the sensor at the top.
 
-00:00:26.510 --> 00:00:28.600
-Show me the wiring.
+00:00:40.736 --> 00:00:42.806
+Set a ninety percent ceiling.
 
-00:00:30.250 --> 00:00:32.100
-Now we have eleven parts.
+00:00:44.487 --> 00:00:48.087
+Ask for a dimming test, a board check
+in KiCad, and
 
-00:00:32.170 --> 00:00:34.810
-Click Open wiring & build kit.
+00:00:48.087 --> 00:00:49.087
+a build kit.
 
-00:00:34.910 --> 00:00:36.490
-Toggle Ghost shell.
+00:00:51.227 --> 00:00:52.457
+We'll speed up the wait.
 
-00:00:36.590 --> 00:00:39.380
-Watch the outline of the shade. It stays put.
+00:00:55.478 --> 00:00:58.468
+Here are the results of the simulation
+and the board checks.
 
-00:00:39.470 --> 00:00:42.250
-The green wires run up the arm to the sensor.
+00:01:00.438 --> 00:01:01.948
+Let's open the lamp again.
 
-00:00:42.340 --> 00:00:44.410
-The gold pair powers the light.
+00:01:04.483 --> 00:01:07.113
+The schematic shows where the sensor
+connects.
 
-00:00:44.510 --> 00:00:45.700
-Close that window.
+00:01:10.481 --> 00:01:14.071
+Switch to the board layout to follow
+the signal across the board.
 
-00:00:45.730 --> 00:00:47.430
-Send one last message.
+00:01:16.539 --> 00:01:19.969
+Back in the wiring view, try changing
+the ambient light.
 
-00:00:47.530 --> 00:00:49.800
-Test auto-dimming at 90%,
+00:01:22.501 --> 00:01:25.091
+At night, output reaches ninety
+percent.
 
-00:00:49.860 --> 00:00:53.300
-check the board in KiCad
-and prepare the build kit.
+00:01:26.501 --> 00:01:28.691
+In sunlight, it drops to five.
 
-00:00:54.520 --> 00:00:58.450
-With KiCad installed, Outpace checks
-the schematic and the board,
+00:01:30.451 --> 00:01:32.401
+Turn off automatic dimming.
 
-00:00:58.540 --> 00:01:00.940
-then reads back the fabrication files.
+00:01:32.451 --> 00:01:34.161
+The manual limit takes over.
 
-00:01:01.040 --> 00:01:05.150
-Here, all 29 holes and 45 traces match.
+00:01:35.452 --> 00:01:39.132
+KiCad checks the electrical rules,
+board layout and agreement
 
-00:01:05.230 --> 00:01:06.990
-Open the wiring view again.
+00:01:39.132 --> 00:01:40.202
+with the schematic.
 
-00:01:07.080 --> 00:01:10.990
-Click Night, Office, then Sunlight.
+00:01:41.441 --> 00:01:45.391
+In Build, separate the pieces to see
+where the electronics go.
 
-00:01:11.660 --> 00:01:16.320
-The simulated output drops from 90%,
-to 53, to 5.
+00:01:48.481 --> 00:01:50.441
+The kit includes the files.
 
-00:01:16.450 --> 00:01:19.640
-Turn off Auto-dim,
-and it goes right back to 90.
-
-00:01:19.720 --> 00:01:22.760
-In the schematic, find the light sensor.
-
-00:01:23.720 --> 00:01:26.910
-On the board, select LIGHT to follow its signal.
-
-00:01:27.000 --> 00:01:29.940
-Under Build, separate the parts.
-
-00:01:30.810 --> 00:01:33.380
-Download the kit for the five printable pieces,
-
-00:01:33.460 --> 00:01:36.170
-board files, firmware and shopping list.
-
-00:01:36.260 --> 00:01:38.530
-The next test is a physical prototype.
+00:01:50.441 --> 00:01:52.671
+The hardware still needs a bench test.

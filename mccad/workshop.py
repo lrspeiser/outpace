@@ -234,7 +234,7 @@ def centered_plate(run, revision, machine, meshes, export):
             "run": run,
             "revision": revision,
             "process": "print",
-            "label": f"{machine.name} · {len(objects)} pieces · centered",
+            "label": f"{machine.name} · {len(objects)} {'piece' if len(objects) == 1 else 'pieces'} · centered",
             "warning": "Unsliced. Check the actual machine, clearances, material and supports in your slicer.",
             "files": [{"filename": file.name, "sha256": sha(file), "bytes": file.stat().st_size}],
         }

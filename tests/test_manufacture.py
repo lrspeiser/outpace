@@ -82,6 +82,22 @@ def test_print_and_bom_without_any_printer(assembly):
     assert [i["Quantity"] for i in csv.DictReader((files / "BOM.csv").open())] == ["2", "1", "1"]
 
 
+def test_assembly_csv_keeps_saved_routes_and_distinguishes_suggestions(assembly, monkeypatch):
+    export, _ = assembly
+    monkeypatch.setattr(
+        "mccad.project_parts.sourcing_defaults",
+        lambda project, manifest: {"part:arm": "make", "part:channel": "buy"},
+    )
+    monkeypatch.setattr("mccad.project_parts.stock_hardware", lambda name: name == "sample")
+    _, folder = export("bom", None)
+    with (folder / "BOM.csv").open() as stream:
+        assert {r["Part Number"]: r["Description"] for r in csv.DictReader(stream)} == {
+            "arm": "make",
+            "channel": "buy",
+            "sample": "buy (suggested, verify)",
+        }
+
+
 @pytest.mark.parametrize("mode", ["mill", "lathe", "mold", "supplier"])
 def test_quote_and_machine_drawings(assembly, mode):
     export, _ = assembly
@@ -210,7 +226,7 @@ def test_agent_scope_and_receipt(assembly, tmp_path):
     length = 2 * (40 + 21) - 16 + math.pi * (4 + 6)
     assert measured["cut_length_mm"] == pytest.approx(length)
     lots = result["cutting_scenario"]["lots"]
-    assert [lot["pieces"] for lot in lots] == [2, 200, 200000]
+    assert [lot["pieces"] for lot in lots] == [2, 20, 200, 200000]
     for lot in lots:
         expected = 15 + lot["pieces"] * (840 * 80 / 1e6 + length * 2 / 1000 + 0.5 + 0.1)
         assert lot["batch_usd"] == pytest.approx(expected, abs=0.01)

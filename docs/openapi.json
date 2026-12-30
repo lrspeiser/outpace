@@ -12518,6 +12518,47 @@
         "title": "Bore",
         "type": "object"
       },
+      "BorePattern": {
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "pattern": "^[a-z][a-z0-9_]{0,47}$",
+            "title": "Host",
+            "type": "string"
+          },
+          "body": {
+            "exclusiveMaximum": 1024,
+            "minimum": 0,
+            "title": "Body",
+            "type": "integer"
+          },
+          "cylinders": {
+            "items": {
+              "exclusiveMaximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 128,
+            "minItems": 1,
+            "title": "Cylinders",
+            "type": "array"
+          },
+          "clearance_diameter_mm": {
+            "exclusiveMinimum": 0,
+            "maximum": 250,
+            "title": "Clearance Diameter Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "host",
+          "body",
+          "cylinders",
+          "clearance_diameter_mm"
+        ],
+        "title": "BorePattern",
+        "type": "object"
+      },
       "BranchList": {
         "additionalProperties": false,
         "properties": {
@@ -14838,6 +14879,16 @@
       "Custom": {
         "additionalProperties": false,
         "properties": {
+          "links": {
+            "maxProperties": 32,
+            "patternProperties": {
+              "^[a-z][a-z0-9_]{0,47}$": {
+                "$ref": "#/components/schemas/mccad__supplier_library__Mount"
+              }
+            },
+            "title": "Links",
+            "type": "object"
+          },
           "study_pose": {
             "anyOf": [
               {
@@ -17447,6 +17498,21 @@
             "const": "fixture",
             "title": "Kind",
             "type": "string"
+          },
+          "pose": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Required study_pose for a movable reference. Omit only for invariant dimensions.",
+            "title": "Pose"
           },
           "label": {
             "maxLength": 160,
@@ -25412,6 +25478,23 @@
             "title": "Reproject",
             "type": "boolean"
           },
+          "delta_mm": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Delta Mm"
+          },
           "stroke": {
             "items": {
               "items": {
@@ -26348,6 +26431,10 @@
                   "make",
                   "history"
                 ],
+                "type": "string"
+              },
+              {
+                "pattern": "^custom-[a-f0-9]{32}$",
                 "type": "string"
               },
               {
@@ -30416,6 +30503,67 @@
         "title": "SelectMaterial",
         "type": "object"
       },
+      "SeparateItem": {
+        "additionalProperties": false,
+        "description": "A sales unit in the manufacturer's assembly that is sold separately.",
+        "properties": {
+          "vendor": {
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Vendor",
+            "type": "string"
+          },
+          "sku": {
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Sku",
+            "type": "string"
+          },
+          "item": {
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Item",
+            "type": "string"
+          },
+          "quantity": {
+            "maximum": 1000,
+            "minimum": 1,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "bodies": {
+            "items": {
+              "exclusiveMaximum": 1024,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 1024,
+            "title": "Bodies",
+            "type": "array"
+          },
+          "source": {
+            "maxLength": 1800,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "observed": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "title": "Observed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor",
+          "sku",
+          "item",
+          "quantity",
+          "source",
+          "observed"
+        ],
+        "title": "SeparateItem",
+        "type": "object"
+      },
       "Service": {
         "additionalProperties": false,
         "properties": {
@@ -30721,12 +30869,15 @@
               "inbox",
               "join",
               "status",
+              "review_conflict",
               "approve",
               "revoke",
               "revoke_device",
               "sync",
               "offer",
               "resolve",
+              "merge_preview",
+              "merge_apply",
               "automatic",
               "disconnect"
             ],
@@ -30830,6 +30981,41 @@
             "default": null,
             "title": "Revision"
           },
+          "scope": {
+            "default": "cad",
+            "enum": [
+              "cad",
+              "workspace"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "local_marker": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Local Marker"
+          },
+          "remote_marker": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Remote Marker"
+          },
           "enabled": {
             "anyOf": [
               {
@@ -30894,6 +31080,57 @@
             "default": false,
             "title": "Render",
             "type": "boolean"
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Account Id"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}\\.[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Preview"
+          },
+          "merged_revision": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Merged Revision"
+          },
+          "resolutions": {
+            "additionalProperties": {
+              "enum": [
+                "target",
+                "source"
+              ],
+              "type": "string"
+            },
+            "maxProperties": 128,
+            "title": "Resolutions",
+            "type": "object"
           }
         },
         "required": [
@@ -37895,6 +38132,124 @@
         "title": "Anchor",
         "type": "object"
       },
+      "mccad__supplier_library__Mount": {
+        "additionalProperties": false,
+        "description": "One read-only instance in a named native frame. Distances are mm.",
+        "properties": {
+          "sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "frame": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{0,47}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Frame"
+          },
+          "origin": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Origin",
+            "type": "array"
+          },
+          "axis": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Axis",
+            "type": "array"
+          },
+          "degrees": {
+            "default": 0,
+            "maximum": 360,
+            "minimum": -360,
+            "title": "Degrees",
+            "type": "number"
+          },
+          "replaces": {
+            "items": {
+              "pattern": "^[a-z][a-z0-9_]{0,47}$",
+              "type": "string"
+            },
+            "maxItems": 256,
+            "title": "Replaces",
+            "type": "array"
+          },
+          "groups": {
+            "maxProperties": 32,
+            "patternProperties": {
+              "^[a-z][a-z0-9_]{0,47}$": {
+                "items": {
+                  "exclusiveMaximum": 1024,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            },
+            "title": "Groups",
+            "type": "object"
+          },
+          "drill": {
+            "items": {
+              "$ref": "#/components/schemas/BorePattern"
+            },
+            "maxItems": 64,
+            "title": "Drill",
+            "type": "array"
+          },
+          "threads": {
+            "description": "Host fastener occurrence to tapped body index. Requires measured coaxial engagement.",
+            "maxProperties": 128,
+            "patternProperties": {
+              "^[a-z][a-z0-9_]{0,47}$": {
+                "exclusiveMaximum": 1024,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "title": "Threads",
+            "type": "object"
+          },
+          "separate": {
+            "description": "Documented separately purchased items, per installed unit. Assign only confirmed body indices.",
+            "items": {
+              "$ref": "#/components/schemas/SeparateItem"
+            },
+            "maxItems": 64,
+            "title": "Separate",
+            "type": "array"
+          },
+          "included": {
+            "description": "Host occurrences included in this sales unit",
+            "items": {
+              "pattern": "^[a-z][a-z0-9_]{0,47}$",
+              "type": "string"
+            },
+            "maxItems": 128,
+            "title": "Included",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sha256"
+        ],
+        "title": "Mount",
+        "type": "object"
+      },
       "mccad__swerve_brief__Payload": {
         "additionalProperties": false,
         "properties": {
@@ -38185,6 +38540,23 @@
             ],
             "title": "Normal",
             "type": "string"
+          },
+          "endpoint": {
+            "anyOf": [
+              {
+                "enum": [
+                  "start",
+                  "end"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "For a slide leaving or approaching a stop along a plane normal. The requested endpoint must touch and the rest of the stroke must separate.",
+            "title": "Endpoint"
           },
           "min_gap_mm": {
             "default": 0,

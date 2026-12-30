@@ -26,7 +26,8 @@ def test_session(tmp_path, monkeypatch):
                 "agent_session_start",
                 {"project": "plate", "brief": "80 x 45 x 8 plate with a 6 mm hole"},
             )
-            assert set(data["tools"]) == set(LABELS)
+            # The plate session must never offer tools specific to the lamp template.
+            assert set(data["tools"]) == set(LABELS) - {"daylight_lamp"}
 
             async def tool(name, args=None):
                 return await call(

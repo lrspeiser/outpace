@@ -57,7 +57,12 @@ def test_manual_link_exact_match_and_quantity_tiers(desktop, monkeypatch):
     store_prices.refresh_rows(items, "abc", None)
     read.assert_called_once_with("https://www.adafruit.com/api/products/1893")
     assert items[1]["unit_minor"] == 896
-    assert [x["batch"] for x in routes(items[0], None, None)[0]["lots"]] == [995, 79600, 79600000]
+    assert [(x["volume"], x["batch"]) for x in routes(items[0], None, None)[0]["lots"]] == [
+        (1, 995),
+        (10, 8960),
+        (100, 79600),
+        (100_000, 79_600_000),
+    ]
     other = row(None, None)
     store_prices.refresh_rows([other], "different-version", None)
     assert other["sku"] is None

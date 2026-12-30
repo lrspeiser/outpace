@@ -185,6 +185,8 @@ def user_server(source, root):
             write(root / "features.json", flags)
             subprocess.run(
                 [sys.executable, "-P", "-m", "mccad.goal_sections", str(base), str(root)],
+                # Resolve the same engine even when safe-path mode excludes the working directory.
+                env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])},
                 timeout=90,
                 check=True,
                 stdout=subprocess.DEVNULL,

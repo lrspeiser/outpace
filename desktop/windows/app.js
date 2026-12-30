@@ -1,3 +1,4 @@
+import { guideDrawings } from './guide.js';
 import { viewer } from './view.js';
 const $ = (id) => document.getElementById(id),
   bridge = window.chrome.webview;
@@ -1509,6 +1510,125 @@ async function purchasing(p, refresh = false) {
   );
   if (result.production) details(p, 'Production plan', result.production);
 }
+function manual(parent, data) {
+  const { guide, illustrations: pages } = data,
+    steps = guide.steps;
+  const draw = guideDrawings(gpu.guideParts());
+  const book = el(parent, 'div', null, 'manual');
+  const rail = el(book, 'div', null, 'stepRail');
+  rail.setAttribute('role', 'group');
+  rail.setAttribute('aria-label', 'Build steps');
+  const page = el(book, 'div', null, 'stepPage');
+  const controls = row(page);
+  const position = el(controls, 'strong', null, 'grow');
+  position.setAttribute('aria-live', 'polite');
+  let index = 0;
+  const prev = btn(controls, 'Previous', () => select(index - 1));
+  const next = btn(controls, 'Next', () => select(index + 1), 'accent');
+  const content = el(page, 'div');
+  function picture(parent, spec, label, cls, w, h) {
+    const canvas = el(parent, 'canvas', null, cls);
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', label);
+    try {
+      if (draw(canvas, spec, w, h)) return canvas;
+    } catch (e) {
+      console.warn('Guide drawing', e);
+    }
+    canvas.remove();
+    if (cls === 'stepDrawing')
+      el(
+        parent,
+        'p',
+        spec.visible.length
+          ? 'Drawing unavailable for these parts.'
+          : 'This step has no modeled parts.',
+      );
+  }
+  function select(i) {
+    if (i < 0 || i >= steps.length) return;
+    rail.children[index].removeAttribute('aria-current');
+    index = i;
+    const tab = rail.children[i];
+    tab.setAttribute('aria-current', 'step');
+    const a = rail.getBoundingClientRect(),
+      b = tab.getBoundingClientRect();
+    if (b.bottom > a.bottom || b.top < a.top)
+      rail.scrollTop += b.top - a.top - (a.height - b.height) / 2;
+    if (b.right > a.right || b.left < a.left) rail.scrollLeft += b.left - a.left;
+    prev.disabled = i === 0;
+    next.disabled = i === steps.length - 1;
+    const step = steps[i],
+      spec = pages[i];
+    position.textContent = 'Step ' + (i + 1) + ' of ' + steps.length;
+    content.replaceChildren();
+    el(content, 'h2', step.title);
+    const diagram = el(content, 'div', null, 'stepDiagram');
+    const drawing = el(diagram, 'div', null, 'stepArt');
+    const kit = el(diagram, 'div', null, 'stepKit');
+    for (const item of data.items) {
+      if (!step.items.includes(item.id)) continue;
+      const ids = item.occurrences.filter((id) => spec.visible.includes(id));
+      if (item.occurrences.length && !ids.length) continue;
+      const fresh = ids.filter((id) => spec.added.includes(id));
+      const part = el(kit, 'div', null, 'stepPart');
+      if (ids.length)
+        picture(
+          part,
+          { visible: [fresh[0] || ids[0]], added: fresh.slice(0, 1) },
+          item.item,
+          'partDrawing',
+          144,
+          108,
+        );
+      const label = el(part, 'div');
+      el(label, 'b', (ids.length || item.quantity) + ' × ' + item.item);
+      if (fresh.length)
+        el(label, 'small', (spec.specified ? 'Add ' : 'New in view · ') + fresh.length);
+    }
+    function illustrate(separate) {
+      drawing.replaceChildren();
+      const image = picture(
+        drawing,
+        separate ? spec : { ...spec, insert_from: null },
+        step.title,
+        'stepDrawing',
+        1120,
+        640,
+      );
+      if (image && spec.insert_from && (!separate || +image.dataset.arrows))
+        btn(drawing, separate ? 'Show fitted' : 'Show placement', () => illustrate(!separate));
+    }
+    illustrate(true);
+    el(content, 'p', step.action, 'instruction');
+    const check = el(content, 'p', null, 'stepCheck');
+    el(check, 'strong', 'Check  ');
+    check.append(step.check);
+    if (step.tools?.length) el(content, 'p', 'Tools · ' + step.tools.join(' · '), 'stepTools');
+  }
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting || !target.isConnected) continue;
+        observer.unobserve(target);
+        const i = Number(target.dataset.index);
+        const canvas = picture(target, pages[i], steps[i].title, 'stepThumbnail', 220, 118);
+        if (canvas) target.prepend(canvas);
+      }
+    },
+    { root: rail },
+  );
+  for (const [i, step] of steps.entries()) {
+    const tab = btn(rail, '', () => select(i));
+    tab.dataset.index = i;
+    tab.title = step.title;
+    tab.setAttribute('aria-label', 'Step ' + (i + 1) + ' · ' + step.title);
+    el(tab, 'span', String(i + 1));
+    el(tab, 'div', step.title);
+    observer.observe(tab);
+  }
+  select(0);
+}
 async function makePanel(p) {
   if (doc.board) {
     el(p, 'p', 'Export individual components from the saved STEP placement.');
@@ -1520,16 +1640,8 @@ async function makePanel(p) {
     el(p, 'p', 'Open a 3D result to plan fabrication.');
     return;
   }
-  const files = (doc.view.files || []).filter((name) => name.endsWith('.step'));
-  if (files.length) {
-    const r = row(p);
-    const item = chooser(
-      r,
-      files.map((name) => [name, name]),
-    );
-    btn(r, 'Save STL…', () => rpc('mesh', { filename: item.value, run: doc.run }));
-  }
-  el(p, 'h3', 'Build guide');
+  const header = row(p);
+  el(header, 'h2', 'Build guide', 'grow');
   let data;
   try {
     data = await rpc('guide', { run: doc.run });
@@ -1541,49 +1653,24 @@ async function makePanel(p) {
   if (data.stale) el(p, 'p', data.stale_reason || 'Regenerate for the current parts.');
   const guide = data.guide;
   if (guide) {
-    el(p, 'p', guide.purpose);
-    if (data.partial) el(p, 'p', 'Partial guide · Review missing steps before use.');
-    for (const limit of guide.limits) el(p, 'p', limit);
-    if (guide.supplies.length) el(p, 'p', 'Supplies · ' + guide.supplies.join(', '));
-    const labels = new Map(data.items.map((part) => [part.id, part.item + ' × ' + part.quantity]));
-    table(
-      p,
-      guide.instructions.map((line) => ({
-        Parts: line.items.map((id) => labels.get(id) || id).join(', '),
-        Source: line.route,
-        Instructions: line.detail,
-      })),
-    );
-    el(
-      p,
-      'h3',
-      'Assembly · ' + guide.steps.length + (guide.steps.length === 1 ? ' step' : ' steps'),
-    );
-    const built = new Set();
-    for (const [index, step] of guide.steps.entries()) {
-      const pane = el(p, 'div', null, 'receipt');
-      el(pane, 'h3', index + 1 + ' · ' + step.title);
-      el(pane, 'p', step.action);
-      el(pane, 'small', 'Check · ' + step.check);
-      if (step.tools?.length) el(pane, 'p', 'Tools · ' + step.tools.join(', '));
-      const added = step.add_occurrences?.length ? step.add_occurrences : step.occurrences || [];
-      added.forEach((id) => built.add(id));
-      const snapshot = [...built];
-      if (added.length)
-        btn(row(pane), 'View step in 3D', async () => {
-          await show('Model');
-          gpu.highlight(added, snapshot);
-          btn($('options'), 'Back to guide', async () => {
-            gpu.highlight([]);
-            await show('Make');
-          });
-        });
-    }
+    el(header, 'small', data.partial ? 'Partial draft · Steps missing' : 'Draft');
+  }
+  const intro = el(p, 'div');
+  const steps = el(p, 'div');
+  if (guide?.steps.length) {
+    const toggle = btn(header, 'Preparation & limits', () => {
+      intro.hidden = !intro.hidden;
+      steps.hidden = !intro.hidden;
+      toggle.textContent = intro.hidden ? 'Preparation & limits' : 'Back to steps';
+    });
+    intro.hidden = true;
+    manual(steps, data);
   }
   const progress = el(p, 'p', '');
   progress.setAttribute('role', 'status');
+  header.after(progress);
   const generate = btn(
-    row(p),
+    header,
     guide ? 'Regenerate with AI' : 'Generate guide with AI',
     async () => {
       if ($('provider').value === 'demo') throw Error('Choose a connected AI client first.');
@@ -1612,9 +1699,35 @@ async function makePanel(p) {
         generate.disabled = false;
       }
     },
-    'accent',
+    guide ? '' : 'accent',
   );
+  if (guide) {
+    el(intro, 'h3', 'Preparation and limits');
+    el(intro, 'p', guide.purpose);
+    if (data.partial) el(intro, 'p', 'Partial guide · Review missing steps before use.');
+    for (const limit of guide.limits) el(intro, 'p', limit);
+    if (guide.supplies.length) el(intro, 'p', 'Supplies · ' + guide.supplies.join(', '));
+    const labels = new Map(data.items.map((part) => [part.id, part.item + ' × ' + part.quantity]));
+    table(
+      intro,
+      guide.instructions.map((line) => ({
+        Parts: line.items.map((id) => labels.get(id) || id).join(', '),
+        Source: line.route,
+        Instructions: line.detail,
+      })),
+    );
+  }
   el(p, 'h3', 'Parts and materials');
+  const files = (doc.view.files || []).filter((name) => name.endsWith('.step'));
+  if (files.length) {
+    const r = row(p);
+    const item = chooser(
+      r,
+      files.map((name) => [name, name]),
+    );
+    btn(r, 'Save STL…', () => rpc('mesh', { filename: item.value, run: doc.run }));
+  }
+
   table(
     p,
     data.items.map(({ item, quantity, method, vendor }) => ({ item, quantity, method, vendor })),
@@ -2131,7 +2244,7 @@ async function show(name, data) {
   if (name === 'Edit') return edit(p, v);
   if (name === 'Tools') return toolbox(p, data);
   if (name === 'Simulate') return study(p, data);
-  el(p, 'h2', name);
+  if (name !== 'Make' || doc.board || !doc.run) el(p, 'h2', name);
   if (name === 'Drawings') return drawingPanel(p, v);
   if (name === 'Motion') return motionPanel(p, v);
   if (name === 'Electrical') return electricalPanel(p, v);
@@ -2341,6 +2454,60 @@ function bind() {
     }
   };
 }
+async function checkPictures(g, checks, click) {
+  const panel = $('panel');
+  function hasInk(canvas) {
+    if (!canvas || !canvas.getBoundingClientRect().width) return false;
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    let ink = 0;
+    for (let j = 0; j < pixels.length; j += 16) if (pixels[j] < 220 && pixels[j + 3]) ink++;
+    return ink > 10;
+  }
+  const tabs = [...panel.querySelectorAll('.stepRail button')];
+  if (tabs.length !== g.guide.steps.length) throw Error('Incomplete step rail');
+  checks.pictures = 0;
+  checks.placements = 0;
+  for (const [i, step] of g.guide.steps.entries()) {
+    if (i) await click('panel', 'Next');
+    const area = panel.querySelector('.stepPage'),
+      image = area.querySelector('.stepDrawing');
+    const spec = g.illustrations[i];
+    if (
+      page !== 'Make' ||
+      !area.textContent.includes(step.action) ||
+      !area.textContent.includes(step.check) ||
+      !tabs[i].hasAttribute('aria-current')
+    )
+      throw Error('Missing step ' + (i + 1));
+    if (!spec.visible.length) continue;
+    if (
+      !hasInk(image) ||
+      image.dataset.parts !== JSON.stringify(spec.visible) ||
+      !hasInk(area.querySelector('.partDrawing'))
+    )
+      throw Error('Missing illustration ' + (i + 1));
+    checks.pictures++;
+    if (+image.dataset.arrows) {
+      await click('panel', 'Show fitted');
+      const fitted = area.querySelector('.stepDrawing');
+      if (!hasInk(fitted) || +fitted.dataset.arrows) throw Error('Missing fitted view');
+      await click('panel', 'Show placement');
+      if (!+area.querySelector('.stepDrawing').dataset.arrows) throw Error('Missing arrow');
+      checks.placements++;
+    }
+  }
+  if (tabs.length > 1) await click('panel', 'Previous');
+  await tabs[0].onclick();
+  await click('panel', 'Preparation & limits');
+  await click('panel', 'Back to steps');
+  for (let i = 0; i < 50 && !tabs[0].querySelector('canvas'); i++) await wait(50);
+  if (
+    !checks.pictures ||
+    !tabs[0].hasAttribute('aria-current') ||
+    !hasInk(tabs[0].querySelector('canvas'))
+  )
+    throw Error('Missing thumbnail');
+}
 async function checkGuide(checks) {
   const click = async (where, label) => {
     let button = [...$(where).querySelectorAll('button')].find((b) => b.textContent === label);
@@ -2373,21 +2540,14 @@ async function checkGuide(checks) {
   if (!g.guide || g.partial || g.stale) throw Error('Guide not complete');
   checks.steps = g.guide.steps.length;
   checks.parts = g.items.length;
-  if (
-    !g.guide.steps.every(
-      (s) => $('panel').textContent.includes(s.action) && $('panel').textContent.includes(s.check),
-    )
-  )
-    throw Error('Hidden step');
-  await click('panel', 'View step in 3D');
-  checks.model = page === 'Model' && gpu.count() > 0;
-  await click('options', 'Back to guide');
-  if (page !== 'Make' || !checks.model) throw Error('Return failed');
+  await checkPictures(g, checks, click);
   await open('open', { project: doc.project });
   await show('Make');
   const again = await rpc('guide', { run: doc.run });
   checks.reopened =
     JSON.stringify(g.guide) === JSON.stringify(again.guide) &&
+    $('panel').querySelector('.stepDrawing')?.dataset.parts ===
+      JSON.stringify(g.illustrations[0].visible) &&
     $('panel').textContent.includes('Regenerate with AI');
   if (!checks.reopened) throw Error('Did not persist');
   if (!$('panel').querySelector('table')?.textContent.includes('× 2'))

@@ -99,6 +99,15 @@ async def check(app, root, generate, guided=False):
             row["id"] for row in data["items"]
         )
         assert guide["steps"] and all(step["check"] for step in guide["steps"])
+        pages = data["illustrations"]
+        assert len(pages) == len(guide["steps"])
+        assert any(page["visible"] for page in pages)
+        for step, page in zip(guide["steps"], pages):
+            if step.get("occurrences") is not None:
+                assert set(step["occurrences"]) == set(page["visible"])
+            if step.get("add_occurrences") is not None:
+                assert set(step["add_occurrences"]) == set(page["added"])
+            assert set(page["added"]) <= set(page["visible"])
         if not generate:
             assert guide == before["guide"]
         print(

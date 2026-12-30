@@ -52,7 +52,7 @@ Get-Content "$test\report.json"
 
 ### Live guide test
 
-Run this separately in a build with the guide test. It sends one live AI request using the connected account. The default smoke test uses a local exercise. The live test opens every workspace tab, generates instructions from an unapplied preview with Agent mode off, checks the draft and CAD, opens a 3D step and verifies the saved guide after reopening.
+Run this separately in a build with the guide test. It sends one live AI request using the connected account. The default smoke test uses a local exercise. The live test opens every workspace tab, generates instructions from an unapplied preview with Agent mode off, checks the draft and CAD, and verifies that reopening the project restores the illustrated guide. It steps through Make, checks the rendered pixels and CAD copies for each page, tests the part and navigation thumbnails, and switches between placement and fitted views where the guide gives an approach direction.
 
 ~~~powershell
 $env:OUTPACE_TEST_GUIDE = '1'

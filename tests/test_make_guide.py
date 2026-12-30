@@ -134,6 +134,10 @@ def test_step_occurrences_and_profile_scope(guide, monkeypatch):
     assert snapshot["guide"]["steps"][1]["occurrences"] == ["base", "right"]
     assert snapshot["guide"]["steps"][0]["add_occurrences"] == []
     assert snapshot["guide"]["steps"][1]["add_occurrences"] == ["right"]
+    assert snapshot["illustrations"] == [
+        {"visible": ["base", "left"], "added": [], "specified": False, "insert_from": None},
+        {"visible": ["base", "right"], "added": ["right"], "specified": True, "insert_from": None},
+    ]
     old_id = snapshot["guide_id"]
     profile["infill"] = "20%"
     snapshot = make_guide_read(target)
@@ -321,3 +325,28 @@ def test_make_action_reads_saves_and_publishes_one_complete_guide(guide, monkeyp
     assert [info["run"] for event, info in events if event == "make_guide_ready"] == [target.run]
     saved = make_guide_read(target)
     assert saved["guide"] == data and not saved["partial"] and not saved["stale"]
+
+
+def test_illustrations_distinguish_placement_inspection_and_legacy_steps():
+    from mccad.make_guide import illustrations
+
+    items = [
+        {"id": "deck", "occurrences": ["top"]},
+        {"id": "panel", "occurrences": ["left", "right"]},
+    ]
+    both = {"items": ["deck", "panel"], "occurrences": ["left", "right", "top"]}
+    steps = [
+        {"items": ["deck"]},
+        both | {"occurrences": ["left", "top"]},
+        both | {"add_occurrences": ["right"], "insert_from": "+X"},
+        both | {"occurrences": ["right", "top"], "add_occurrences": []},
+        both,
+        {"items": ["panel"], "occurrences": ["left"]},
+        {"items": ["panel"], "occurrences": ["right"]},
+    ]
+    pages = illustrations(items, steps)
+    assert pages[0]["visible"] == ["top"]
+    assert pages[2]["insert_from"] == "+X"
+    assert pages[3]["specified"] and pages[3]["insert_from"] is None
+    assert [page["added"] for page in pages] == [[], [], ["right"], [], [], [], []]
+    assert illustrations(items, [steps[1], both])[1]["added"] == ["right"]

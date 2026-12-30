@@ -190,8 +190,15 @@ def snapshot(request, *, read_printer=True, use_guide=False):
         {
             k: row[k]
             for k in (
-                "id", "item", "quantity", "method", "suggested_method",
-                "occurrences", "vendor", "sku", "note",
+                "id",
+                "item",
+                "quantity",
+                "method",
+                "suggested_method",
+                "occurrences",
+                "vendor",
+                "sku",
+                "note",
             )
             if k in row
         }
@@ -270,9 +277,58 @@ def snapshot(request, *, read_printer=True, use_guide=False):
         return data
 
 
+def illustrations(items, steps):
+    """Resolve CAD copies for both desktop readers, without changing the saved guide."""
+    groups = {item["id"]: item["occurrences"] for item in items}
+    pages = []
+    previous = None
+    history = []
+    for step in steps:
+        scope = step.get("occurrences")
+        selection = set(scope) if scope is not None else None
+        visible = {
+            key
+            for item in step["items"]
+            for key in groups.get(item, ())
+            if (key in selection if selection is not None else len(groups[item]) == 1)
+        }
+        printing = step.get("print_step")
+        additions = step.get("add_occurrences")
+        specified = not printing and additions is not None
+        added = set()
+        if specified:
+            added = visible.intersection(additions)
+        elif not printing and selection and previous:
+            # Legacy guides contain only the visible copies. Never infer a fit
+            # across unrelated subassemblies or on returning to an earlier view.
+            shared = selection & previous
+            if shared:
+                added = visible - previous
+                for earlier in history:
+                    if not added:
+                        break
+                    if not shared.isdisjoint(earlier):
+                        added.difference_update(earlier)
+        pages.append(
+            {
+                "visible": sorted(visible),
+                "added": sorted(added),
+                "specified": specified,
+                "insert_from": step.get("insert_from") if specified and added else None,
+            }
+        )
+        previous = selection
+        if selection:
+            history.append(selection)
+    return pages
+
+
 def make_guide_read(request: GuideTarget) -> dict[str, object]:
     """Read one CAD result's parts, model checks and current draft assembly guide. No generation or purchase."""
-    return snapshot(request)
+    data = snapshot(request)
+    if data["guide"]:
+        data["illustrations"] = illustrations(data["items"], data["guide"]["steps"])
+    return data
 
 
 def viewer_make_guide(request: GuideStart) -> dict[str, object]:

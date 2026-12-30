@@ -113,6 +113,13 @@ extension BuildGuideReport {
     func illustration(_ index:Int) -> GuideStepView? {
         guard let steps=guide?.steps,steps.indices.contains(index) else {return nil}
         let row=steps[index]
+        if let pages=illustrations, pages.count == steps.count {
+            let page = pages[index]
+            return GuideStepView(run:run, index:index, title:row.title,
+                                 items:stepItems(row, visible:page.visible), added:Set(page.added),
+                                 specified:page.specified, entry:page.insert_from.flatMap(GuideLayout.Face.init(rawValue:)))
+        }
+        // Older engines returned steps without resolved illustration data.
         var view=GuideStepView(run:run,index:index,title:row.title,items:stepItems(row))
         if row.print_step == true { return view }
         if let additions=row.add_occurrences {

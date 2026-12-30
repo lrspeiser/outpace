@@ -62,6 +62,12 @@ struct BuildGuideReport: Decodable {
         return p.summary + "\n" + p.settings
     }
     let items: [Item]
+    struct Illustration: Decodable {
+        let visible, added: [String]
+        let specified: Bool
+        let insert_from: String?
+    }
+    let illustrations: [Illustration]?
     let guide: Draft?
     let guide_id: String?
     let partial: Bool?
@@ -73,11 +79,12 @@ struct BuildGuideReport: Decodable {
         let keys = Set(ids)
         return items.filter { keys.contains($0.id) }
     }
-    func stepItems(_ step: Step) -> [Item] {
-        let selected = Set(step.occurrences ?? [])
+    func stepItems(_ step: Step, visible: [String]? = nil) -> [Item] {
+        let scope = visible ?? step.occurrences
+        let selected = Set(scope ?? [])
         return matching(step.items).compactMap { row in
             guard !row.occurrences.isEmpty else { return row }
-            guard step.occurrences != nil else { return row.occurrences.count == 1 ? row : nil }
+            guard scope != nil else { return row.occurrences.count == 1 ? row : nil }
             let parts = row.occurrences.filter { selected.contains($0) }
             guard !parts.isEmpty else { return nil }
             return Item(id:row.id, item:row.item, method:row.method, quantity:parts.count,

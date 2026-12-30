@@ -545,3 +545,201 @@ iframe {
   min-width: 140px;
   margin: 0;
 }
+
+/* Assembly manual */
+#panel {
+  container-type: inline-size;
+}
+#panel > .row:has(h2) {
+  margin-top: 0;
+}
+#panel > .row h2 {
+  margin: 0;
+}
+.manual {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.stepRail {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow: auto;
+  max-height: calc(100vh - 245px);
+  padding-right: 5px;
+  scrollbar-width: thin;
+}
+.stepRail button {
+  position: relative;
+  padding: 5px;
+  flex-shrink: 0;
+  text-align: left;
+  white-space: normal;
+  font-size: 12px;
+  line-height: 1.3;
+  min-height: 92px;
+}
+.stepRail button[aria-current] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: #1b393c;
+}
+.stepRail span {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  min-width: 22px;
+  padding: 3px;
+  text-align: center;
+  color: white;
+  background: #142632;
+  border-radius: 4px;
+  font-weight: bold;
+}
+.stepRail [aria-current] span {
+  color: #142632;
+  background: var(--accent);
+}
+.stepRail button div {
+  margin: 5px 2px 1px;
+}
+.stepRail button:not(:has(canvas))::before {
+  content: '';
+  display: block;
+  aspect-ratio: 220 / 118;
+}
+.stepThumbnail {
+  width: 100%;
+  display: block;
+  border-radius: 4px;
+}
+.stepPage strong,
+.stepCheck strong {
+  color: var(--accent);
+}
+.stepPage h2 {
+  margin: 8px 0 12px;
+  overflow-wrap: anywhere;
+}
+.stepDiagram {
+  display: flex;
+  background: #fafcfd;
+  border-radius: 10px;
+  color: #172e3b;
+  overflow: hidden;
+}
+.stepArt {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  place-items: center;
+}
+.stepArt p {
+  color: #32495b;
+  padding: 14px;
+}
+.stepArt button {
+  position: absolute;
+  bottom: 9px;
+  right: 9px;
+  font-size: 12px;
+  color: #19313d;
+  border-color: #bacbd5;
+  background: white;
+  padding: 4px 9px;
+}
+.stepArt button:hover {
+  background: #e2f9f6;
+}
+.stepDrawing {
+  width: 100%;
+  height: clamp(212px, 35vh, 460px);
+  object-fit: contain;
+}
+.stepKit:not(:empty) {
+  width: 27%;
+  max-width: 195px;
+  overflow: auto;
+  max-height: clamp(212px, 35vh, 460px);
+  border-left: 1px solid #dae2e7;
+  padding: 4px 10px;
+}
+.stepPart {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 66px;
+  padding: 7px 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.stepPart + .stepPart {
+  border-top: 1px solid #dae2e7;
+}
+.partDrawing {
+  width: 42%;
+}
+.stepPart small {
+  display: block;
+  color: #006c61;
+  font-size: 12px;
+  font-weight: 600;
+}
+.stepPage p {
+  max-width: none;
+}
+.instruction {
+  font-size: 16px;
+  color: white;
+  margin: 13px 0 9px;
+}
+.stepCheck {
+  margin: 0;
+  padding: 10px 13px;
+  background: #182f36;
+  border-left: 3px solid var(--accent);
+  color: #e1eef4;
+}
+.stepTools {
+  font-size: 13px;
+  margin: 9px 0;
+}
+@container (max-width:720px) {
+  .manual {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .stepRail {
+    flex-direction: row;
+    max-height: none;
+  }
+  .stepRail button {
+    width: 115px;
+    min-height: 0;
+  }
+  .stepRail button div {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@container (max-width:480px) {
+  .stepDiagram {
+    flex-direction: column;
+  }
+  .stepKit:not(:empty) {
+    display: flex;
+    width: 100%;
+    max-width: none;
+    border-left: 0;
+    border-top: 1px solid #dae2e7;
+  }
+  .stepPart {
+    min-width: 112px;
+  }
+}

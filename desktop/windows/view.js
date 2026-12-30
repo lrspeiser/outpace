@@ -160,6 +160,8 @@ export function viewer(node, onSelect) {
       m.material.metalness = 0.12;
       m.originalColor = m.material.color.clone();
       m.base = m.position.clone();
+      // The manual always uses the saved assembly, even after a pose or explode.
+      m.assembled = m.matrixWorld.clone();
       const local = (v) => m.parent.worldToLocal(v.clone());
       m.travel = local(new T.Box3().setFromObject(m).getCenter(new T.Vector3())).sub(local(center));
       parts.push(m);
@@ -168,7 +170,8 @@ export function viewer(node, onSelect) {
     pick(null);
   }
   function key(part) {
-    return part.userData.id || part.userData.path || part.userData.name || part.name;
+    const { id, path, name } = part.userData;
+    return id || (Array.isArray(path) ? path.at(-1) : path) || name || part.name;
   }
   function style(value) {
     if (value.projection) {
@@ -230,6 +233,7 @@ export function viewer(node, onSelect) {
     pose,
     fit,
     count: () => parts.length,
+    guideParts: () => parts.map((m) => ({ id: key(m), geometry: m.geometry, matrix: m.assembled })),
     wire() {
       wire = !wire;
       for (const m of parts) m.material.wireframe = wire;

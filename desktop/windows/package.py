@@ -183,7 +183,7 @@ def stage(folder, out):
     copy(HERE / "update.pub", out / "windows-update.pub")
     copy(HERE / "Outpace-MCP.cmd", out / "Outpace-MCP.cmd")
     ui = out / "ui"
-    for name in ["icon.ico", "index.html", "style.css", "app.js", "view.js"]:
+    for name in ["icon.ico", "index.html", "style.css", "app.js", "view.js", "guide.js"]:
         copy(HERE / name, ui / name)
     for name in ["study.css", "study.js"]:
         copy(HERE.parent / "Simulation" / name, ui / name)

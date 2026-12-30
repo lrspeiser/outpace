@@ -58,6 +58,22 @@ Use History to create branches from the saved revision, switch conversations, pr
 
 The Windows UI differs from the native Mac canvases. Some advanced operations require Tools, a separate client or an external application. Check the release test report for provider, hardware and integration coverage.
 
+## Provision AWS KMS for Windows updates
+
+The update manifest and the two Windows executable signatures have separate roles. KMS signs the manifest that installed Outpace clients verify. Windows checks the publisher through Authenticode.
+
+The release account needs one dedicated Outpace key generated inside KMS in us-west-2, with key spec ECC_NIST_EDWARDS25519, usage SIGN_VERIFY and alias alias/outpace/windows-update. Keep the Grotto keys and policies separate. Scope publisher access to kms:GetPublicKey and kms:Sign on the dedicated key ARN. Restrict signing to ED25519_SHA_512 and RAW. Provision the key separately from publishing.
+
+To prepare a first KMS-backed build, inspect the account and key ARN, then read the public key with the AWS CLI profile for that account.
+
+~~~sh
+aws sts get-caller-identity --profile "$PROFILE"
+aws kms describe-key --profile "$PROFILE" --region us-west-2 --key-id alias/outpace/windows-update
+python desktop/windows/sign_update.py --kms-profile "$PROFILE" --show-kms-pin
+~~~
+
+Compare the output with desktop/windows/update.pub. For the initial migration, review and commit the new public key before packaging. Clients pinned to an earlier local key require a manual upgrade or a separately authorized transition. Keep the existing pin until the replacement is provisioned. Never overwrite a pin automatically in response to a mismatch.
+
 ## Sign and publish a Windows update
 
 1. On a trusted Windows signing host with SignTool, run the following after build.cmd and before packaging. Supply the thumbprint of a code signing certificate available to the signing account.
@@ -70,10 +86,12 @@ The Windows UI differs from the native Mac canvases. Some advanced operations re
 3. On the publisher Mac, sign the final installer bytes with the separate update key.
 
    ~~~sh
-   python desktop/windows/sign_update.py --installer "$BUILD/Outpace-Setup-x64.exe" --version 0.19.116-preview.9
+   python desktop/windows/sign_update.py --kms-profile "$PROFILE" --installer "$BUILD/Outpace-Setup-x64.exe" --version 0.19.116-preview.9
    ~~~
 
-   Use the exact packaged version. The script checks the owner-only key at ~/Library/Application Support/Outpace Publisher/windows-update.key against desktop/windows/update.pub. Back up the private key securely outside the checkout. The --initialize flag is for initial provisioning only. Installed clients require manifests signed with the key matching their embedded public key.
+   Use the exact packaged version. The publisher verifies the KMS public key against desktop/windows/update.pub, signs the manifest with the resolved key ARN and verifies the result locally before writing output. An AWS error stops signing. Use a clean release directory to avoid mixing manifests from earlier builds. Windows clients need no AWS credentials.
+
+   For builds that still use the original local pin, omitting --kms-profile selects the existing owner-only key at ~/Library/Application Support/Outpace Publisher/windows-update.key. Keep that key out of the checkout. The --initialize flag is only for local key generation.
 4. Upload the final installer and its matching .sha256 and .update.json files together under the corresponding GitHub release tag (for example, windows-v0.19.116-preview.9). Verify the published bytes. The client checks the signed product, version, size and SHA-256, then rechecks the file before silent installation. Stable builds skip previews.
 
 For isolated QA use an independent --key and --pin. Exercise discovery and staging against a test feed, confirm the production pin rejects its manifest, corrupt a staged installer and verify rejection. Restore the exact signed bytes, apply from the preceding version and check the registered version, Start menu target, existing projects and pending file cleanup.

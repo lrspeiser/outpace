@@ -46,7 +46,7 @@
         }
       }
     ],
-    "archive_sha256": "c87ca2e97ff87d78e41f8669aed82376882a895039c892b6a3af98d3fa4632b8"
+    "archive_sha256": "10f974ce03121c26a084b8af44ef17fcc4bff82e696085a26caa2c0423708992"
   },
   "robot": {
     "revision": "73dcab56fb1b52802c492fbd91487381516269c41fad09a31bc8a7afd2d56b3b",
@@ -172,7 +172,7 @@
         }
       }
     ],
-    "archive_sha256": "c14d4bb0c4abefd90aee06d1f8581ec82a8449b0047b236c42ef2eb048aa68cd"
+    "archive_sha256": "c9df5d2dec1cffa1db8b68ac384826337b9b4083f9a63529e818847d0e5bbd1e"
   },
   "lab": {
     "revision": "13eff5e98dafa2c4749d4415f9d0a7702099214fa96a0bc3a3120d917da6cd7f",
@@ -240,7 +240,7 @@
         }
       }
     ],
-    "archive_sha256": "7501a0c5aca5c2d8428cfcc87d9c9550e4c3f503b2ad6771dd7763ac4699a4f7"
+    "archive_sha256": "a06f210b36adafbafc9fc136fb8ce2c85410404a599a8e970f02b31419a88f08"
   },
   "clamp": {
     "revision": "8326efa019743f82802d5b87b8831e7cc9946ed0f9b5df7568f2a8109abfa438",
@@ -372,6 +372,6 @@
         }
       }
     ],
-    "archive_sha256": "4210210178d7914df3082cb25c69844c0769076b29feb70b79b818262227943c"
+    "archive_sha256": "cfbf4083e6ad46e9d60a0df810c91df126bf2e41140e15f005f95de36165bf5e"
   }
 }

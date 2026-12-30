@@ -62,7 +62,7 @@
         "fea_peak_n": 559.9335335861591
       }
     ],
-    "archive_sha256": "5d7d46327189ba49367cf91bbd182b5de690f16dac4ddb1faed0552acbeef749"
+    "archive_sha256": "9e442234221b8f0016bb88a2fb750d53264281e0baa10dc597cadfaa085422b6"
   },
   "redundant": {
     "revision": "b17658806a1bf633d894d5a5d47157781c66ba47837e06c5a7c537ef8f06f33c",
@@ -135,7 +135,7 @@
         "fea_peak_n": 492.4841942248887
       }
     ],
-    "archive_sha256": "a633366f9b76bbba16c7f7c2d93857dab4c0c16f4d872cce8a69be16f205a96d"
+    "archive_sha256": "b6a593cf3c7eccd62ff9dd5bc3fb68ff96009b08170c7b597a0ec49cb2c38839"
   },
   "robot": {
     "revision": "a01fceba943c5011ce56047d348ee7af39ec259227ace6f1c5e64f5df8ec31df",
@@ -210,7 +210,7 @@
         "fea_peak_n": 421.14879041693655
       }
     ],
-    "archive_sha256": "3f6bfcc35474c0817ff7409ef6c26bd90bde2dfaccd7dc5606ff17a09a02e416"
+    "archive_sha256": "48f16f3c3e9ced7fb59c9c8ddda291397edc76296e147ecf25b68ad93804d110"
   },
   "duct": {
     "revision": "4784a383e4c4f6b96cdbc4071b31ce7be1b41b4c529adbe6595601a80d6933d3",
@@ -279,7 +279,7 @@
         "fea_peak_n": 196.0135407691655
       }
     ],
-    "archive_sha256": "2d0d29073748b72c6f6b68d71e42557333d5145e2e070895daf5053d97afe289"
+    "archive_sha256": "56b13f5296a2dd32661242bbadfa87cdbb34304c0f377865e0894176c99dab61"
   },
   "duct_7mm": {
     "status": "no_screen_match",

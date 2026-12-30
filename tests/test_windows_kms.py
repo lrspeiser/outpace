@@ -72,7 +72,6 @@ def test_windows_can_verify_kms_manifest(tmp_path, monkeypatch, service, capsys)
     assert service.calls == ["get-public-key"]
     pin.write_text(service.pin.hex())
     monkeypatch.setattr(updater, "PIN", pin)
-    monkeypatch.setattr(publisher, "KEY", tmp_path / "no-local-key")
     monkeypatch.setattr(
         sys, "argv", args + ["--pin", str(pin), "--installer", str(path), "--version", "1.0.1"]
     )
@@ -122,12 +121,13 @@ def test_reject_unexpected_signing_response(service, bad):
 
 def test_kms_failure_never_uses_local_key(monkeypatch, tmp_path):
     key = Ed25519PrivateKey.generate()
-    local = tmp_path / "local"
+    local = tmp_path / "Library/Application Support/Outpace Publisher/windows-update.key"
+    local.parent.mkdir(parents=True)
     local.write_bytes(key.private_bytes_raw())
     local.chmod(0o600)
     pin = tmp_path / "pin"
     pin.write_text(key.public_key().public_bytes_raw().hex())
-    monkeypatch.setattr(publisher, "KEY", local)
+    monkeypatch.setenv("HOME", str(tmp_path))
     installer = tmp_path / updater.ASSET
     installer.write_bytes(b"fake")
 
@@ -154,3 +154,20 @@ def test_kms_failure_never_uses_local_key(monkeypatch, tmp_path):
         publisher.main()
     assert not (tmp_path / updater.MANIFEST).exists()
     assert not installer.with_suffix(".sha256").exists()
+
+
+def test_release_requires_explicit_kms_profile(monkeypatch, tmp_path):
+    local = tmp_path / "test.key"
+    pin = tmp_path / "test.pub"
+    for args in ([], ["--key", str(local)], ["--key", str(local), "--initialize"]):
+        monkeypatch.setattr(sys, "argv", ["sign_update.py", *args])
+        with pytest.raises(SystemExit) as error:
+            publisher.main()
+        assert error.value.code == 2
+    assert not local.exists()
+    monkeypatch.setattr(
+        sys, "argv", ["sign_update.py", "--key", str(local), "--pin", str(pin), "--initialize"]
+    )
+    publisher.main()
+    assert pin.read_bytes() != publisher.PIN.read_bytes()
+    assert len(bytes.fromhex(pin.read_text())) == 32

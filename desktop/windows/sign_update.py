@@ -16,13 +16,12 @@ if __package__:
 else:
     import kms_update
 
-KEY = Path.home() / "Library/Application Support/Outpace Publisher/windows-update.key"
 PIN = Path(__file__).with_name("update.pub")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    signer = parser.add_mutually_exclusive_group()
+    signer = parser.add_mutually_exclusive_group(required=True)
     signer.add_argument("--key", type=Path, help="Key for isolated local tests")
     signer.add_argument("--kms-profile", help="AWS CLI profile for the Outpace signing key")
     parser.add_argument("--show-kms-pin", action="store_true", help="Print the public key only")
@@ -39,10 +38,11 @@ def main():
         _, public = kms_update.resolve(a.kms_profile)
         print(public.public_bytes_raw().hex())
         return
+    if a.key and a.pin.resolve() == PIN.resolve():
+        parser.error("Use --kms-profile for releases. Local tests need a separate --pin.")
     if a.initialize:
         if a.kms_profile:
             parser.error("Initialize KMS keys separately.")
-        a.key = a.key or KEY
         if a.pin.exists() or a.key.exists():
             parser.error("Keep the existing signing key and published pin.")
         a.key.parent.mkdir(exist_ok=True, parents=True, mode=0o700)
@@ -53,7 +53,7 @@ def main():
         return
     pin = bytes.fromhex(a.pin.read_text().strip())
     if not a.kms_profile:
-        path = a.key or KEY
+        path = a.key
         if path.is_symlink() or path.stat().st_mode & 0o077:
             parser.error("Use an owner-only signing key.")
         key = Ed25519PrivateKey.from_private_bytes(path.read_bytes())

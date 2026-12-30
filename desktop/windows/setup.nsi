@@ -77,6 +77,9 @@ done:
   FileWrite $0 "Outpace Windows"
   FileClose $0
   SetOutPath "$INSTDIR\App-${VERSION}"
+  FileOpen $0 "$INSTDIR\Outpace-MCP.cmd" w
+  FileWrite $0 '@"%~dp0App-${VERSION}\Outpace-MCP.cmd"$\r$\n'
+  FileClose $0
   CreateShortCut "$SMPROGRAMS\Outpace.lnk" "$INSTDIR\App-${VERSION}\Outpace.exe"
   WriteRegStr HKCU "Software\Classes\Outpace.Project" "" "Outpace project"
   WriteRegStr HKCU "Software\Classes\Outpace.Project\DefaultIcon" "" "$INSTDIR\App-${VERSION}\Outpace.exe,0"
@@ -112,6 +115,7 @@ cleanup:
   Goto cleanup
 cleaned:
   FindClose $0
+  Delete "$INSTDIR\Outpace-MCP.cmd"
   Delete "$INSTDIR\.outpace-install"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"

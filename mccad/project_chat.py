@@ -251,7 +251,7 @@ def project_handoff(request: ProjectHandoff):
             or not 0 <= time.time() - task.get("created", 0) < 86400
         ):
             raise ValueError(
-                "Handoff unavailable. Check the Mac and request a fresh handoff in Outpace."
+                "Handoff unavailable. Check the desktop app and request a fresh handoff in Outpace."
             )
         if reply is None:
             return {

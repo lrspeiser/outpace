@@ -5,6 +5,7 @@ import contextlib
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -35,14 +36,33 @@ def inventory(repository):
         raise ValueError("Choose a GitHub repository.")
     with tempfile.TemporaryDirectory(prefix="outpace-tree-") as folder:
         env = {k: os.environ[k] for k in ("HOME", "PATH", "TMPDIR") if k in os.environ}
+        binary = "/usr/bin/git"
+        if os.name == "nt":
+            binary = shutil.which("git.exe") or str(
+                Path(os.environ["ProgramFiles"]) / "Git/cmd/git.exe"
+            )
+            for name in (
+                "SYSTEMROOT",
+                "WINDIR",
+                "USERPROFILE",
+                "LOCALAPPDATA",
+                "APPDATA",
+                "TEMP",
+                "TMP",
+                "PROGRAMDATA",
+                "COMSPEC",
+            ):
+                if name in os.environ:
+                    env[name] = os.environ[name]
+            env["GCM_INTERACTIVE"] = "Never"
         env.update(GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="https", GIT_LFS_SKIP_SMUDGE="1")
 
         def git(*args):
             return subprocess.run(
                 [
-                    "/usr/bin/git",
+                    binary,
                     "-c",
-                    "core.hooksPath=/dev/null",
+                    "core.hooksPath=" + os.devnull,
                     "-c",
                     "http.followRedirects=false",
                     *args,
@@ -73,7 +93,7 @@ def inventory(repository):
             rows = git("-C", "repo", "ls-tree", "-rz", "HEAD").split(b"\0")
         except (OSError, subprocess.SubprocessError, UnicodeError):
             return {
-                "error": "Cannot read this repository with Git on this Mac. Check the link and GitHub access. Never paste credentials."
+                "error": "Cannot read this repository with Git on this computer. Check the link and GitHub access. Never paste credentials."
             }
         files = [r.split(b"\t", 1)[1] for r in rows if b" blob " in r.split(b"\t", 1)[0]]
         types = Counter()
@@ -130,6 +150,9 @@ def connection(ticket):
 
 async def codex(child, config, folder, prompt):
     from .codex_session import Server
+    from .model_quality import selection
+
+    model = selection("codex", "fast")
 
     server = Server(child, lambda *a, **kw: None)
     await server.call(
@@ -155,6 +178,7 @@ async def codex(child, config, folder, prompt):
     info = await server.call(
         "thread/start",
         cwd=folder,
+        model=model.model,
         ephemeral=True,
         approvalPolicy="never",
         sandbox="read-only",
@@ -169,7 +193,8 @@ async def codex(child, config, folder, prompt):
         input=[
             {"type": "text", "text": "Complete the handoff now and return its answer through MCP."}
         ],
-        effort="low",
+        model=model.model,
+        effort=model.effort,
     )
     while True:
         row = await server.read()
@@ -188,6 +213,8 @@ async def codex(child, config, folder, prompt):
             row.get("method") == "turn/completed"
             and params.get("turn", {}).get("id") == turn["turn"]["id"]
         ):
+            if params["turn"].get("error"):
+                raise ValueError("The selected Codex model did not finish the handoff.")
             return
 
 

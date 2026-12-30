@@ -11,10 +11,11 @@ from .revisions import Missing, Read, load
 
 
 def revision(doc, args):
-    head = load(Read(project=doc["project"]))["revision"]
+    scope = {"project": doc["project"], "branch": doc.get("branch", "main")}
+    head = load(Read(**scope))["revision"]
     if head != args.get("revision"):
         raise ValueError("Reopen the latest saved revision first.")
-    return {"project": doc["project"], "revision": head}
+    return {**scope, "revision": head}
 
 
 def generate(doc, args):
@@ -86,15 +87,16 @@ def trash(args=None):
     path = outputs() / "desktop" / "file-trash.json"
     state = json.loads(path.read_bytes()) if path.is_file() else {"entries": []}
     if args:
-        project = ProjectChatLocation(project=args["project"]).project
-        key = "design/" + project + "/main"
+        scope = ProjectChatLocation(project=args["project"], branch=args.get("branch", "main"))
+        project = scope.project
+        key = "design/" + project + "/" + scope.branch
         entries = [e for e in state["entries"] if e["id"] != key]
         if args["action"] == "trash":
             entries.append(
                 {
                     "id": key,
                     "project": project,
-                    "branch": "main",
+                    "branch": scope.branch,
                     "title": args["title"][:160],
                     "deleted": time.time(),
                 }
@@ -155,7 +157,7 @@ def commands(doc, args):
                 _, manifest, official = verified_view(local_handle(run))
                 if run not in doc.get("runs", []) and (
                     manifest.get("project") != doc["project"]
-                    or manifest.get("branch", "main") != "main"
+                    or manifest.get("branch", "main") != doc.get("branch", "main")
                 ):
                     break
                 if view["manifest_sha256"] != official["manifest_sha256"]:
@@ -197,5 +199,7 @@ def sync_saved():
         except (OSError, ValueError, RuntimeError):
             state = "paused"
         if state != "current":
-            changes.append({"project": item["project"], "state": state})
+            changes.append(
+                {"project": item["project"], "branch": item.get("branch", "main"), "state": state}
+            )
     return changes

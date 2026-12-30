@@ -83,6 +83,19 @@ class Outpace : Form
             WindowState = FormWindowState.Maximized;
         Controls.Add(web);
         Shown += LoadApp;
+        if (qa == null)
+        {
+            // A separate worker keeps a large download out of the chat queue.
+            var updateTimer = new Timer { Interval = 6 * 60 * 60 * 1000 };
+            updateTimer.Tick += (s, e) => UpdateWorker("poll");
+            Shown += (s, e) => { UpdateWorker("poll"); updateTimer.Start(); };
+            FormClosed += (s, e) =>
+            {
+                updateTimer.Dispose();
+                if (File.Exists(Path.Combine(Data, "Updates", "pending.json")))
+                    UpdateWorker("apply");
+            };
+        }
         FormClosing += (s, e) =>
         {
             if (pending && check == null &&
@@ -195,6 +208,18 @@ class Outpace : Form
         }
         pending = false;
     }
+    static void UpdateWorker(string mode)
+    {
+        try
+        {
+            var info = new ProcessStartInfo(Python, "-I -B -m mccad.windows_release " + mode) {
+                WorkingDirectory = Home, UseShellExecute = false, CreateNoWindow = true
+            };
+            using (var process = Process.Start(info)) { }
+        }
+        catch (System.ComponentModel.Win32Exception) { }
+    }
+
     void StartEngine()
     {
         var info = new ProcessStartInfo(Python, "-X utf8 -u -B -m mccad.windows_ui") {
@@ -255,9 +280,20 @@ class Outpace : Form
             bool checking = op == "account" || op == "signIn";
             if (checking || op == "startup" || op == "disconnect")
                 connected = false;
-            else if (!connected || engine == null || engine.HasExited)
+            else if (op != "clientHelp" && op != "updates" && (!connected || engine == null || engine.HasExited))
             {
                 Send(new { locked = true, error = "Check your connection before continuing." });
+                return;
+            }
+            if (op == "clientHelp")
+            {
+                var pages = new Dictionary<string,string> {
+                    { "codex", "https://developers.openai.com/codex/cli/" },
+                    { "claude", "https://code.claude.com/docs/en/quickstart" },
+                    { "gemini", "https://antigravity.google/cli" }
+                };
+                Process.Start(new ProcessStartInfo(pages[(string)req["provider"]]) { UseShellExecute = true });
+                Send(new { result = true });
                 return;
             }
             if (op == "downloadPage")

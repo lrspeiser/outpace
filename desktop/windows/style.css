@@ -414,7 +414,7 @@ iframe {
   margin-bottom: 0;
 }
 #connection,
-.locked > :is(header, main, footer, dialog) {
+.locked > :is(header, main, footer, dialog:not(.updateDialog)) {
   display: none;
 }
 .locked #connection {

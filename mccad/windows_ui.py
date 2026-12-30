@@ -39,7 +39,8 @@ def save(path, data):
 
 def remember(doc):
     doc["updated"] = time.time()
-    save(conversation_folder() / doc["project"] / "main.json", doc)
+    key = ProjectChatLocation(project=doc["project"], branch=doc.get("branch", "main"))
+    save(conversation_folder() / key.project / f"{key.branch}.json", doc)
 
 
 def message(doc, text, role="assistant", topic="design", **kw):
@@ -127,12 +128,13 @@ def catalog():
     from .project_history import ProjectList, projects
 
     names = {}
-    for path in conversation_folder().glob("*/main.json"):
+    for path in conversation_folder().glob("*/*.json"):
         try:
             row = json.loads(path.read_bytes())
-            if row["project"] == path.parent.name:
+            if row["project"] == path.parent.name and row.get("branch", "main") == path.stem:
                 recover_legacy(row)
-                names[row["project"]] = {
+                names[row["project"], path.stem] = {
+                    "branch": path.stem,
                     "savedRequest": bool(row.get("codexDrafts")),
                     "project": row["project"],
                     "title": row.get("title") or row["project"],
@@ -144,7 +146,7 @@ def catalog():
     while True:
         batch = projects(ProjectList(after=after, limit=100))
         for item in batch["projects"]:
-            names.setdefault(item["project"], item)
+            names.setdefault((item["project"], "main"), item)
         after = batch.get("next_after")
         if not after:
             break
@@ -152,7 +154,7 @@ def catalog():
 
     removed = trash()
     for item in removed:
-        names.pop(item["id"].split("/")[1], None)
+        names.pop(tuple(item["id"].split("/")[1:]), None)
     examples, _ = load_index(False)
     return {
         "trash": removed,
@@ -253,9 +255,26 @@ def snapshot(doc):
     from .project_history import RevisionList, history
 
     p = doc["project"]
-    wf = workflow_read(WorkflowProject(project=p))
+    scope = {"project": p, "branch": doc.get("branch", "main")}
+    wf = workflow_read(WorkflowProject(**scope))
+    # Handoffs can finish just before Stop or while a different window is open.
+    seen = {m.get("activityID") for m in doc.get("messages", [])}
+    for activity in wf.get("activity", []):
+        identity = activity.get("id", "")
+        if identity.startswith("handoff-") and identity not in seen:
+            message(
+                doc,
+                activity["text"],
+                topic=activity["panel"],
+                activityID=identity,
+                client=activity.get("client"),
+            )
+            seen.add(identity)
+            if (doc.get("handoff") or {}).get("id") == identity.removeprefix("handoff-"):
+                doc.pop("handoff", None)
+            remember(doc)
     try:
-        ledger = history(RevisionList(project=p, limit=100))
+        ledger = history(RevisionList(**scope, limit=100))
     except Missing:
         ledger = {"history": [], "revision": None}
     state = {
@@ -548,6 +567,42 @@ def handle(args, notify=chunk):
         return catalog()
     if op == "new":
         return new_project(args)
+    if op == "agentSetup":
+        from .api import outputs
+
+        name = args["provider"]
+        prefix = {
+            "codex": "codex mcp add outpace --",
+            "claude": "claude mcp add --scope user outpace --",
+            "gemini": "agy mcp add outpace --",
+        }[name]
+        # Point clients at a persistent launcher which resolves the installed version at use time.
+        launcher = ROOT.parent / "Outpace-MCP.cmd"
+        if not launcher.is_file():
+            launcher = ROOT / "Outpace-MCP.cmd"
+        response = {"command": prefix + " cmd.exe /d /c '" + str(launcher).replace("'", "''") + "'"}
+        directory = outputs() / "desktop"
+        request = directory / "connection-request.json"
+        if args.get("verify"):
+            code = args["verify"]
+            from .first_run import pending
+
+            if pending(code) != (name, False):
+                raise ValueError("The selected client changed.")
+            receipt = directory / ("connection-" + code + ".json")
+            if not receipt.is_file() or json.loads(receipt.read_bytes()) != {
+                "client": name,
+                "code": code,
+            }:
+                raise ValueError(
+                    "Waiting for this client. Run the displayed connection check from your agent."
+                )
+            receipt.unlink()
+            request.unlink()
+            return {"verified": True}
+        code = uuid4().hex[:12]
+        save(request, {"code": code, "client": name, "expires": time.time() + 1800})
+        return {**response, "code": code}
     if op == "tools":
         return asyncio.run(tools(args))
     if op == "signIn":
@@ -561,7 +616,14 @@ def handle(args, notify=chunk):
     if op == "updates":
         from .windows_release import check
 
-        return check()
+        try:
+            return check(args.get("mode", "check"))
+        except BlockingIOError as error:
+            raise ValueError("An update is in progress. Try again in a moment.") from error
+        except Exception as error:
+            raise ValueError(
+                "Outpace couldn't verify an update. Your current version is unchanged."
+            ) from error
     if op == "sharing":
         from .sharing.service import SharingRequest, project_share
 
@@ -574,7 +636,8 @@ def handle(args, notify=chunk):
         from .interactive import InteractiveCase, run
 
         return run(InteractiveCase.model_validate(args["case"]))
-    key = ProjectChatLocation(project=args["project"])
+    key = ProjectChatLocation(project=args["project"], branch=args.get("branch", "main"))
+    scope = {"project": key.project, "branch": key.branch}
     p = key.project
     if op == "selection":
         from .api import outputs
@@ -583,7 +646,7 @@ def handle(args, notify=chunk):
         part = args.get("part")
         state = Selection(
             project=p,
-            branch="main",
+            branch=key.branch,
             title=args["title"],
             run=args.get("run"),
             revision=args.get("revision"),
@@ -599,21 +662,38 @@ def handle(args, notify=chunk):
         doc = {
             "project": p,
             "title": p,
-            "branch": "main",
+            "branch": key.branch,
             "messages": [],
             "runs": [],
             "options": [],
         }
-    if doc["project"] != p or doc.get("branch", "main") != "main":
+    if doc["project"] != p or doc.get("branch", "main") != key.branch:
         raise ValueError("Project identity mismatch")
     legacy = recover_legacy(doc)
     try:
-        base = load(Read(project=p))["revision"]
+        base = load(Read(**scope))["revision"]
     except Missing:
         base = None
     doc.setdefault("runs", [])
     doc.setdefault("options", [])
+    if op == "branches":
+        from .revision_graph import BranchList, branches
+
+        return branches(BranchList(project=p))
+    if op == "fork":
+        from .revision_graph import CreateBranch, create_branch
+
+        if not base or args.get("revision") != base:
+            raise ValueError("Reopen the latest revision before creating a branch.")
+        result = create_branch(CreateBranch(project=p, name=args["name"], revision=base))
+        return handle({"action": "open", "project": p, "branch": result["branch"]}, notify)
     if op == "open":
+        if key.branch != "main" and not base:
+            raise ValueError("Unknown project branch.")
+        if doc.get("revision") and doc["revision"] != base and not doc["options"] and base:
+            set_run(doc, materialize(Materialize(**scope, revision=base))["run"])
+            doc["revision"] = base
+            remember(doc)
         if doc.get("viewedRun"):
             set_run(doc, doc["viewedRun"])
         elif doc["options"] and not doc.get("run"):
@@ -624,7 +704,7 @@ def handle(args, notify=chunk):
             # Opening an existing failed turn is read-only until the user edits or retries.
             return snapshot(doc)
         if not doc.get("run") and base:
-            set_run(doc, materialize(Materialize(project=p, revision=base))["run"])
+            set_run(doc, materialize(Materialize(**scope, revision=base))["run"])
     elif op == "assembly":
         data = payload(checked_run(doc, args["run"]), "assembly.step")
         with tempfile.TemporaryDirectory() as folder:
@@ -644,11 +724,67 @@ def handle(args, notify=chunk):
         if not 1 <= len(name) <= 120:
             raise ValueError("Enter a short project name")
         doc["title"] = name
+    elif op == "agentTask":
+        from pydantic import TypeAdapter
+
+        from .handoff_session import REPO
+        from .project_chat import DiscussionTopic, ProjectHandoff, project_handoff
+
+        task = args["task"].strip()
+        repository = args.get("repository", "").strip()
+        agent = args["provider"]
+        if not task or len(task) > 4000 or agent not in ("codex", "claude") or not client(agent):
+            raise ValueError("Choose an installed client and a task of up to 4,000 characters.")
+        if repository and (
+            not REPO.fullmatch(repository) or repository.split("/")[1] in (".", "..")
+        ):
+            raise ValueError("Enter a GitHub owner and repository, for example owner/repo.")
+        topic = TypeAdapter(DiscussionTopic).validate_python(args.get("topic", "design"))
+        ticket = ProjectHandoff(**scope, id=uuid4().hex)
+        doc["handoff"] = {
+            "id": ticket.id,
+            "task": task,
+            "created": time.time(),
+            "client": "Codex" if agent == "codex" else "Claude Code",
+            "topic": topic,
+        }
+        if repository:
+            doc["handoff"]["repository"] = repository
+        message(doc, task, "user", topic)
+        remember(doc)
+        with subprocess.Popen(
+            [
+                sys.executable,
+                "-X",
+                "utf8",
+                "-u",
+                "-m",
+                "mccad.handoff_session",
+                "run",
+                p,
+                key.branch,
+                ticket.id,
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        ) as job:
+            for line in job.stdout:
+                notify(
+                    {"event": "status", "text": line.decode("utf8", errors="replace").strip()[:220]}
+                )
+        if project_handoff(ticket)["status"] != "posted":
+            doc.pop("handoff", None)
+            message(
+                doc,
+                "No reply received. Check the selected client and its access, then retry.",
+                topic=topic,
+            )
     elif op == "resetThread":
         doc.get("windowsAgentLinks", {}).pop(args["provider"] + "/" + args["topic"], None)
     elif op == "chat":
         provider = args["provider"]
-        ctx = {"project": p, "discussion_topic": args.get("topic", "design")}
+        ctx = {**scope, "discussion_topic": args.get("topic", "design")}
         if doc.get("board"):
             state = board_view(p, {"op": "status"})
             ctx["placement"] = {"thread": p, "sha": state["sha"], "revision": state["revision"]}
@@ -661,7 +797,7 @@ def handle(args, notify=chunk):
             from .sketch_chat import SketchInput, sketch_submit
 
             ctx["sketch"] = sketch_submit(
-                SketchInput(project=p, width=960, height=600, base=base, strokes=args["strokes"])
+                SketchInput(**scope, width=960, height=600, base=base, strokes=args["strokes"])
             )["sketch"]
         topic = ctx["discussion_topic"]
         pending = doc.get("codexDrafts", {}).get(topic)
@@ -698,7 +834,7 @@ def handle(args, notify=chunk):
         )
         if errors:
             return {**snapshot(doc), "sendError": errors[0]}
-    elif op in {"preview", "restore", "extrude"}:
+    elif op in {"preview", "restore", "extrude", "merge"}:
         from .change import preview
 
         if doc.get("board"):
@@ -711,24 +847,44 @@ def handle(args, notify=chunk):
             if base:
                 raise ValueError("Start a new project to extrude a blank sketch.")
             ink = sketch_submit(
-                SketchInput(project=p, width=960, height=600, strokes=args["strokes"])
+                SketchInput(**scope, width=960, height=600, strokes=args["strokes"])
             )
             request, reference = profile_command(
-                Context(project=p, sketch=ink["sketch"]), args["width"], args["thickness"]
+                Context(**scope, sketch=ink["sketch"]), args["width"], args["thickness"]
+            )
+        elif op == "merge":
+            from .revisions import Merge
+
+            if args["base"] != base:
+                raise ValueError("Reopen the latest revision before merging.")
+            request = Merge(
+                **scope,
+                base=base,
+                key=uuid4().hex,
+                source_branch=args["source"],
+                source_head=args["head"],
+                resolutions=args.get("resolutions", {}),
             )
         elif op == "restore":
             from .revisions import Restore
 
-            request = Restore(project=p, key=uuid4().hex, base=base, revision=args["revision"])
+            request = Restore(**scope, key=uuid4().hex, base=base, revision=args["revision"])
         else:
             request = Write(
-                project=p,
+                **scope,
                 key=uuid4().hex,
                 base=base,
                 source=args.get("source"),
                 operations=args.get("operations", []),
             )
-        result = preview(request, picture_reference=reference)
+        if op == "merge":
+            from .change import preview_merge
+
+            result = preview_merge(request)
+            if result.get("conflicts"):
+                return {"conflicts": result["conflicts"]}
+        else:
+            result = preview(request, picture_reference=reference)
         set_run(doc, result["run"])
         doc["options"].append(
             {
@@ -743,6 +899,9 @@ def handle(args, notify=chunk):
         item = next((o for o in doc["options"] if o["id"] == args["id"]), None)
         if not item or not item.get("ready"):
             raise ValueError("Choose a checked preview first.")
+        _, manifest = bundle(item["id"])
+        if manifest.get("branch", "main") != key.branch or manifest.get("project") != p:
+            raise ValueError("This preview belongs to a different project or branch.")
         if "turn" in item:
             conversation(
                 doc, {"action": "apply", "turn": item["turn"], "option": item["id"]}, notify
@@ -754,19 +913,19 @@ def handle(args, notify=chunk):
             set_run(doc, item["id"])
             doc["options"] = []
         if not doc["options"]:
-            doc["revision"] = load(Read(project=p))["revision"]
+            doc["revision"] = load(Read(**scope))["revision"]
             message(doc, "Applied " + item["label"], cadRun=doc["run"])
     elif op == "view":
         set_run(doc, checked_run(doc, args["run"]))
     elif op == "revision":
-        result = materialize(Materialize(project=p, revision=args["revision"]))
+        result = materialize(Materialize(**scope, revision=args["revision"]))
         set_run(doc, result["run"])
     elif op == "save":
         from .desktop_project import save as save_as
 
         if not base:
             raise ValueError("Apply a preview to save a native project.")
-        return save_as(Read(project=p, revision=base), Path(args["_path"]), replace=True)
+        return save_as(Read(**scope, revision=base), Path(args["_path"]), replace=True)
     elif op == "export":
         data = payload(checked_run(doc, args["run"]), args["name"])
         dst = Path(args["_path"])
@@ -781,14 +940,14 @@ def handle(args, notify=chunk):
         from .design_workflow import WorkflowNotes, workflow_save_notes
 
         workflow_save_notes(
-            WorkflowNotes(project=p, notes=args["text"], expected_version=args["version"])
+            WorkflowNotes(**scope, notes=args["text"], expected_version=args["version"])
         )
     elif op in {"connectFolder", "disconnectFolder", "sources"}:
         from .project_sources import configure
 
         return configure(
             {
-                "scope": {"project": p, "branch": "main"},
+                "scope": {"project": p, "branch": key.branch},
                 "operation": {
                     "connectFolder": "connect",
                     "disconnectFolder": "disconnect",
@@ -805,7 +964,7 @@ def handle(args, notify=chunk):
         path = Path(args["_path"])
         if path.stat().st_size > 64 * 1024**2:
             raise ValueError("Attachment exceeds 64 MiB")
-        upload_attachment(AttachmentName(project=p, filename=path.name), path.read_bytes())
+        upload_attachment(AttachmentName(**scope, filename=path.name), path.read_bytes())
         message(doc, "Attached " + path.name)
     elif op == "board":
         if not doc.get("board"):
@@ -847,7 +1006,7 @@ def handle(args, notify=chunk):
             return result
         if isinstance(result, dict) and result.get("run") and TOKEN.fullmatch(str(result["run"])):
             _root, m = bundle(result["run"])
-            if m.get("project") == p:
+            if m.get("project") == p and m.get("branch", "main") == key.branch:
                 set_run(doc, result["run"])
         message(doc, args["name"].replace("_", " ").capitalize(), topic="checks", details=result)
         remember(doc)
@@ -901,13 +1060,15 @@ def handle(args, notify=chunk):
                 raise ValueError("Reopen this project before comparing versions.")
             doc["revision"] = base
             remember(doc)
+        if key.branch != "main":
+            raise ValueError("Use History on the main branch for project variations.")
         return project_versions(VersionRequest(project=p, **args["request"]))
     elif op == "drawingResult":
         return review(checked_run(doc, args["run"]))
     elif op == "guide":
         from .make_guide import GuideTarget, make_guide_read
 
-        return make_guide_read(GuideTarget(project=p, run=checked_run(doc, args["run"])))
+        return make_guide_read(GuideTarget(**scope, run=checked_run(doc, args["run"])))
     elif op in ("parts", "partsCsv"):
         from .project_parts import LocalPartsRequest, desktop_parts
 
@@ -977,7 +1138,7 @@ def handle(args, notify=chunk):
         run = token(data["run"])
         _, manifest = bundle(run)
         if run not in doc.get("runs", []) and (
-            manifest.get("project") != p or manifest.get("branch", "main") != "main"
+            manifest.get("project") != p or manifest.get("branch", "main") != key.branch
         ):
             return None
         name = data["viewer_file"]
@@ -1097,6 +1258,8 @@ class DesktopSession:
 
     def dispatch(self, args, notify=chunk):
         action = args["action"]
+        if action == "updates":
+            return handle(args, notify)
         if action == "startup":
             self.provider = None
             try:

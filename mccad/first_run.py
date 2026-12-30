@@ -31,7 +31,7 @@ def pending(code):
             raise ValueError
         return data["client"], data.get("local") is True
     except (OSError, KeyError, ValueError, TypeError):
-        raise ValueError("Open Outpace and copy the latest connection check on this Mac.") from None
+        raise ValueError("Open Outpace and copy the latest connection check on this computer.") from None
 
 
 async def outpace_connect(code: str, ctx: Context) -> dict[str, object]:

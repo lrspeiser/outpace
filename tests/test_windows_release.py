@@ -48,7 +48,7 @@ def test_sync_saved_scope(monkeypatch):
     projects.extend([active, active | {"state": "conflict"}, active | {"uid": 139}])
     assert sync_saved() == []
     account.update(state="signed_in", id=71)
-    assert sync_saved() == [{"project": "panel", "state": "received"}]
+    assert sync_saved() == [{"project": "panel", "branch": "main", "state": "received"}]
     (req,) = requests
     assert (
         req.account_id == 71

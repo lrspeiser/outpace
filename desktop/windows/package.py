@@ -180,6 +180,7 @@ def stage(folder, out):
     copy(folder / "mujoco-4.1.0/LICENSE", portable / "LICENSE")
     for name in ["qualify.py", "check.py", "sources_check.py"]:
         copy(HERE / name, out / "desktop/windows" / name)
+    copy(HERE / "update.pub", out / "windows-update.pub")
     copy(HERE / "Outpace-MCP.cmd", out / "Outpace-MCP.cmd")
     ui = out / "ui"
     for name in ["icon.ico", "index.html", "style.css", "app.js", "view.js"]:
@@ -214,8 +215,12 @@ def main():
     parser.add_argument("folder", type=Path)
     parser.add_argument("--runtime", action="store_true")
     parser.add_argument("--exe", type=Path)
-    parser.add_argument("--version", default="0.19.116-preview.6")
+    parser.add_argument("--version", default="0.19.116-preview.9")
     args = parser.parse_args()
+    import re
+
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-preview\.[0-9]+)?", args.version):
+        parser.error("Use a numeric release version or numbered preview.")
     folder = args.folder.resolve()
     folder.mkdir(exist_ok=True, parents=True)
     if args.runtime:

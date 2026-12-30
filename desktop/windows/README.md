@@ -4,11 +4,11 @@ This x64 desktop preview uses the existing Python CAD, chat, project, simulator 
 
 ## Install and run
 
-Run Outpace-Setup-x64.exe as a regular Windows 11 user with Edge WebView2 installed. Allow at least 2 GB for setup and additional space for projects. The preview is unsigned. Start Outpace from the Start menu. A project can be opened through the Projects picker or by passing its absolute path to Outpace.exe. Startup requires a working Windows AI client. The ChatGPT path checks the local Codex login and an authenticated usage request on every launch. Claude Code and Antigravity require an explicit short test message. If verification fails, retry or sign in from the connection screen. The offline plate exercise is available inside a verified session.
+Run Outpace-Setup-x64.exe as a regular Windows 11 user with Edge WebView2 installed. Allow at least 2 GB for setup and additional space for projects. For a public release, check the publisher signature before running setup. Start Outpace from the Start menu. A project can be opened through the Projects picker or by passing its absolute path to Outpace.exe. Startup requires a working Windows AI client. The ChatGPT path checks the local Codex login and an authenticated usage request on every launch. Claude Code and Antigravity require an explicit short test message. If verification fails, retry or sign in from the connection screen. The offline plate exercise is available inside a verified session.
 
 The Stop button beside chat and Escape stop the current operation. The engine saves completed previews while the model works. Cancellation restarts the engine and rechecks the connection. Inspect the saved results before sending another message. Disconnect in AI connection forgets Outpace’s preference. It leaves the Windows provider signed in.
 
-* Programs live under <code>%LOCALAPPDATA%\Programs\Outpace\App-0.19.116-preview.6</code>. Each version uses a separate application directory. Start a new window from the Start menu after installation. Close older windows after saving drafts. Close the same version before reinstalling it.
+* Programs live under <code>%LOCALAPPDATA%\Programs\Outpace\App-0.19.116-preview.9</code>. Each version uses a separate application directory. Start a new window from the Start menu after installation. Close older windows after saving drafts. Close the same version before reinstalling it.
 * Project data lives under <code>%LOCALAPPDATA%\Outpace\Workspace</code>. Use Save a copy for the current applied native revision and Files for the displayed artifacts. Native files contain design history. Back up the workspace separately for chats and attachments.
 * The bundled Outpace-MCP.cmd launches the desktop MCP server on stdio with the same workspace. Give this access only to a trusted local client. The Tools tab is an advanced direct interface to the server. Read each tool's description and check the arguments before execution.
 * Uninstall through Windows Settings. User workspaces and test results remain outside the program directory.
@@ -38,7 +38,7 @@ The Python, GitHub CLI and WebView2 downloads, Three.js, portable MuJoCo source 
 These commands use temporary workspaces. Run each individually in Windows PowerShell. Check the exit code and the final PASS lines. The window test writes a JSON report, viewport PNG and exported files in the folder identified by last-test.txt.
 
 ~~~powershell
-Set-Location "$env:LOCALAPPDATA\Programs\Outpace\App-0.19.116-preview.6"
+Set-Location "$env:LOCALAPPDATA\Programs\Outpace\App-0.19.116-preview.9"
 $env:MCCAD_DESKTOP = '1'
 & .\Python\python.exe -B -X utf8 -m mccad.desktop_check
 & .\Python\python.exe -B -X utf8 desktop\windows\check.py
@@ -52,8 +52,28 @@ Get-Content "$test\report.json"
 
 ## Release scope
 
-The WebView2 test checks the connected Codex account before exercising a local plate, drawings, project history, print layout, guide, interactive simulator and CAD exports. Test live AI turns separately. Check for updates in Projects queries public Windows releases on GitHub. Updates require a manual download and installation.
+The WebView2 test checks the connected Codex account before exercising a local plate, drawings, project history, print layout, guide, interactive simulator and CAD exports. Test live AI turns separately. Open Updates on the connection screen or in Projects. By default Outpace checks GitHub at launch and every six hours, subject to a six-hour cooldown. Choose automatic installation to download verified updates in the background and install when the window closes. Cancel a pending update there before closing. You can also turn off automatic checks. Older versions without the updater need one manual installation.
 
-Use History to compare variations on the main design branch. Drawings exports shop PDFs and part sections. Motion checks a joint trajectory. Electrical supports cable routing. Plate arranges selected parts for 3MF export. Project sharing can sync approved repositories automatically while the app is running and idle. Enable it separately on each device. Disconnecting the GitHub account pauses sync.
+Use History to create branches from the saved revision, switch conversations, preview a merge and apply the result. The main branch also has version comparisons. Use the client setup panel to verify an external MCP client. A read-only handoff returns its reply to the originating chat. Optional Git repository inspection requires Git on PATH. Drawings exports shop PDFs and part sections. Motion checks a joint trajectory. Electrical supports cable routing. Plate arranges selected parts for 3MF export. Project sharing can sync approved repositories automatically while the app is running and idle. Enable it separately on each device. Disconnecting the GitHub account pauses sync.
 
-The Windows UI differs from the native Mac canvases. Some advanced operations require Tools, a separate client or an external application. The preview has no Windows signature or automatic installer. Check the release test report for provider, hardware and integration coverage.
+The Windows UI differs from the native Mac canvases. Some advanced operations require Tools, a separate client or an external application. Check the release test report for provider, hardware and integration coverage.
+
+## Sign and publish a Windows update
+
+1. On a trusted Windows signing host with SignTool, run the following after build.cmd and before packaging. Supply the thumbprint of a code signing certificate available to the signing account.
+
+   ~~~powershell
+   .\desktop\windows\sign.ps1 -File .\Outpace.exe -Thumbprint $thumbprint
+   ~~~
+
+2. Package that signed executable. Run the same script against Outpace-Setup-x64.exe. Both steps require a trusted timestamped signature. Confirm both files pass verification on a clean Windows machine. The separate -TestOnly path is for disposable, untrusted test certificates. Never distribute test builds or add their certificates to trusted roots.
+3. On the publisher Mac, sign the final installer bytes with the separate update key.
+
+   ~~~sh
+   python desktop/windows/sign_update.py --installer "$BUILD/Outpace-Setup-x64.exe" --version 0.19.116-preview.9
+   ~~~
+
+   Use the exact packaged version. The script checks the owner-only key at ~/Library/Application Support/Outpace Publisher/windows-update.key against desktop/windows/update.pub. Back up the private key securely outside the checkout. The --initialize flag is for initial provisioning only. Installed clients require manifests signed with the key matching their embedded public key.
+4. Upload the final installer and its matching .sha256 and .update.json files together under the corresponding GitHub release tag (for example, windows-v0.19.116-preview.9). Verify the published bytes. The client checks the signed product, version, size and SHA-256, then rechecks the file before silent installation. Stable builds skip previews.
+
+For isolated QA use an independent --key and --pin. Exercise discovery and staging against a test feed, confirm the production pin rejects its manifest, corrupt a staged installer and verify rejection. Restore the exact signed bytes, apply from the preceding version and check the registered version, Start menu target, existing projects and pending file cleanup.

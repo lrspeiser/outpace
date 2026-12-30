@@ -27,6 +27,7 @@ function status(text) {
   $('status').title = text;
 }
 function modal(title) {
+  $('modal').classList.toggle('updateDialog', title === 'Outpace updates');
   $('caption').textContent = title;
   $('content').replaceChildren();
   if (!$('modal').open) $('modal').showModal();
@@ -112,7 +113,12 @@ function rpc(action, args = {}) {
   }
   return new Promise((resolve, reject) => {
     request = { resolve, reject, action };
-    bridge.postMessage({ action, project: doc?.project, ...args });
+    bridge.postMessage({
+      action,
+      project: doc?.project,
+      branch: args.project && args.project !== doc?.project ? 'main' : doc?.branch || 'main',
+      ...args,
+    });
   });
 }
 bridge.addEventListener('message', ({ data }) => {
@@ -332,6 +338,9 @@ async function connect(provider, action, reason) {
     btn(buttons, result ? 'Try again' : 'Check connection', check, 'accent');
     if (result?.issue !== 'missing') btn(buttons, 'Sign in with ' + name, login);
   }
+  if (result?.issue === 'missing')
+    btn(buttons, 'Get ' + name, () => rpc('clientHelp', { provider }));
+  btn(buttons, 'Updates', () => updatePanel());
   buttons.firstChild.focus();
   return false;
 }
@@ -374,10 +383,11 @@ function accountPanel() {
   });
 }
 async function stopped() {
-  const project = doc?.project;
+  const project = doc?.project,
+    branch = doc?.branch;
   const ok = await start();
   if (ok && project) {
-    await open('open', { project });
+    await open('open', { project, branch });
     status('Stopped · Review saved results before continuing.');
   }
 }
@@ -419,7 +429,7 @@ async function sharePanel() {
   });
   const local = (await sharing('list')).projects;
   const bound = local.find((link) => link.project === doc?.project);
-  if (doc && !doc.board && !bound) {
+  if (doc && doc.branch === 'main' && !doc.board && !bound) {
     el(p, 'h3', doc.title);
     el(
       p,
@@ -503,7 +513,7 @@ async function sharePanel() {
             async () => {
               const result = await sharing('sync', { repo, confirm: true, account_id: state.id });
               if (['current', 'received', 'published'].includes(result.state) && result.project)
-                await open('open', { project: result.project });
+                await open('open', { project: result.project, branch: result.branch || 'main' });
               else details(q, 'Sync result', result).open = true;
             },
             'accent',
@@ -560,6 +570,128 @@ async function sharePanel() {
   });
 }
 
+async function agentSetup(provider = connection.provider) {
+  const q = modal('Connect an external agent');
+  el(
+    q,
+    'p',
+    'Give your chosen client access to the local Outpace workspace. This includes design tools and saved project data. Only connect clients you trust.',
+  );
+  const choice = chooser(row(q), [
+    ['codex', 'Codex'],
+    ['claude', 'Claude Code'],
+    ['gemini', 'Antigravity CLI'],
+  ]);
+  choice.value = provider;
+  choice.onchange = run(() => agentSetup(choice.value));
+  const setup = await rpc('agentSetup', { provider });
+  el(
+    q,
+    'p',
+    'Check existing Outpace or McCAD registrations first. If there is no matching registration, review and run this command in PowerShell.',
+  );
+  const command = el(q, 'textarea');
+  command.readOnly = true;
+  command.rows = 3;
+  command.value = setup.command;
+  btn(row(q), 'Copy command', () => {
+    command.select();
+    if (!document.execCommand('copy')) status('Press Ctrl+C to copy the command.');
+  });
+  el(q, 'p', 'Restart the client and ask it to run the connection check below within 30 minutes.');
+  el(q, 'pre', 'Call outpace_connect with code ' + setup.code);
+  btn(
+    row(q),
+    'Verify connection',
+    async () => {
+      const result = await rpc('agentSetup', { provider, verify: setup.code });
+      if (result.verified)
+        el(modal('Agent connected'), 'p', 'The selected client successfully called Outpace.');
+    },
+    'accent',
+  );
+}
+function handoffPanel() {
+  const q = modal('Read-only handoff');
+  el(
+    q,
+    'p',
+    'Send a task to an installed client. The client can read this request and return a reply to this conversation. It cannot edit your design.',
+  );
+  const provider = chooser(row(q), [
+    ['codex', 'Codex'],
+    ['claude', 'Claude Code'],
+  ]);
+  if (connection.provider === 'claude') provider.value = 'claude';
+  const task = el(q, 'textarea');
+  task.rows = 5;
+  task.maxLength = 4000;
+  task.placeholder = 'Ask a question. Include only information you want to share.';
+  const repo = el(row(q), 'input');
+  repo.placeholder = 'Optional GitHub owner/repo';
+  el(
+    q,
+    'p',
+    'Adding a repository grants read access to its default branch name, commit and file counts through Git. File contents stay private.',
+  );
+  btn(
+    row(q),
+    'Send task',
+    () =>
+      open('agentTask', {
+        provider: provider.value,
+        task: task.value,
+        repository: repo.value,
+        topic: $('topic').value,
+      }),
+    'accent',
+  );
+}
+async function updatePanel(mode = 'state') {
+  const q = modal('Outpace updates');
+  el(
+    q,
+    'p',
+    mode === 'download' || mode === 'automatic'
+      ? 'Checking the release signature and preparing the update…'
+      : 'Reading update settings…',
+  );
+  const info = await rpc('updates', { mode });
+  if (!$('modal').open || !$('modal').classList.contains('updateDialog')) return;
+  q.replaceChildren();
+  el(q, 'h3', 'Installed · ' + info.installed);
+  const setting = chooser(row(q), [
+    ['notify', 'Check automatically and notify me'],
+    ['automatic', 'Download and install automatically on exit'],
+    ['off', 'Only check when I ask'],
+  ]);
+  setting.value = info.automatic ? 'automatic' : info.checks ? 'notify' : 'off';
+  el(
+    q,
+    'p',
+    info.checks
+      ? 'Outpace checks GitHub at launch and every six hours while open. No project data is sent. Verified updates install when you close the app.'
+      : 'Automatic checks are paused. Use Check now to look for a release.',
+  );
+  setting.onchange = run(() => updatePanel(setting.value));
+  if (info.error) el(q, 'p', info.error);
+  if (info.pending) {
+    el(
+      q,
+      'p',
+      'Version ' + info.pending + ' is ready. Save your work and close Outpace to install it.',
+    );
+    btn(row(q), 'Cancel installation and notify me instead', () => updatePanel('cancel'));
+  } else if (info.sha256) {
+    el(q, 'p', 'Version ' + info.latest + ' · ' + Math.ceil(info.size / 1048576) + ' MiB');
+    btn(row(q), 'Download and install on exit', () => updatePanel('download'), 'accent');
+  } else if (mode === 'check') el(q, 'p', 'No newer signed Windows release found.');
+  btn(row(q), 'Check now', () => updatePanel('check'));
+  btn(row(q), 'Done', () => {
+    $('modal').close();
+    if (!doc && !locked()) return home();
+  });
+}
 async function home(resume = false) {
   library = await rpc('init');
   if (initial) {
@@ -567,36 +699,26 @@ async function home(resume = false) {
     return open('openFile', { initial: true });
   }
   if (resume && library.projects[0]?.savedRequest) {
-    return open('open', { project: library.projects[0].project });
+    return open('open', {
+      project: library.projects[0].project,
+      branch: library.projects[0].branch || 'main',
+    });
   }
   const p = modal('Projects'),
     r = row(p);
   btn(r, '+ New project', () => nameDialog(), 'accent');
   btn(r, 'Open .mccad or STEP…', () => open('openFile'));
   btn(r, 'Shared projects', sharePanel);
-  btn(r, 'Check for updates', async () => {
-    const version = await rpc('updates');
-    const q = modal('Outpace for Windows');
-    el(q, 'p', 'Installed version ' + version.installed);
-    if (!version.sha256) el(q, 'p', 'No newer Windows release found.');
-    else {
-      el(
-        q,
-        'p',
-        'Windows ' +
-          version.latest +
-          ' is available. Review the release notes and verify the installer before running it.',
-      );
-      el(q, 'pre', 'SHA-256\n' + version.sha256);
-      btn(row(q), 'Visit Outpace downloads', () => rpc('downloadPage'), 'accent');
-    }
-  });
+  const update = btn(r, 'Updates', () => updatePanel());
+  const version = await rpc('updates', { mode: 'state' });
+  if (version.pending) update.textContent = 'Update ready · ' + version.pending;
+  else if (version.sha256) update.textContent = 'Update available';
   if (library.trash.length)
     btn(r, 'Trash (' + library.trash.length + ')', () => {
       const panel = modal('Trash');
       for (const item of library.trash)
         card(panel, item.title || item.id, 'Restore project', async () => {
-          await rpc('undelete', { project: item.id.split('/')[1] });
+          await rpc('undelete', { project: item.id.split('/')[1], branch: item.id.split('/')[2] });
           await home();
         });
     });
@@ -604,21 +726,27 @@ async function home(resume = false) {
   const account = row(p);
   el(account, 'p', connection.status);
   btn(account, 'Manage connection', accountPanel);
+  btn(account, 'Connect external agent…', () => agentSetup());
   if (library.projects.length) {
     el(p, 'h3', 'Your projects');
     for (const item of library.projects) {
       const line = row(p);
       card(
         line,
-        item.title || item.project,
+        (item.title || item.project) +
+          (item.branch && item.branch !== 'main' ? ' / ' + item.branch : ''),
         item.savedRequest
           ? 'Saved request · Ready to review'
           : new Date(item.updated * 1000).toLocaleString(),
-        () => open('open', { project: item.project }),
+        () => open('open', { project: item.project, branch: item.branch || 'main' }),
       );
-      if (item.project !== doc?.project)
+      if (item.project !== doc?.project || (item.branch || 'main') !== doc?.branch)
         btn(line, 'Trash', async () => {
-          await rpc('trash', { project: item.project, title: item.title || item.project });
+          await rpc('trash', {
+            project: item.project,
+            branch: item.branch || 'main',
+            title: item.title || item.project,
+          });
           await home();
         });
     }
@@ -635,7 +763,8 @@ async function publishSelection() {
 async function open(action, args = {}) {
   const result = await rpc(action, args);
   if (!result) return;
-  const changed = doc?.project !== result.project;
+  if (action === 'merge' && result.conflicts) return resolveBranch(args, result.conflicts);
+  const changed = doc?.project !== result.project || doc?.branch !== result.branch;
   if (changed) {
     pinned = false;
     $('topic').value = Object.keys(result.codexDrafts || {})[0] || 'design';
@@ -649,7 +778,8 @@ async function open(action, args = {}) {
   if (changed || action === 'chat') restoreRequest();
   selected = null;
   $('modal').close();
-  $('title').textContent = doc.title;
+  $('title').textContent =
+    doc.title + (doc.branch && doc.branch !== 'main' ? ' / ' + doc.branch : '');
   $('save').disabled = !doc.revision || doc.board;
   messages();
   await show('Model');
@@ -1104,6 +1234,7 @@ async function toolbox(p, filter = '') {
       args = {};
     for (const [key, val] of Object.entries({
       project: doc.project,
+      branch: doc.branch,
       run: doc.run,
       revision: doc.revision,
       thread: doc.board ? doc.project : null,
@@ -1228,6 +1359,69 @@ async function compare(source, review = false, comparison, resolutions) {
       'accent',
     );
 }
+function resolveBranch(options, conflicts) {
+  const p = modal('Resolve branch differences');
+  el(
+    p,
+    'p',
+    'Choose which value to keep for each difference, then review the combined 3D preview before applying it.',
+  );
+  const choices = new Map();
+  for (const change of conflicts) {
+    el(p, 'h3', change.path);
+    const choice = chooser(row(p), [
+      ['', 'Choose a value'],
+      ['target', 'Current branch'],
+      ['source', options.source],
+      ['base', 'Common ancestor'],
+    ]);
+    choices.set(change.path, choice);
+    details(p, 'Compare values', change).open = true;
+  }
+  btn(
+    row(p),
+    'Preview merge',
+    () => {
+      const resolutions = { ...options.resolutions };
+      for (const [key, choice] of choices) {
+        if (!choice.value) throw Error('Choose a value for each difference.');
+        resolutions[key] = choice.value;
+      }
+      return open('merge', { ...options, resolutions });
+    },
+    'accent',
+  );
+}
+async function branchPanel(p) {
+  const { branches } = await rpc('branches');
+  el(p, 'h3', 'Branch · ' + doc.branch);
+  const line = row(p);
+  const name = el(line, 'input');
+  name.placeholder = 'New branch name';
+  btn(line, 'Create branch', () =>
+    open('fork', { name: name.value.trim(), revision: doc.revision }),
+  );
+  for (const item of branches) {
+    if (item.branch === doc.branch) continue;
+    const line = row(p);
+    el(line, 'b', item.branch);
+    btn(line, 'Switch', () => open('open', { branch: item.branch }));
+    if (item.revision !== doc.revision)
+      btn(line, 'Preview merge', () =>
+        open('merge', {
+          base: doc.revision,
+          source: item.branch,
+          head: item.revision,
+          label: 'Merge ' + item.branch + ' into ' + doc.branch,
+        }),
+      );
+  }
+  el(
+    p,
+    'p',
+    'Branches start at the saved revision. Each branch has its own conversation. Apply a merge preview to update the current branch.',
+  );
+}
 async function versions(p) {
   const data = await version('list');
   const r = row(p);
@@ -1241,7 +1435,7 @@ async function versions(p) {
     async () => {
       const run = data.options.some((o) => o.id === doc.run) ? doc.run : undefined;
       const result = await version('create', { name: name.value, note: note.value, run });
-      await open('open', { project: result.project });
+      await open('open', { project: result.project, branch: result.branch || 'main' });
     },
     'accent',
   );
@@ -1255,7 +1449,10 @@ async function versions(p) {
     el(section, 'b', item.name + (item.current ? ' · Open' : ''));
     el(section, 'p', [item.displayState, item.purpose, item.effect].filter(Boolean).join(' · '));
     const line = row(section);
-    if (!item.current) btn(line, 'Open', () => open('open', { project: item.project }));
+    if (!item.current)
+      btn(line, 'Open', () =>
+        open('open', { project: item.project, branch: item.branch || 'main' }),
+      );
     if (data.variations.some((v) => v.project === item.project))
       btn(line, 'Compare with this project', () => compare(item.project));
   }
@@ -1858,7 +2055,12 @@ async function syncSaved() {
     changes.some((item) => item.state === 'received')
   )
     await home();
-  else if (changes.some((item) => item.state === 'received' && item.project === doc?.project))
+  else if (
+    changes.some(
+      (item) =>
+        item.state === 'received' && item.project === doc?.project && item.branch === doc.branch,
+    )
+  )
     await open('open', { project: doc.project });
   if (changes.length) status(changes.map((item) => item.project + ' · ' + item.state).join('   '));
 }
@@ -1913,6 +2115,7 @@ async function show(name, data) {
     const r = row(p);
     btn(r, 'Save brief', () => open('brief', { text: text.value, version: doc.version }), 'accent');
     btn(r, 'Share project…', sharePanel);
+    btn(r, 'Read-only handoff…', handoffPanel);
     btn(r, 'Attach reference…', () => open('attach'));
     details(p, 'References', doc.references).open = true;
     el(p, 'h3', 'Read-only project folders');
@@ -1987,7 +2190,9 @@ async function show(name, data) {
       details(p, 'Placement history', doc.assembly.history).open = true;
       return;
     }
-    await versions(p);
+    if (doc.revision) await branchPanel(p);
+    if (doc.branch === 'main') await versions(p);
+    else el(p, 'h3', 'Revision history');
     for (const h of doc.history || []) {
       card(p, h.title || h.kind, h.revision, () => open('revision', { revision: h.revision }));
       if (h.revision !== doc.revision)
@@ -2111,10 +2316,19 @@ async function smoke() {
   const checks = {};
   try {
     if (!locked()) throw Error('Workspace visible before connection');
+    await updatePanel();
+    checks.beforeLogin = $('modal').getBoundingClientRect().height > 0 && locked();
+    if (!checks.beforeLogin) throw Error('Updates hidden before sign-in');
+    $('modal').close();
     await start();
     checks.connected = connection?.provider;
     if (locked()) throw Error($('notice').textContent);
     checks.clients = library.clients;
+    await updatePanel();
+    checks.updates = $('content').textContent.includes('automatically');
+    await agentSetup('codex');
+    checks.setup = $('content').querySelector('textarea').value.includes('Outpace-MCP.cmd');
+    if (!checks.updates || !checks.setup) throw Error('Missing update or agent settings');
     await sharePanel();
     checks.sharing = $('content').textContent.includes('Connect GitHub');
     if (!checks.sharing) throw Error('Sharing panel unavailable');
@@ -2162,6 +2376,14 @@ async function smoke() {
       throw Error('Workspace checks failed');
     if (!checks.connections || !checks.bom || !checks.items)
       throw Error('Project data unavailable');
+    const mainRevision = doc.revision;
+    await open('fork', { name: 'review', revision: mainRevision });
+    await show('History');
+    checks.branch =
+      doc.branch === 'review' && doc.revision === mainRevision && doc.messages.length === 0;
+    await open('open', { branch: 'main' });
+    if (!checks.branch || doc.branch !== 'main' || doc.revision !== mainRevision)
+      throw Error('Branch round trip failed');
     await show('Checks');
     await show('Files');
     checks.files = $('panel').querySelectorAll('.card').length;

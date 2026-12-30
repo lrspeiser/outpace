@@ -48,7 +48,7 @@ import SwiftUI
         await state.checkNative()
         for _ in 0..<30 where resumed.session == nil {try await Task.sleep(for:.milliseconds(100))}
         guard let current = resumed.session, current.chat.history.key == key, current.chat.draft == draft,
-              ChatDestination.saved == .codex, !ChatDestination.signedOut, resumed.offerSources,
+              ChatDestination.saved == .codex, !ChatDestination.signedOut, current.workspace.joinShared, current.workspace.showSharing,
               DesktopLaunch().session != nil else {exit(14)}
         state.cancel()
         print("Signed out across launch, reverified Codex and restored the same project and draft.")

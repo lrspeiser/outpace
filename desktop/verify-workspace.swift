@@ -366,11 +366,14 @@ import ScreenCaptureKit
             try await windowImage("02-chat")
             assistant.draft = "Check the selected part"
         }
-        for tab in [WorkspacePanel.design, .parts, .history] {
+        for tab in [WorkspacePanel.design, .parts, .history, .design] {
             workspace.navigate(tab)
             try await windowImage("step-" + tab.id)
+            let placement = workspace.placementChat
+            let designDraft = tab == .design ? placement.draft : placement.history.draft(in: "design")
             try check(workspace.assemblyID == original && workspace.selectedID == "1.22" &&
-                      workspace.placementChat.draft == "Check the selected part",
+                      placement.topic == tab.id && (tab == .design || placement.draft.isEmpty) &&
+                      designDraft == "Check the selected part",
                       "STEP panel kept file, selection and chat: " + tab.id)
         }
         workspace.newFile += 1
@@ -478,6 +481,8 @@ import ScreenCaptureKit
             print("Live canvas answer", stepChat.error ?? stepChat.history.messages.last?.text ?? "none")
             try await windowImage("canvas-answer")
         }
+        // The chat editor owns text undo until the assembly canvas receives focus.
+        window.makeFirstResponder(board)
         try await undoKey(.control)
         for _ in 0..<30 where workspace.preview { try await pause() }
         try check(!workspace.preview, "Control-Z dismissed the candidate")

@@ -107,7 +107,7 @@ function rpc(action, args = {}) {
   if (action === 'chat') {
     const p = $('messages');
     p.querySelector('.recovery')?.remove();
-    el(p, 'div', args.text, 'message user');
+    if (!args.guide) el(p, 'div', args.text, 'message user');
     el(p, 'div', 'Starting…', 'message').id = 'pending';
     p.scrollTop = p.scrollHeight;
   }
@@ -891,13 +891,16 @@ function messages() {
 }
 function illustration(item) {
   const panel = modal(item.title || 'Illustration');
-  const frame = el(panel, 'iframe');
+  const frame = document.createElement('iframe');
   frame.setAttribute('sandbox', 'allow-scripts');
   frame.referrerPolicy = 'no-referrer';
   frame.title = item.title || 'Illustration';
   frame.srcdoc =
     '<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; script-src &apos;unsafe-inline&apos;; style-src &apos;unsafe-inline&apos;; img-src data: blob:; form-action &apos;none&apos;; base-uri &apos;none&apos;">' +
     item.html;
+  // Apply the sandbox before the browser creates the frame's initial document.
+  panel.appendChild(frame);
+  return frame;
 }
 async function send() {
   const text = $('prompt').value.trim();
@@ -1542,7 +1545,20 @@ async function makePanel(p) {
     if (data.partial) el(p, 'p', 'Partial guide · Review missing steps before use.');
     for (const limit of guide.limits) el(p, 'p', limit);
     if (guide.supplies.length) el(p, 'p', 'Supplies · ' + guide.supplies.join(', '));
-    table(p, guide.instructions);
+    const labels = new Map(data.items.map((part) => [part.id, part.item + ' × ' + part.quantity]));
+    table(
+      p,
+      guide.instructions.map((line) => ({
+        Parts: line.items.map((id) => labels.get(id) || id).join(', '),
+        Source: line.route,
+        Instructions: line.detail,
+      })),
+    );
+    el(
+      p,
+      'h3',
+      'Assembly · ' + guide.steps.length + (guide.steps.length === 1 ? ' step' : ' steps'),
+    );
     const built = new Set();
     for (const [index, step] of guide.steps.entries()) {
       const pane = el(p, 'div', null, 'receipt');
@@ -1564,24 +1580,37 @@ async function makePanel(p) {
         });
     }
   }
-  btn(
+  const progress = el(p, 'p', '');
+  progress.setAttribute('role', 'status');
+  const generate = btn(
     row(p),
     guide ? 'Regenerate with AI' : 'Generate guide with AI',
     async () => {
-      if ($('prompt').value || strokes.length)
-        throw Error('Finish your current draft before generating a guide.');
       if ($('provider').value === 'demo') throw Error('Choose a connected AI client first.');
-      $('topic').value = 'assembly';
-      messages();
-      await open('chat', {
-        provider: connection.provider,
-        topic: 'assembly',
-        guide: true,
-        run: doc.run,
-        quality: $('quality').value,
-        text: 'Create a build guide for the current design. Include assembly order, required tools, safety limits and checks.',
-      });
-      if (!doc.sendError) await show('Make');
+      generate.disabled = true;
+      progress.textContent = 'Reading the parts and preparing assembly steps…';
+      try {
+        const result = await rpc('chat', {
+          provider: connection.provider,
+          topic: 'assembly',
+          guide: true,
+          run: doc.run,
+          quality: $('quality').value,
+          text: 'Generate a build guide for this version.',
+        });
+        doc = result;
+        messages();
+        if (result.reconnect) return connect('codex', null, { issue: 'login' });
+        if (result.sendError) {
+          progress.textContent = result.sendError;
+          generate.textContent = 'Retry guide';
+          return;
+        }
+        await show('Make');
+        status('Build guide saved.');
+      } finally {
+        generate.disabled = false;
+      }
     },
     'accent',
   );
@@ -2312,6 +2341,58 @@ function bind() {
     }
   };
 }
+async function checkGuide(checks) {
+  const click = async (where, label) => {
+    let button = [...$(where).querySelectorAll('button')].find((b) => b.textContent === label);
+    if (!button || button.disabled) throw Error('Missing ' + label);
+    await button.onclick();
+  };
+  const runId = doc.run,
+    rev = doc.revision,
+    topic = $('topic').value;
+  checks.tabs = [];
+  for (const b of [...$('tabs').children]) {
+    await b.onclick();
+    if (page !== b.textContent || $('modal').open)
+      throw Error('Tab failed ' + b.textContent + ' ' + $('content').textContent.slice(0, 140));
+    checks.tabs.push(page);
+  }
+  await show('Make');
+  $('agent').checked = false;
+  $('quality').value = 'balanced';
+  $('prompt').value = 'Unsent draft';
+  await click('panel', 'Generate guide with AI');
+  checks.draft =
+    $('prompt').value === 'Unsent draft' && !$('agent').checked && topic === $('topic').value;
+  checks.sameDesign = doc.run === runId && doc.revision === rev;
+  if (doc.sendError || $('modal').open || page !== 'Make' || !checks.draft || !checks.sameDesign)
+    throw Error(
+      doc.sendError || $('content').textContent.slice(0, 200) || 'Draft or design changed',
+    );
+  const g = await rpc('guide', { run: runId });
+  if (!g.guide || g.partial || g.stale) throw Error('Guide not complete');
+  checks.steps = g.guide.steps.length;
+  checks.parts = g.items.length;
+  if (
+    !g.guide.steps.every(
+      (s) => $('panel').textContent.includes(s.action) && $('panel').textContent.includes(s.check),
+    )
+  )
+    throw Error('Hidden step');
+  await click('panel', 'View step in 3D');
+  checks.model = page === 'Model' && gpu.count() > 0;
+  await click('options', 'Back to guide');
+  if (page !== 'Make' || !checks.model) throw Error('Return failed');
+  await open('open', { project: doc.project });
+  await show('Make');
+  const again = await rpc('guide', { run: doc.run });
+  checks.reopened =
+    JSON.stringify(g.guide) === JSON.stringify(again.guide) &&
+    $('panel').textContent.includes('Regenerate with AI');
+  if (!checks.reopened) throw Error('Did not persist');
+  if (!$('panel').querySelector('table')?.textContent.includes('× 2'))
+    throw Error('Missing part quantity');
+}
 async function smoke() {
   const checks = {};
   try {
@@ -2336,6 +2417,11 @@ async function smoke() {
     await open('new', { title: 'Assembly QA' });
     await show('Edit');
     await open('preview', { source: starter });
+    if (window.OUTPACE_GUIDE_TEST) {
+      await checkGuide(checks);
+      bridge.postMessage({ action: 'finish', ok: true, checks });
+      return;
+    }
     checks.blocks = gpu.count();
     if (checks.blocks !== 2) throw Error('Missing blocks');
     await open('apply', { id: doc.run });
@@ -2387,9 +2473,19 @@ async function smoke() {
     await show('Checks');
     await show('Files');
     checks.files = $('panel').querySelectorAll('.card').length;
-    illustration({ title: 'Control test', html: '<input type="range">' });
-    await wait(200);
-    checks.isolated = $('content').querySelector('iframe').contentDocument === null;
+    const illustrationFrame = illustration({ title: 'Control test', html: '<input type="range">' });
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error('Illustration did not load')), 15000);
+      illustrationFrame.addEventListener(
+        'load',
+        () => {
+          clearTimeout(timer);
+          resolve();
+        },
+        { once: true },
+      );
+    });
+    checks.isolated = illustrationFrame.isConnected && illustrationFrame.contentDocument === null;
     $('modal').close();
     if (!checks.isolated) throw Error('Illustration isolation failed');
     await show('Tools');

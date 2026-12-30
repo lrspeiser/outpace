@@ -158,7 +158,10 @@ class Outpace : Form
             if (check != null)
             {
                 await core.AddScriptToExecuteOnDocumentCreatedAsync("window.OUTPACE_TEST=true;");
-                var timer = new Timer { Interval = 240000 };
+                bool guide = Environment.GetEnvironmentVariable("OUTPACE_TEST_GUIDE") == "1";
+                if (guide)
+                    await core.AddScriptToExecuteOnDocumentCreatedAsync("window.OUTPACE_GUIDE_TEST=true;");
+                var timer = new Timer { Interval = guide ? 900000 : 240000 };
                 timer.Tick += (s, e) =>
                 {
                     timer.Stop();

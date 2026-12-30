@@ -2764,7 +2764,7 @@ struct ReviewWindow: View {
                 }
             }
         }
-        if workspace.panel == .assembly, guideItem != nil, !showsAssemblyBook,guideBlock==nil,
+        if workspace.panel == .assembly, guideItem != nil, !showsAssemblyBook,assemblyGuideBlock==nil,
            !chat.history.messages.contains(where:{$0.guideReady==true && $0.cadRun==guideItem?.id}) {
             return ChatFocus("No instructions yet. Plan the build order, tools and hardware for this version.","Generate assembly guide",perform:startGuide)
         }
@@ -2894,7 +2894,7 @@ struct ReviewWindow: View {
                     workspace.navigate(.assembly)
                 }
             }
-            if topic == .assembly && guideBlock == nil {
+            if topic == .assembly && assemblyGuideBlock == nil {
                 return ChatFocus("Use this version to plan what to buy, what to make and how to put it together.","Generate assembly guide",perform:startGuide)
             }
         }
@@ -2935,7 +2935,7 @@ struct ReviewWindow: View {
         let savedAt = file.flatMap { receipt in
             chat.history.messages.last(where:{$0.manufacturing?.folder == receipt.folder})?.recorded_at
         }
-        let board = MakeBoard(project:chat.history.key,run:item.id,model:state.model,plan:plan,blocked:guideBlock,
+        let board = MakeBoard(project:chat.history.key,run:item.id,model:state.model,plan:plan,blocked:guideBlock,guideBlocked:assemblyGuideBlock,
             busy:chat.running, returning:file, savedAt:savedAt, savedEquipment:chat.savedEquipment, materialFocus:materialFocus,
             reviewID:chat.history.messages.last(where:{$0.materialReview == true && $0.cadRun == item.id})?.id,
             review:{
@@ -2952,7 +2952,7 @@ struct ReviewWindow: View {
     @ViewBuilder private var guideContent: some View {
         if let item = guideItem {
             BuildGuidePane(model:state.model,project:chat.history.key,run:item.id,title:item.versionLabel ?? item.title,
-                version:workflow.document.version,busy:chat.running,blocked:guideBlock,selection:state.part,
+                version:workflow.document.version,busy:chat.running,blocked:guideBlock,guideBlocked:assemblyGuideBlock,selection:state.part,
                 saveExport:chat.exportRecorder(from:"assembly"),adapt:{ prompt in
                     guard guideBlock == nil, state.active?.id == item.id else { return }
                     generate(.revise,prompt)
@@ -2972,6 +2972,11 @@ struct ReviewWindow: View {
 
     private var guideBlock: String? {
         if chat.history.mode != .agent || sketchProvider != .codex { return "Select Agent with Codex in CAD Chat." }
+        return assemblyGuideBlock
+    }
+
+    private var assemblyGuideBlock: String? {
+        if sketchProvider == .chatgpt { return "Connect Codex, Claude Code or Gemini to generate a guide." }
         if !chat.draft.isEmpty || !chat.history.queue.isEmpty { return "Finish the draft or queued messages first." }
         if state.delta.contains(where:{$0 != 0}) || state.comparison != nil || workspace.drawingMode {
             return "Return to one saved CAD view and finish any moves."
@@ -2984,8 +2989,8 @@ struct ReviewWindow: View {
     }
 
     private func startGuide() {
-        guard guideBlock == nil, let run = pricingRun else { return }
-        var prompt = "Make a build guide for one assembly of this version. Include what to buy and make, numbered steps and checks. Show only the specific parts needed for each step. Split repeated operations by side or location. For 3D printing, describe orientation and fit. Keep all steps independent of the printer and slicer."
+        guard assemblyGuideBlock == nil, let run = pricingRun else { return }
+        var prompt = "Generate a build guide for this version."
         if let plan = parts.plan, plan.run == run {
             let choices = plan.parts.compactMap { part -> String? in
                 guard parts.overrides[1]?[part.id] != nil, let route = parts.route(part,at:1) else {return nil}
@@ -3118,8 +3123,8 @@ struct ReviewWindow: View {
         if command.action == .make_guide {
             guard let run = command.run, run == pricingRun, command.project == chat.history.project,
                   command.branch == chat.history.key.branch, command.created + 30 >= Date().timeIntervalSince1970,
-                  guideBlock == nil else {
-                throw ReviewError.invalid(guideBlock ?? "Open the matching CAD and retry from Make.")
+                  assemblyGuideBlock == nil else {
+                throw ReviewError.invalid(assemblyGuideBlock ?? "Open the matching CAD and retry from Make.")
             }
             workspace.navigate(.make)
             startGuide()

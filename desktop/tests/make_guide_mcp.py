@@ -11,7 +11,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 
-async def check(app, root, generate):
+async def check(app, root, generate, guided=False):
     assert (root / "workspace").is_dir() and (root / "test").is_file()
     host = StdioServerParameters(
         command=sys.executable,
@@ -40,6 +40,10 @@ async def check(app, root, generate):
             return result.structuredContent or json.loads(result.content[0].text)
 
         first = await call("user_view")
+        if guided:
+            await call("user_mode", mode="guided")
+            first = await call("user_view")
+            assert first["mode"] == "guided"
         key = {"project": first["project"], "branch": "main"}
         chat = await call("project_chat_read", **key)
         assert (
@@ -53,17 +57,18 @@ async def check(app, root, generate):
             len(before["items"]),
             sum(i["quantity"] for i in before["items"]),
         )
-        for _ in range(20):
-            if (await call("viewer_context")).get("run") == target["run"]:
-                break
-            await asyncio.sleep(0.5)
-        else:
-            raise ValueError("Open the saved preview in the test project")
         if generate:
+            await call("user_preview", run=target["run"], capture="before-guide")
+            for _ in range(20):
+                if (await call("viewer_context")).get("run") == target["run"]:
+                    break
+                await asyncio.sleep(0.5)
+            else:
+                raise ValueError("Open the saved preview in the test project")
             assert before["guide"] is None
             packet = await call("viewer_make_guide", **target, confirm=True)
         else:
-            packet = await call("workflow_focus", **key, panel="make")
+            packet = await call("workflow_focus", **key, panel="assembly")
         for _ in range(25):
             await asyncio.sleep(0.5)
             r = (await call("viewer_context", command=packet["command"]))["receipt"]
@@ -76,9 +81,10 @@ async def check(app, root, generate):
             await asyncio.sleep(3)
             assert time.monotonic() - start < 1560
         assert not state.get("error"), state
-        await asyncio.sleep(4)
+        await asyncio.sleep(10)
         state = await call("user_view", capture="guide" if generate else "reopened")
-        assert state["panel"] == "make", state
+        assert state["panel"] == "assembly", state
+        assert state["mode"] == first["mode"]
         data = await call("make_guide_read", **target)
         result = await call("project_chat_read", **key)
         assert chat["options"] == result["options"] and chat.get("revision") == result.get(
@@ -88,7 +94,7 @@ async def check(app, root, generate):
             m["role"] == "user" for m in chat["messages"]
         ) + int(generate)
         guide = data["guide"]
-        assert guide and not data["stale"]
+        assert guide and not data["stale"] and not data["partial"]
         assert sorted(k for line in guide["instructions"] for k in line["items"]) == sorted(
             row["id"] for row in data["items"]
         )
@@ -109,5 +115,6 @@ if __name__ == "__main__":
     parser.add_argument("app", type=Path)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--generate", action="store_true", help="Use one real CAD Chat turn")
+    parser.add_argument("--guided", action="store_true", help="Run from Guided chat mode")
     args = parser.parse_args()
-    asyncio.run(check(args.app.resolve(), args.folder.resolve(), args.generate))
+    asyncio.run(check(args.app.resolve(), args.folder.resolve(), args.generate, args.guided))

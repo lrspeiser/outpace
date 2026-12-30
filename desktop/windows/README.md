@@ -50,6 +50,22 @@ $test = Get-Content "$env:LOCALAPPDATA\Outpace\last-test.txt" -Raw
 Get-Content "$test\report.json"
 ~~~
 
+### Live guide test
+
+Run this separately in a build with the guide test. It sends one live AI request using the connected account. The default smoke test uses a local exercise. The live test opens every workspace tab, generates instructions from an unapplied preview with Agent mode off, checks the draft and CAD, opens a 3D step and verifies the saved guide after reopening.
+
+~~~powershell
+$env:OUTPACE_TEST_GUIDE = '1'
+try {
+    $process = Start-Process .\Outpace.exe -ArgumentList '--smoke-test' -PassThru -Wait
+    $test = Get-Content "$env:LOCALAPPDATA\Outpace\last-test.txt" -Raw
+    if ($process.ExitCode -ne 0) { throw (Get-Content "$test\failure.txt" -Raw) }
+    Get-Content "$test\report.json"
+} finally {
+    Remove-Item Env:\OUTPACE_TEST_GUIDE
+}
+~~~
+
 ## Release scope
 
 The WebView2 test checks the connected Codex account before exercising a local plate, drawings, project history, print layout, guide, interactive simulator and CAD exports. Test live AI turns separately. Open Updates on the connection screen or in Projects. By default Outpace checks GitHub at launch and every six hours, subject to a six-hour cooldown. Choose automatic installation to download verified updates in the background and install when the window closes. Cancel a pending update there before closing. You can also turn off automatic checks. Older versions without the updater need one manual installation.

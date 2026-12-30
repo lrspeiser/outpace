@@ -81,14 +81,14 @@ Inspect the working, finished and reopened screenshots. The first comment stays 
 
 ## Check a build guide in Make
 
-In a disposable project, start with one completed CAD preview and no guide. Run the following with the folder containing that project and its native test host. The first invocation sends one real Agent request. The second only reopens Make.
+In a disposable project, start with one completed CAD preview and no guide. Run the following with the folder containing that project and its native test host. The first invocation sends one real request from Guided mode. The second reopens the saved instructions in Assembly.
 
-    python desktop/tests/make_guide_mcp.py /Applications/Outpace.app "$folder" --generate
+    python desktop/tests/make_guide_mcp.py /Applications/Outpace.app "$folder" --generate --guided
     python desktop/tests/make_guide_mcp.py /Applications/Outpace.app "$folder"
 
-The test uses the desktop MCP tool **viewer_make_guide** with the visible project, branch, run and explicit confirmation. It presses the same button as **Make → Generate build guide**. A queued command is not a saved guide. Check the receipt with **viewer_context**, then **project_chat_progress** and **make_guide_read**. Inspect the two screenshots. In CAD Chat choose **Make**. Expand Buy or Make for the sourcing details. Press **Start assembly** and **Next** to watch the relevant parts highlight. Click **Files** in the left rail, then click **Make** again to return to the thread. The test-only **user_click** uses window points from the upper left of the isolated window.
+The test invokes the **Make → Generate build guide** action via **viewer_make_guide** on the current project, branch and preview. It checks the command receipt, the completed guide for every line in the parts list, the unchanged CAD and the chat mode. Inspect both screenshots in **Assembly**. Use **Next** to review a step, **Parts** for sourcing and **Checks** for remaining limits. The test-only **user_click** uses window points from the upper left of the isolated window.
 
-Guides apply to one product and one saved CAD result, including previews. Quantities come from its bill of materials. Each guide is a draft. Review the proposed routes, dimensions, hardware, checks and warnings before making anything. A new review or brief requires regeneration. Changing a one-unit choice in Parts requires pressing **Regenerate build guide** to send the choice to Chat. Keep tool and test references separate from purchases.
+Guides apply to one product and one saved CAD result, including previews. Quantities come from its bill of materials. Each guide is a draft. Review the proposed routes, dimensions, hardware, checks and warnings before making anything. A new review or brief requires regeneration. Changing a one-unit choice in Parts requires pressing **Regenerate for one assembly** to send the choice to Chat. Keep tool and test references separate from purchases.
 
 
 ## Check versions in CAD Chat

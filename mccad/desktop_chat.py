@@ -464,7 +464,40 @@ async def follow_workers(path, respond):
             continue
 
 
+def guide_turn(request: Prompt) -> Prompt:
+    """Run the Make action with its own scoped tools, independent of regular chat mode."""
+    from .make_guide import snapshot, target
+
+    if request.provider not in {"codex", "claude", "gemini"}:
+        raise ValueError("Connect Codex, Claude Code or Gemini to generate a build guide.")
+    if not request.context.viewed_run or request.context.placement or request.workflow_review:
+        raise ValueError("Open a completed CAD preview or saved revision to generate a guide.")
+    snapshot(target(request.context))
+    return request.model_copy(
+        update={
+            "agent_mode": True,
+            "agent_link": None,
+            "continued_turn": False,
+            "candidate": None,
+            "parallel_design": False,
+            "personal_context": False,
+            "research": False,
+            "text": request.text + (
+                "\nCreate and save the build guide for one assembly of this exact CAD version. "
+                "Call read_make_parts first, then save_make_guide. Cover each part and copy, "
+                "what to buy or make, the assembly order, tools, checks and safety limits. "
+                "Use the actual part IDs, placements and sourcing choices. Flag unknown dimensions "
+                "or fasteners for review. Use part names in the visible instructions, not internal IDs. "
+                "Correct any validation errors and finish the saved guide."
+            ),
+        }
+    )
+
+
 async def run(request: Prompt | EditPreview, executable: str | None):
+    making_guide = isinstance(request, Prompt) and request.context.goal_task == "make"
+    if making_guide:
+        request = guide_turn(request)
     path = turn_path(request.turn)
     path.mkdir(mode=0o700, parents=True)
     agent = isinstance(request, Prompt) and request.provider != "demo"
@@ -686,6 +719,9 @@ async def run(request: Prompt | EditPreview, executable: str | None):
 
     def respond(event, **payload):
         nonlocal attempted_cad, last_failure, active, worker_message, assembly_post, daylight_stage
+        if making_guide and event == "agent_session":
+            # A five-tool guide session must never replace the user's design thread.
+            return
         if event == "iteration" and payload.get("checkpoint", {}).get("daylight_stage"):
             daylight_stage = payload["checkpoint"]["daylight_stage"]
         if event == "work_result":

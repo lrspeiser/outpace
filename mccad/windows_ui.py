@@ -49,6 +49,9 @@ def message(doc, text, role="assistant", topic="design", **kw):
 
 # Only recognize authentication failures reported by the provider itself. In
 # particular a CAD tool mentioning credentials must not trigger a chat replay.
+GUIDE_SIGN_IN = "Sign in to ChatGPT again, then retry the guide in Make."
+
+
 def codex_login_needed(text):
     return any(
         reason in text.lower()
@@ -374,6 +377,8 @@ def conversation(doc, req, notify, draft=None):
     text = ""
     errors = []
     tool_errors = []
+    making_guide = req.get("context", {}).get("goal_task") == "make"
+    guide_saved = False
     topic = req.get("context", {}).get("discussion_topic", "design")
     with (
         tempfile.TemporaryFile() as log,
@@ -424,7 +429,7 @@ def conversation(doc, req, notify, draft=None):
                 )
             elif kind in {"error", "provider_error"}:
                 errors.append(e.get("text", "Chat failed"))
-            if kind == "agent_session" and req.get("agent_mode"):
+            if kind == "agent_session" and req.get("agent_mode") and not making_guide:
                 key = req["provider"] + "/" + topic
                 doc.setdefault("windowsAgentLinks", {})[key] = token(e["link"])
             if kind == "option":
@@ -440,9 +445,10 @@ def conversation(doc, req, notify, draft=None):
             elif kind == "accepted":
                 doc["options"] = []
             elif kind == "make_guide_ready":
+                guide_saved = True
                 message(
                     doc,
-                    "Build guide saved. Open Make to review assembly steps.",
+                    e.get("text") or "Build guide saved. Open Make to review assembly steps.",
                     topic=topic,
                     guideRun=e["run"],
                 )
@@ -508,7 +514,9 @@ def conversation(doc, req, notify, draft=None):
         if child.wait():
             log.seek(0)
             errors.append("Desktop chat stopped. " + log.read().decode(errors="replace")[-400:])
-    if recovering:
+    if recovering and making_guide:
+        errors = [GUIDE_SIGN_IN]
+    elif recovering:
         if not started_work and not text and draft and doc["messages"][-1]["role"] == "user":
             doc["messages"].pop()
             doc.setdefault("codexDrafts", {})[topic] = draft
@@ -521,7 +529,7 @@ def conversation(doc, req, notify, draft=None):
             for e in errors
             if e != "ChatGPT through Codex did not complete. Open the trace for details."
         ]
-    if tool_errors:
+    if tool_errors and not guide_saved:
         failures = ", ".join(k.replace("_", " ") for k in dict.fromkeys(tool_errors))
         message(
             doc,
@@ -530,6 +538,8 @@ def conversation(doc, req, notify, draft=None):
         )
         if not text and not errors and not doc.get("options"):
             errors.append("Some tools could not finish. Open Checks for details.")
+    if making_guide and not guide_saved and not errors:
+        errors.append("The AI did not save a guide. Retry to generate the steps.")
     if text or errors:
         message(doc, "\n".join([text, *errors]).strip(), topic=topic)
     remember(doc)
@@ -790,10 +800,14 @@ def handle(args, notify=chunk):
             ctx["placement"] = {"thread": p, "sha": state["sha"], "revision": state["revision"]}
         else:
             ctx.update(base=base, viewed_run=doc.get("run"), selection=args.get("selection"))
-        if args.get("guide"):
+        guide = bool(args.get("guide"))
+        if guide:
+            if args["run"] != doc.get("run"):
+                raise ValueError("The displayed design changed. Reopen Make for this version.")
+            ctx["discussion_topic"] = "assembly"
             ctx["goal_task"] = "make"
             ctx["viewed_run"] = checked_run(doc, args["run"])
-        if args.get("strokes"):
+        if not guide and args.get("strokes"):
             from .sketch_chat import SketchInput, sketch_submit
 
             ctx["sketch"] = sketch_submit(
@@ -807,7 +821,8 @@ def handle(args, notify=chunk):
             k: args[k] for k in ("text", "quality", "strokes", "agent", "selection") if k in args
         }
         draft["id"] = uuid4().hex
-        doc.get("codexDrafts", {}).pop(topic, None)
+        if not guide:
+            doc.get("codexDrafts", {}).pop(topic, None)
         prior = [
             {"role": m["role"], "content": m["text"][:2000]}
             for m in doc["messages"]
@@ -824,13 +839,13 @@ def handle(args, notify=chunk):
                 "context": ctx,
                 "history": prior,
                 "quality": args.get("quality"),
-                "agent_mode": args.get("agent", False),
+                "agent_mode": guide or args.get("agent", False),
                 "agent_link": doc.get("windowsAgentLinks", {}).get(provider + "/" + topic)
-                if args.get("agent")
+                if not guide and args.get("agent")
                 else None,
             },
             notify,
-            draft=draft,
+            draft=None if guide else draft,
         )
         if errors:
             return {**snapshot(doc), "sendError": errors[0]}
@@ -1289,7 +1304,11 @@ class DesktopSession:
         if (
             action == "chat"
             and result.get("sendError")
-            and result.get("codexDrafts", {}).get(args.get("topic", "design"))
+            and (
+                result["sendError"] == GUIDE_SIGN_IN
+                if args.get("guide")
+                else result.get("codexDrafts", {}).get(args.get("topic", "design"))
+            )
         ):
             self.provider = None
             result["reconnect"] = True

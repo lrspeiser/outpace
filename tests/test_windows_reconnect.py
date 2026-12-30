@@ -100,3 +100,45 @@ def test_cancelled_login_does_not_send(monkeypatch):
     with pytest.raises(ValueError, match="did not finish"):
         ui.handle({"action": "signIn"})
     assert calls == [["codex.exe", "login"]]
+
+
+def test_windows_make_click_requires_saved_guide(project, monkeypatch):
+    source = json.loads((ui.ROOT / "examples/block.json").read_bytes())
+    preview = ui.handle({"action": "preview", "project": project, "source": source})
+    run = preview["run"]
+    request = {
+        "action": "chat",
+        "project": project,
+        "text": "Generate a build guide for this version.",
+        "provider": "codex",
+        "guide": True,
+        "run": run,
+        "agent": False,
+    }
+    with pytest.raises(ValueError, match="displayed design changed"):
+        ui.handle({**request, "run": "d" * 32})
+
+    real = ui.conversation
+
+    def capture(doc, req, notify, draft):
+        assert req["context"]["goal_task"] == "make"
+        assert req["context"]["viewed_run"] == run
+        assert req["context"]["discussion_topic"] == "assembly"
+        assert req["agent_mode"] and not req["agent_link"] and not draft
+        return real(doc, req, notify, draft)
+
+    monkeypatch.setattr(ui, "conversation", capture)
+    worker(monkeypatch, {"event": "delta", "text": "I wrote a guide."})
+    assert "did not save" in ui.handle(request)["sendError"]
+    worker(monkeypatch, {"event": "provider_error", "text": ERROR})
+    assert ui.handle(request)["sendError"] == ui.GUIDE_SIGN_IN
+    worker(
+        monkeypatch,
+        {"event": "agent_session", "link": "a" * 32},
+        {"event": "make_guide_ready", "text": "3 steps", "run": run},
+    )
+    result = ui.handle(request)
+    assert not result.get("sendError") and result["run"] == run
+    assert not result.get("windowsAgentLinks")
+    assert result["messages"][-1]["guideRun"] == run
+    assert result["messages"][-1]["text"] == "3 steps"

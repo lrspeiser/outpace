@@ -57,6 +57,7 @@ struct MakeBoard: View {
     let model: ReviewScene?
     let plan: MakePlan?
     let blocked: String?
+    let guideBlocked: String?
     let busy: Bool
     let returning: ManufacturingReceipt?
     let savedAt: Double?
@@ -536,11 +537,12 @@ struct MakeBoard: View {
                         if let draft = report.guide {
                             Button((report.partial == true ? "Draft · " : "Open ") + "\(draft.steps.count) steps",action:assemble)
                         } else {
-                            Button("Create instructions in chat",action:start).disabled(blocked != nil || busy)
-                                .help(blocked ?? "Generate steps for this CAD version")
+                            Button("Generate build guide",action:start).disabled(guideBlocked != nil || busy)
+                                .accessibilityIdentifier("make-create-guide")
+                                .help(guideBlocked ?? "Generate steps for this CAD version")
                         }
                     }
-                    if report.guide == nil, let blocked, !busy {
+                    if report.guide == nil, let blocked = guideBlocked, !busy {
                         Text(blocked).font(.caption).foregroundStyle(.secondary)
                     }
                     Divider()

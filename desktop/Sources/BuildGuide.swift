@@ -134,6 +134,7 @@ struct BuildGuidePane: View {
     let version: Int
     let busy: Bool
     let blocked: String?
+    let guideBlocked: String?
     let selection: String?
     let saveExport: (ManufacturingReceipt, CADProjectKey) throws -> Void
     let adapt: (String) -> Void
@@ -508,8 +509,8 @@ struct BuildGuidePane: View {
             Button(action:exports) {Image(systemName:"folder")}.help("Project files").accessibilityLabel("Project files")
             CopyControl("Copy build guide",text:report.text(title))
             Menu {
-                Button("Regenerate for one assembly",action:start).disabled(blocked != nil)
-                if let blocked {Text(blocked)}
+                Button("Regenerate for one assembly",action:start).disabled(guideBlocked != nil || busy)
+                if let guideBlocked {Text(guideBlocked)}
             } label: {Image(systemName:"ellipsis.circle")}.fixedSize().accessibilityLabel("Guide actions")
         }.controlSize(.small).padding(.horizontal,14).padding(.vertical,10)
     }
@@ -551,8 +552,8 @@ struct BuildGuidePane: View {
                             Text("How does this go together?").font(.title2.bold())
                             ReviewHint("Generate a step-by-step guide for this version. Check tools, hardware and access before fastening each part.")
                             Button("Generate build guide",action:start).buttonStyle(.borderedProminent)
-                                .disabled(blocked != nil).accessibilityIdentifier("make-guide-generate")
-                            Text(blocked ?? "\(report.items.count) parts-list entries · One chat request. No orders.")
+                                .disabled(guideBlocked != nil || busy).accessibilityIdentifier("make-guide-generate")
+                            Text(guideBlocked ?? "\(report.items.count) parts-list entries · One chat request. No orders.")
                             partFiles(report,nil)
                         }.padding()
                     }

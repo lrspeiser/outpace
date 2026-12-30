@@ -261,3 +261,63 @@ def test_planned_entry_requires_receiver_and_prior_step(guide):
     saved = make_guide_read(target)["guide"]["steps"]
     assert saved[0]["tools"] == [] and saved[1]["tools"] == ["Soft-jaw clamp"]
     assert saved[1]["insert_from"] == "-Z"
+
+
+@pytest.mark.parametrize("provider", ["codex", "claude", "gemini"])
+def test_make_action_is_independent_of_chat_mode(guide, provider):
+    from mccad.desktop_chat import Prompt, guide_turn
+
+    _, ctx, _, _, _ = guide
+    request = Prompt(
+        action="prompt",
+        provider=provider,
+        turn="b" * 32,
+        text="Generate a build guide for this version.",
+        context=ctx,
+        agent_link="a" * 32,
+        continued_turn=True,
+        personal_context=True,
+        parallel_design=True,
+    )
+    scoped = guide_turn(request)
+    assert scoped.agent_mode and not scoped.agent_link and not scoped.continued_turn
+    assert not scoped.personal_context and not scoped.parallel_design and not scoped.research
+    assert "read_make_parts" in scoped.text and "save_make_guide" in scoped.text
+    assert scoped.context == ctx and not request.agent_mode and request.agent_link
+    with pytest.raises(ValueError, match="CAD preview"):
+        guide_turn(
+            request.model_copy(update={"context": Context(project="desk", goal_task="make")})
+        )
+    with pytest.raises(ValueError, match="Connect"):
+        guide_turn(request.model_copy(update={"provider": "demo"}))
+
+
+def test_make_action_reads_saves_and_publishes_one_complete_guide(guide, monkeypatch):
+    from mccad import desktop_chat
+
+    target, ctx, _, _, data = guide
+    events = []
+
+    async def client(request, path, executable, respond, **kwargs):
+        assert request.agent_mode and request.agent_link is None
+        tools = profile(path)
+        assert len((await tools.call_tool("read_make_parts", {}))[1]["items"]) == 2
+        await tools.call_tool("save_make_guide", {"guide": data})
+        respond("agent_session", link="d" * 32)
+        respond("delta", text="Done")
+
+    monkeypatch.setattr(desktop_chat, "codex_turn", client)
+    monkeypatch.setattr(desktop_chat, "emit", lambda kind, **args: events.append((kind, args)))
+    request = desktop_chat.Prompt(
+        action="prompt",
+        provider="codex",
+        turn="e" * 32,
+        text="Generate a build guide for this version.",
+        context=ctx,
+        agent_link="a" * 32,
+    )
+    asyncio.run(desktop_chat.run(request, None))
+    assert not any(event == "agent_session" for event, _ in events)
+    assert [info["run"] for event, info in events if event == "make_guide_ready"] == [target.run]
+    saved = make_guide_read(target)
+    assert saved["guide"] == data and not saved["partial"] and not saved["stale"]

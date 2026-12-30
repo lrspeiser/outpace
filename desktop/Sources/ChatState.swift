@@ -1268,7 +1268,7 @@ final class CADChatState: ObservableObject {
         if let goals=history.goalBrief, placement==nil {context["design_goals"]=goals.packet}
         // Dedicated review actions retain their scoped tools. Free chat is never
         // redirected into a questionnaire just because a brief was saved.
-        let agent = provider != .chatgpt && placement == nil && history.mode == .agent &&
+        let agent = provider != .chatgpt && placement == nil && (history.mode == .agent || goalTask == .make) &&
             goalTask != .discover && advance == nil
         let needsDecision = !agent && placement == nil && history.goalBrief != nil && history.revision == nil &&
             history.options.isEmpty && history.flowStudies?.isEmpty != false && history.operatingReview?.decision == nil

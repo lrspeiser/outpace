@@ -46,6 +46,18 @@ class AccountStore:
     @contextmanager
     def locked(self):
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if os.name == "nt":
+            lock_path = self.directory / "account.lock"
+            if (
+                self.directory.is_symlink()
+                or self.directory.is_junction()
+                or lock_path.is_symlink()
+            ):
+                raise ValueError("Select a private account folder.")
+            with lock_path.open("a+b") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                yield
+            return
         info = self.directory.lstat()
         if (
             not stat.S_ISDIR(info.st_mode)
@@ -63,6 +75,13 @@ class AccountStore:
 
     def read(self, name):
         try:
+            if os.name == "nt":
+                from grotto_sdk.windows_storage import protect
+
+                path = self.directory / name
+                if path.is_symlink() or path.stat().st_size > 200000:
+                    raise ValueError("Invalid account record.")
+                return json.loads(protect(path.read_bytes(), read=True))
             flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
             with os.fdopen(os.open(self.directory / name, flags), "rb") as file:
                 info = os.fstat(file.fileno())
@@ -82,6 +101,14 @@ class AccountStore:
             raise ValueError("Could not read the protected ChatGPT account record.") from exc
 
     def write(self, name, value):
+        if os.name == "nt":
+            from grotto_sdk.windows_storage import protect
+
+            with tempfile.TemporaryDirectory(dir=self.directory) as folder:
+                staged = Path(folder) / "record"
+                staged.write_bytes(protect(json.dumps(value).encode()))
+                os.replace(staged, self.directory / name)
+            return
         with tempfile.NamedTemporaryFile(
             dir=self.directory, mode="w", encoding="utf-8", delete=False
         ) as file:
@@ -224,7 +251,9 @@ async def authorize(client, store, emit):
             pass
         try:
             line = "200 OK" if valid else "400 Bad Request"
-            body = b"\nReturn to Outpace for the sign-in result." if valid else b"\nInvalid callback."
+            body = (
+                b"\nReturn to Outpace for the sign-in result." if valid else b"\nInvalid callback."
+            )
             writer.write(
                 f"HTTP/1.1 {line}\r\nCache-Control: no-store\r\nConnection: close\r\n"
                 "Referrer-Policy: no-referrer\r\nContent-Type: text/plain; charset=utf-8\r\n"

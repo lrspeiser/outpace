@@ -9,6 +9,8 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT.parents[1]))
+from desktop.Simulation import package as simulation
 
 
 def build(dest):
@@ -37,8 +39,12 @@ def build(dest):
     (dest / "Daylight-kit.zip").write_bytes(kit)
     with ZipFile(io.BytesIO(kit)) as archive:
         glb = archive.read("Daylight/assembly.glb")
+    css, js, models = simulation.build(dest)
     html = (ROOT / "index.html").read_text()
     for token, data in {
+        "@@CSS@@": css,
+        "@@STUDY@@": js,
+        "@@LAMP@@": simulation.script_data(models["lamp"]),
         "@@KIT@@": base64.b64encode(kit).decode(),
         "@@GLB@@": base64.b64encode(glb).decode(),
         "@@PROJECT@@": base64.b64encode(project.getvalue()).decode(),

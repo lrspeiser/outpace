@@ -292,6 +292,7 @@ def card(value, fields):
         "title": value["title"],
         "summary": "\n".join(summary)[:220],
         "simulationRun": value["evidence"],
+        "simulationAction": "Compare match voltages",
         "component": False,
         "limited": False,
         "fields": [{"label": key, "value": text} for key, text in fields],

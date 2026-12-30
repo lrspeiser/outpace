@@ -304,7 +304,9 @@ struct PlacementPanel: View {
                                 .font(.callout).foregroundStyle(.secondary)
                         case .options: options
                         case .electrical: electrical
-                        case .simulate: motion
+                        case .simulate:
+                            StudyLibraryButton()
+                            motion
                         case .checks:
                             if let error = inspection?.failure {
                                 Label("Move blocked", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
@@ -534,6 +536,7 @@ struct SimulationPane: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                StudyLibraryButton()
                 Text("Concept motion").font(.headline)
                 if motions.isEmpty {
                     Text("No saved motion for this view. Ask for a use sequence when comparing moving designs.").font(.callout)

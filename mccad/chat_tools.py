@@ -261,9 +261,12 @@ def profile(path: Path):
     context = Context.model_validate_json((path / "context.json").read_bytes())
     server = FastMCP("mccad-review")
     if context.goal_task is None:
-        from . import project_discussions, simulator_modules
+        from . import project_discussions
 
         project_discussions.register(server, context, path)
+    if context.goal_task in (None, "test"):
+        from . import simulator_modules
+
         simulator_modules.register(server, context)
 
     # This permission is local to this MCP session. Knowing another project's
@@ -994,7 +997,7 @@ def profile(path: Path):
         title: Annotated[str, Field(min_length=1, max_length=80)],
         html: Annotated[str, Field(min_length=1, max_length=48000)],
     ) -> dict[str, str]:
-        """Draw an interactive illustration that appears immediately in chat and can expand on the right. Fit the main view and controls into 650 × 425 CSS pixels and adapt to wider windows. Supply self-contained HTML, inline SVG/CSS and optional inline JavaScript. Use a dark background with teal accents. No network, file, form, CAD or external dependencies. Label assumptions and units. Never request personal data or present an illustration as a verified result."""
+        """For adjustable numeric simulations use run_simulator with engine interactive instead. Draw an interactive illustration that appears immediately in chat and can expand on the right. Fit the main view and controls into 650 × 425 CSS pixels and adapt to wider windows. Supply self-contained HTML, inline SVG/CSS and optional inline JavaScript. Use a dark background with teal accents. No network, file, form, CAD or external dependencies. Label assumptions and units. Never request personal data or present an illustration as a verified result."""
         if len(html.encode()) > 65536:
             raise ValueError("Keep this illustration under 64 KiB.")
         return {"title": title, "html": html}

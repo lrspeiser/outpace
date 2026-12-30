@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Outpace · Simulation</title>
+<style>
+:root{color-scheme:dark;background:#101f26;color:#edf5f4;font:14px -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+body{max-width:940px;margin:auto;padding:20px}
+header{padding-bottom:15px;border-bottom:1px solid #34535e;margin-bottom:18px}
+header select{margin-left:10px;max-width:100%;font:inherit}
+@@CSS@@
+</style></head><body>
+<header hidden><label>Explore a model <select></select></label></header>
+<main></main>
+<script>
+@@JS@@
+const saved='__STUDY_BASE64__';
+const root=document.querySelector('main');
+try {
+  if (saved.startsWith('_')) {
+    const studies=@@STUDIES@@;
+    const menu=document.querySelector('select');
+    for (const [key,study] of Object.entries(studies))
+      menu.add(new Option(study.title,key));
+    menu.onchange=()=>StudyView.mount(root,studies[menu.value]);
+    document.querySelector('header').hidden=false;
+    menu.onchange();
+  } else {
+    const data=Uint8Array.from(atob(saved),c=>c.charCodeAt(0));
+    StudyView.mount(root,JSON.parse(new TextDecoder().decode(data)));
+  }
+} catch {root.textContent='This simulation could not be opened.';}
+</script></body></html>

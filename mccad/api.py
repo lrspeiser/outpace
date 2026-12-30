@@ -86,6 +86,7 @@ def worker(name, root, *extra, timeout_s=None):
     try:
         proc = subprocess.run(
             [sys.executable, "-m", f"mccad.{name}", str(root), *extra],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             check=False,
             text=True,

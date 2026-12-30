@@ -479,5 +479,6 @@ def receipt(value):
         "limited": False,
         "summary": summary[:220],
         "simulationRun": value["evidence"],
+        "simulationAction": "Watch guide comparison" if value["engine"] == "roller_contact" else "Compare measured and predicted",
         "fields": [{"label": k, "value": v} for k, v in fields],
     }

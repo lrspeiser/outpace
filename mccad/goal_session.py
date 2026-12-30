@@ -7,7 +7,6 @@ import base64
 import hashlib
 import json
 import os
-import signal
 import subprocess
 import sys
 import tempfile
@@ -20,6 +19,7 @@ from typing import Literal
 from mcp.server.fastmcp import FastMCP
 
 from .goal_design import DesignGoals
+from .process_control import stop_worker
 
 
 def digest(file):
@@ -111,7 +111,7 @@ def run_astra(path):
         try:
             log, _ = proc.communicate(prompt, timeout=180)
         except subprocess.TimeoutExpired:
-            os.killpg(proc.pid, signal.SIGKILL)
+            stop_worker(proc, force=True)
             proc.wait()
             raise ValueError("Astra timed out. The current options are unchanged.") from None
     calls = []

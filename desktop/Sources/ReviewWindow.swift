@@ -2235,6 +2235,7 @@ struct ReviewWindow: View {
                     }
                 }
                 if topic == .design && !chatStart { toolButton(.pages) }
+                if topic == .simulate { StudyLibraryButton() }
                 if topic == .simulate || topic == .checks { toolButton(.test) }
                 if topic == .make { toolButton(.output) }
                 if topic == .design, let active = state.active, let project = active.editableProject,

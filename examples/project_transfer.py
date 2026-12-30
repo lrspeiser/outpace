@@ -67,10 +67,27 @@ def intent():
 @asynccontextmanager
 async def workspace(path, executable, *, env=None):
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    runtime = {}
+    if os.name == "nt":
+        # Embedded CAD workers need Windows DLL discovery and a writable scratch directory.
+        runtime = {
+            name: os.environ[name]
+            for name in (
+                "SYSTEMROOT",
+                "WINDIR",
+                "TEMP",
+                "TMP",
+                "PROGRAMDATA",
+                "COMSPEC",
+                "NUMBER_OF_PROCESSORS",
+            )
+            if name in os.environ
+        }
+        runtime["PYTHONUTF8"] = "1"
     params = StdioServerParameters(
         command=executable or sys.executable,
         args=["--mcp"] if executable else ["-m", "mccad.mcp"],
-        env=(env or {}) | {"MCCAD_OUT": str(path)},
+        env=runtime | (env or {}) | {"MCCAD_OUT": str(path)},
     )
     async with stdio_client(params) as streams, ClientSession(*streams) as session:
         await session.initialize()

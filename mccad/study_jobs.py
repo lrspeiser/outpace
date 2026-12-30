@@ -3,7 +3,6 @@
 import fcntl
 import json
 import os
-import signal
 import subprocess
 import sys
 import time
@@ -15,6 +14,7 @@ from .api import outputs, worker_env
 from .assembly_edit import Handle
 from .assembly_jobs import TERMINAL, Job, execution_slot, status_path
 from .design_search import MAX_TRIALS, execute, read_definition, require_base
+from .process_control import check_process, stop_worker
 from .revisions import Missing
 from .study import digest
 from .validation import Strict
@@ -100,6 +100,14 @@ def status(request):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 return current
+            # Windows cannot pass POSIX lock descriptors. While the supervisor
+            # is starting, its PID bridges the handoff to its own file lock.
+            if os.name == "nt" and (root / "supervisor.json").is_file():
+                try:
+                    check_process(read(root / "supervisor.json")["pid"])
+                    return latest(root)
+                except ProcessLookupError:
+                    pass
             current = latest(root)
             if current["state"] not in TERMINAL:
                 current = event(
@@ -171,7 +179,7 @@ def queue(handle, retry=None):
                     parent=retry["job"] if retry else None,
                 )
                 try:
-                    subprocess.Popen(
+                    supervisor = subprocess.Popen(
                         [
                             sys.executable,
                             "-m",
@@ -182,10 +190,13 @@ def queue(handle, retry=None):
                         ],
                         env=worker_env(),
                         start_new_session=True,
-                        pass_fds=(active.fileno(),),
+                        pass_fds=() if os.name == "nt" else (active.fileno(),),
+                        stdin=subprocess.DEVNULL,
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL,
                     )
+                    if os.name == "nt":
+                        save(root / "supervisor.json", {"pid": supervisor.pid})
                 except OSError:
                     event(
                         root,
@@ -245,12 +256,12 @@ def run(root):
 
 def terminate(child):
     try:
-        os.killpg(child.pid, signal.SIGTERM)
+        stop_worker(child)
         child.wait(timeout=2)
     except (ProcessLookupError, subprocess.TimeoutExpired):
         pass
     try:
-        os.killpg(child.pid, signal.SIGKILL)
+        stop_worker(child, force=True)
     except ProcessLookupError:
         pass
     child.wait()
@@ -271,7 +282,8 @@ def supervise(root, active):
             stderr=log,
             env=worker_env(),
             start_new_session=True,
-            pass_fds=(active, slot.fileno()),
+            pass_fds=() if os.name == "nt" else (active, slot.fileno()),
+            stdin=subprocess.DEVNULL,
         ) as child,
     ):
         deadline = time.monotonic() + first["time_budget_s"]
@@ -316,6 +328,11 @@ if __name__ == "__main__":
         run(root)
     else:
         try:
-            supervise(root, int(sys.argv[3]))
+            if os.name == "nt":
+                with (root / "study.lock").open("a") as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                    supervise(root, lock.fileno())
+            else:
+                supervise(root, int(sys.argv[3]))
         except (OSError, ValueError, RuntimeError) as error:
             event(root, state="failed", phase="supervisor", progress=0, error=str(error)[:500])

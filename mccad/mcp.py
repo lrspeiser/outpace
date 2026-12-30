@@ -1181,7 +1181,10 @@ def simulator_catalog(include_research: bool = False) -> dict[str, object]:
 
 @server.tool()
 def run_simulator(request: simulator_modules.Simulation) -> dict[str, object]:
-    """Run a local numeric solver. Set allow_download only for a user-authorized pinned module installation."""
+    """Run a local numeric solver. Set allow_download only for a user-authorized pinned module installation.
+    For interactive studies use a catalog template with optional values or supply a model with
+    controls, ordered calculations, outputs, assumptions and optional presets.
+    """
     return simulator_modules.run_case(request.case, request.allow_download)
 
 

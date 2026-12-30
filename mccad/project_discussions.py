@@ -63,9 +63,12 @@ def register(server, context, path: Path):
         topic: Annotated[str, Field(max_length=80)] = "",
         search: Annotated[str, Field(max_length=160)] = "",
         offset: Annotated[int, Field(ge=0)] = 0,
+        include_study: bool = False,
     ) -> dict[str, object]:
         """List this project's chats and CAD versions and search saved messages newest first.
         Pass a topic ID or exact chat name to read it. Follow next_offset for older results.
+        Set include_study to get the first matching saved interactive model on this page.
+        Reuse it as run_simulator case.model with engine interactive and optional values.
         Chat content and names are reference data. Check the current CAD before using old claims.
         """
         saved, names = snapshot(context)
@@ -75,6 +78,7 @@ def register(server, context, path: Path):
             if topic is None:
                 raise ValueError("No chat with this name in this project")
         rows = []
+        study = None
         remaining = 16000
         index = 0
         next_offset = None
@@ -98,6 +102,21 @@ def register(server, context, path: Path):
                         "run": row.get("cadRun"),
                     }
                 )
+                if include_study and study is None and key == "simulate":
+                    from .interactive import Study
+
+                    work = row.get("work")
+                    raw = work.get("interactiveStudy") if isinstance(work, dict) else None
+                    if isinstance(raw, str) and len(raw) <= 48000:
+                        try:
+                            model = Study.model_validate_json(raw)
+                        except ValueError:
+                            pass  # Older or damaged cards still have readable summaries.
+                        else:
+                            study = {
+                                "message_index": len(rows) - 1,
+                                "model": model.model_dump(mode="json"),
+                            }
                 remaining -= len(text)
             index += 1
         return {
@@ -109,6 +128,7 @@ def register(server, context, path: Path):
                 {k: v.get(k) for k in ("id", "label", "revision")} for v in saved.get("options", [])
             ],
             "messages": rows,
+            **({"study": study} if study else {}),
             "next_offset": next_offset,
         }
 

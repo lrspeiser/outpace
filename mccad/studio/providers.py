@@ -3,7 +3,6 @@
 import json
 import os
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -11,6 +10,7 @@ import time
 from pathlib import Path
 
 from ..codex_chat import DEFAULT_EFFORT, DEFAULT_MODEL
+from ..process_control import stop_worker
 from .exports import launch as start_exports
 from .session import MODELS, root, state
 
@@ -191,11 +191,11 @@ def dispatch(thread, token, provider, prompt):
                         or t["status"] != "running"
                         or time.monotonic() - start > 1800
                     ):
-                        os.killpg(proc.pid, signal.SIGTERM)
+                        stop_worker(proc)
                         try:
                             proc.wait(3)
                         except subprocess.TimeoutExpired:
-                            os.killpg(proc.pid, signal.SIGKILL)
+                            stop_worker(proc, force=True)
                         raise RuntimeError("Turn stopped or timed out")
         if proc.returncode:
             raise RuntimeError(

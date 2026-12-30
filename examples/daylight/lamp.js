@@ -57,34 +57,10 @@ function paintPCB(){
   $('route').textContent=chosen==='All'?'10 footprints · Two layers · Coral is front copper, blue is back. Select a net to trace its pads.':chosen+'   /   '+refs.join('   •   ');
 }
 paintPCB();
-// A model of a high-side LDR and 10k resistor, not a calibrated lux meter.
-function sample(ambient,limit,auto){
-  const kohm=10*Math.pow(.1,ambient/100);
-  const adc=Math.round(1023*10/(10+kohm));
-  // Use the same rounding at half steps as firmware/control.h.
-  const offset=auto?clamp(adc-666,0,236):0;
-  const pwm=Math.floor((255*limit*(23600-94*offset)+1180000)/2360000);
-  return {kohm,adc,pwm,ratio:pwm/255};
-}
-function update(){
-  const a=+$('light').value,l=+$('limit').value,auto=$('auto').checked;
-  const {kohm,adc,pwm,ratio}=sample(a,l,auto);
-  $('power').textContent=pct(ratio);$('dim').textContent=pct(1-ratio);
-  $('lux').textContent=a+'%';$('cap').textContent=l+'%';$('level').style.width=pct(ratio);
-  $('volts').textContent=(5*adc/1023).toFixed(2)+' V';
-  $('duty').textContent='PWM  '+pwm+' / 255';
-  $('amps').textContent='≈ '+(ratio*2000/330).toFixed(2)+' mA avg';
-  $('explain').textContent=(auto?'Brighter surroundings reduce LED output. ':'Manual override holds the dial setting. ')+'J2 · '+kohm.toFixed(1)+' kΩ   /   ADC '+adc;
-  all('[data-light]').forEach(b=>press(b,+b.dataset.light===a));
-  const points=Array.from({length:101},(_,i)=>(3+i*2.74)+','+(88-82*sample(i,l,auto).ratio)).join(' ');
-  const x=3+a*2.74,y=88-82*ratio;
-  $('plot').innerHTML='<path d="M3 6H277M3 47H277M3 88H277" stroke="#304954"/><polyline points="'+points+'" stroke="#ffd088" stroke-width="2.5" fill="none"/><path d="M'+x+' 6V88" stroke="#67ebd2" stroke-dasharray="3 3"/><circle cx="'+x+'" cy="'+y+'" r="4.5" fill="#67ebd2" stroke="#101f26"/>';
-  changeLight(ratio,l);
-}
-for(const id of ['light','limit','auto']) $(id).oninput=update;
-all('[data-light]').forEach(b=>b.onclick=()=>{$('light').value=b.dataset.light;update()});
-if(Number.isInteger(window.daylightLimit)) $('limit').value=window.daylightLimit;
-update();
+// The example only connects the shared experiment to the physical scene.
+if (Number.isInteger(window.daylightLimit))
+  lampModel.controls.find(c=>c.id==='limit').value=window.daylightLimit;
+const update=StudyView.mount($('experiment'),lampModel,state=>changeLight(state.ratio,state.limit));
 function loadParts(T,scene){
   const bytes=Uint8Array.from(atob(window.daylightMesh || buildMesh),c=>c.charCodeAt(0));
   const end=20+new DataView(bytes.buffer).getUint32(12,true);

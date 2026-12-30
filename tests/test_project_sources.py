@@ -35,12 +35,23 @@ def test_folder_isolation_and_disconnect(setup):
     folder.mkdir()
     private = root.parent / "private.txt"
     private.write_text("other folder")
-    (folder / "notes.md").write_text("ok\n" + "é" * 10005)
+    (folder / "notes.md").write_text("ok\n" + "é" * 10005, newline="\n")
     (folder / "parts.csv").write_text("a,b")
     for name in [".env.json", "credentials.json", "run.py", "customer-secrets.txt"]:
         (folder / name).write_text("excluded")
-    (folder / "alias.txt").symlink_to(private)
-    (folder / "outside").symlink_to(root.parent)
+    try:
+        (folder / "alias.txt").symlink_to(private)
+        (folder / "outside").symlink_to(root.parent)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) != 1314:
+            raise
+        # Non-admin Windows installations can create junctions without Developer Mode.
+        import subprocess
+
+        for name in ("alias.txt", "outside"):
+            link = folder / name
+            if not link.is_symlink():
+                subprocess.run(["cmd", "/c", "mklink", "/J", link, root.parent], check=True)
     key = connect(scope, root)
 
     def request(operation="read", path="drawings/notes.md", **kw):

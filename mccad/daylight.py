@@ -3,13 +3,12 @@
 import hashlib
 import io
 import json
-import math
 import os
 from pathlib import Path
 from typing import Literal
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from . import eda
+from . import eda, interactive
 from .api import outputs, worker
 from .chat_iterations import describe_step
 from .packages import publish_files, save, sha
@@ -18,7 +17,8 @@ Stage = Literal["base", "assembly", "test"]
 
 GUIDANCE = """
 Only for an explicit Daylight lamp sample/template request or a follow-up to that sample:
-use daylight_lamp once for the requested checkpoint. The fixed 5 V template supplies
+For adjusting the simulation alone use run_simulator with engine interactive and template lamp.
+For a build use daylight_lamp once for the requested checkpoint. The fixed 5 V template supplies
 a 122 mm base, the KiCad design and firmware. Base builds just the enclosure, board,
 dial and display. Assembly adds the arm, shade, sensor and LED with the wiring view.
 Test builds the whole sample, runs the requested dimming check, and uses local KiCad
@@ -94,11 +94,10 @@ def template():
 
 
 def sample(ambient, ceiling, automatic=True):
-    resistance = 10 * 0.1 ** (ambient / 100)
-    adc = math.floor(1023 * 10 / (10 + resistance) + 0.5)
-    offset = min(236, max(0, adc - 666)) if automatic else 0
-    pwm = (255 * ceiling * (23600 - 94 * offset) + 1180000) // 2360000
-    return (pwm * 100 + 127) // 255
+    outputs = interactive.templates()["lamp"].evaluate(
+        {"light": ambient, "limit": ceiling, "auto": int(automatic)}
+    )
+    return int(outputs["power"])
 
 
 def simulate(ceiling):
@@ -236,6 +235,7 @@ def build(context, stage: Stage, ceiling: int):
     step["daylight_stage"] = stage
     if stage != "base":
         step["daylight_limit"] = ceiling
+        step["simulation_case"] = {"engine":"interactive", "template":"lamp", "values":{"limit":ceiling}}
     return step
 
 

@@ -52,6 +52,11 @@ struct ResearchPanel: View {
         }.frame(height: height)
     }
 
+    private var selectionNotice: String {
+        if let selected = card.selected { return "You chose “\(selected)”" }
+        return "Using “\(card.choices[0].label)” unless you reply"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !card.image.isEmpty, card.unavailable != true {
@@ -115,7 +120,7 @@ struct ResearchPanel: View {
                         }.padding()
                     }
                 }
-                Text(card.selected.map { "You chose “" + $0 + "”" } ?? "Using “" + card.choices[0].label + "” unless you reply")
+                Text(selectionNotice)
                     .lineLimit(1).font(.caption).foregroundStyle(.secondary).frame(height: 27)
                 }
             }

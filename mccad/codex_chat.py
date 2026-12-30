@@ -4,9 +4,10 @@ import asyncio
 import json
 import os
 import shutil
-import signal
 import sys
 from pathlib import Path
+
+from .process_control import stop_worker
 
 
 def codex_binary():
@@ -26,6 +27,32 @@ def codex_binary():
     for path in candidates:
         if path and Path(path).is_file() and os.access(path, os.X_OK):
             return str(path)
+    if os.name == "nt":
+        import subprocess
+
+        shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        try:
+            query = subprocess.run(
+                [
+                    str(shell),
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    "(Get-AppxPackage OpenAI.Codex).InstallLocation",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=8,
+            )
+            for folder in query.stdout.splitlines():
+                exe = Path(folder) / "app/resources/codex.exe"
+                if exe.is_absolute() and exe.is_file():
+                    os.environ["OUTPACE_CLI_CODEX"] = str(exe)
+                    return str(exe)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        raise ValueError("Install Codex for Windows and sign in with ChatGPT.")
     raise ValueError("Install Codex or ChatGPT for Mac, then sign into Codex with ChatGPT.")
 
 
@@ -290,6 +317,7 @@ async def codex_turn(request, path, executable, emit, *, workflow=None):
         await child.stdin.drain()
         child.stdin.close()
         complete = False
+        inspections = InspectionGuard()
         async with asyncio.timeout(1500):
             # CLI JSON can go quiet while the model prepares a large assembly.
             # Give both conversation modes the full turn budget. Stop still
@@ -303,6 +331,8 @@ async def codex_turn(request, path, executable, emit, *, workflow=None):
                 elif event["type"] == "error":
                     emit("provider_error", text=str(event.get("message", ""))[:600])
                 report_item(event, emit)
+                if event["type"] == "item.completed":
+                    inspections.completed(event.get("item", {}))
             if await child.wait() or not complete:
                 raise ValueError(
                     "ChatGPT through Codex did not complete. Open the trace for details."
@@ -313,10 +343,42 @@ async def codex_turn(request, path, executable, emit, *, workflow=None):
         if child.returncode is None:
             # Cancel only this isolated turn, including its MCP process and kernel workers.
             try:
-                os.killpg(child.pid, signal.SIGTERM)
+                stop_worker(child)
                 await asyncio.wait_for(child.wait(), 3)
             except TimeoutError:
-                os.killpg(child.pid, signal.SIGKILL)
+                stop_worker(child, force=True)
                 await child.wait()
             except ProcessLookupError:
                 await child.wait()
+
+
+class InspectionGuard:
+    """Break a stalled inspection of an immutable STEP. Distinct tests can run in series."""
+
+    def __init__(self):
+        self.last = None
+        self.count = 0
+
+    def completed(self, item):
+        if item.get("type") not in ("mcp_tool_call", "mcpToolCall"):
+            return
+        args = item.get("arguments")
+        if (
+            item.get("server") != "mccad"
+            or item.get("tool") != "inspect_design_goals"
+            or not isinstance(args, dict)
+            or not args.get("run")
+            or item.get("status") != "completed"
+            or not item.get("result")
+        ):
+            self.last = None
+            self.count = 0
+            return
+        key = json.dumps([args, item["result"]], sort_keys=True)
+        self.count = self.count + 1 if self.last == key else 1
+        self.last = key
+        if self.count >= 4:
+            raise ValueError(
+                "Stopped after four identical design checks returned the same result. "
+                "Review the current preview or describe what to change next."
+            )

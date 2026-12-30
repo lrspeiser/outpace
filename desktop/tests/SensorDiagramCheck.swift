@@ -51,6 +51,7 @@ import WebKit
 
     static func exercise() async throws {
         let dir = URL(fileURLWithPath:CommandLine.arguments[1])
+        try await studies(dir)
         try await daylight(dir)
         for product in ["guard","lamp","joint"] {
             let bytes = try Data(contentsOf:dir.appendingPathComponent(product + ".json"))
@@ -108,6 +109,56 @@ import WebKit
 }
 
 extension SensorDiagramCheck {
+    static func studies(_ dir: URL) async throws {
+        let event = try JSONSerialization.jsonObject(with:Data(contentsOf:dir.appendingPathComponent("spring.json"))) as! JSONObject
+        var history = CADChatHistory()
+        history.project = "fixture"
+        history.branch = "main"
+        history.turn = String(repeating:"a",count:32)
+        guard let post = WorkResult.receive(event,history:history,origin:"design",run:nil) else {
+            throw ReviewError.invalid("Missing study receipt")
+        }
+        history.messages.append(post)
+        history = try JSONDecoder().decode(CADChatHistory.self,from:JSONEncoder().encode(history))
+        guard let model = CheckSession(history,topic:"simulate",run:nil)?.cases.first?.work?.interactiveStudy,
+              ProjectThreads(history).topics.contains(.simulate) else { throw ReviewError.invalid("Study history") }
+        for saved in [nil,model] {
+            let view = InteractiveStudy.makeView(html:dir.appendingPathComponent("Simulation.html"),model:saved)
+            view.frame = NSRect(x:0,y:0,width:720,height:540)
+            for _ in 0..<100 {
+                if try await view.evaluateJavaScript("!!document.querySelector('.study strong')") as? Bool == true {break}
+                try await Task.sleep(nanoseconds:50_000_000)
+            }
+            let result = try await view.evaluateJavaScript("""
+            (() => {
+                const q=s=>document.querySelector(s);
+                if (q('#force')) {
+                    if (q('#force').textContent!=='60.0 N' || q('h2 script')) return 'Custom study';
+                    q('.study-presets button').click();
+                    return q('#force').textContent;
+                }
+                const menu=q('header select');
+                for (const [id,input,value,output,expected] of [
+                    ['lamp','light',95,'power','5%'],['robot_arm','elbow',180,'reach','0.100 m'],
+                    ['gearbox','ratio',20,'speed_out','150.0 rpm'],['drone','thrust',1,'flight','0.0 min']
+                ]) {
+                    menu.value=id;
+                    menu.onchange();
+                    const ctrl=q('#'+input);
+                    ctrl.value=value;
+                    ctrl.dispatchEvent(new Event('input'));
+                    if (q('#'+output).textContent!==expected) return id;
+                }
+                return 'Passed';
+            })()
+            """)
+            guard result as? String == (saved == nil ? "Passed":"150.0 N") else {
+                throw ReviewError.invalid("Simulation test failed · "+String(describing:result))
+            }
+        }
+        print("Simulation · four plugins and saved chat model passed")
+    }
+
     static func daylight(_ dir: URL) async throws {
         let frame = NSRect(x:-4000,y:-4000,width:1110,height:780)
         let window = NSWindow(contentRect:frame,styleMask:.borderless,backing:.buffered,defer:false)

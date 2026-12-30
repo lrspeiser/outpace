@@ -117,9 +117,9 @@ struct SimulationReview: View {
                 Button("Done") {dismiss()}.keyboardShortcut(.cancelAction)
             }
             Text(work.summary).textSelection(.enabled)
-            if work.title == "Power design", let location {
+            if let location, FileManager.default.fileExists(atPath:location.appendingPathComponent("review.json").path) {
                 PowerStudyReview(directory:location)
-            } else if work.title == "Brownout check", let location {
+            } else if let location, FileManager.default.fileExists(atPath:location.appendingPathComponent("voltage-0.csv").path) {
                 BrownoutReview(directory:location)
             } else if let player {
                 EvidencePlayer(player:player).frame(height:338)

@@ -22,6 +22,8 @@ struct WorkResult: Codable, Equatable {
     var auditRun:String?
     var motionRun:String?
     var simulationRun:String?
+    var simulationAction:String?
+    var interactiveStudy:String?
     var wiringRun: String?
     var wiringSource: String?
     var placementRevision: Int?

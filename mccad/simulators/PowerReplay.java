@@ -35,10 +35,8 @@ class PowerReplay {
     }
 
     // Adapter only. No fitting, thresholds for forecasting or design choices.
-    static final String LEFT="RealOutputs/Shooter Left/Error/Flywheel (rps)";
-    static final String RIGHT="RealOutputs/Shooter Right/Error/Flywheel (rps)";
-    static final String SPEED="RealOutputs/Drive/MeasuredStates";
-    static final String TARGET="RealOutputs/Drive/TargetStates";
+    static final String LEFT="wheel_left", RIGHT="wheel_right";
+    static final String SPEED="motion_measured", TARGET="motion_target";
 
     static double rms(byte[] raw) {
         if(raw.length!=64) throw new IllegalArgumentException("Unexpected state vector");
@@ -56,11 +54,18 @@ class PowerReplay {
         final Set<String> mapped=new HashSet<>();
         final List<String> rows=new ArrayList<>();
         final Map<String,Double> metrics=new HashMap<>();
+        final Map<String,String> roles=new HashMap<>();
 
         Export() throws Exception {
+            for(String line:Files.readAllLines(Path.of("metrics.tsv"))) {
+                var pair=line.split("\t");
+                if(pair.length!=2 || !Set.of(LEFT,RIGHT,SPEED,TARGET).contains(pair[0]) ||
+                   roles.containsValue(pair[0]) || roles.put(pair[1],pair[0])!=null)
+                    throw new IllegalArgumentException("Bad performance map");
+            }
             for(String line:Files.readAllLines(Path.of("groups.tsv"))) {
                 var pair=line.split("\t");
-                if(pair.length!=2 || !mapped.add(pair[1])) throw new IllegalArgumentException("Bad channel map");
+                if(pair.length!=2 || roles.containsKey(pair[1]) || !mapped.add(pair[1])) throw new IllegalArgumentException("Bad channel map");
                 groups.computeIfAbsent(pair[0],key->new ArrayList<>()).add(pair[1]);
             }
         }
@@ -142,12 +147,16 @@ class PowerReplay {
                         if(Double.isFinite(limit) && r.getDouble()!=limit) throw new IllegalArgumentException("Threshold changed");
                         limit=r.getDouble(); continue;
                     }
-                    case LEFT, RIGHT -> { if(export==null) continue; value=r.getDouble(); }
-                    case SPEED, TARGET -> { if(export==null) continue; value=rms(r.getRaw()); }
                     case "PowerDistribution/TotalCurrent" -> {pdSamples++;continue;}
                     case "DriverStation/Enabled", "SystemStats/BrownedOut" -> value=r.getBoolean()?1:0;
                     case "SystemStats/BatteryVoltage" -> value=r.getDouble();
                     default -> {
+                        String role=export==null ? null : export.roles.get(key);
+                        if(role!=null) {
+                            key=role;
+                            value=(role.equals(SPEED)||role.equals(TARGET)) ? rms(r.getRaw()) : r.getDouble();
+                            break;
+                        }
                         if(!key.startsWith("RealOutputs/") ||
                            !(key.endsWith("/Supply Current") || key.endsWith("/SupplyCurrent"))) continue;
                         motors.add(key);

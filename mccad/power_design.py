@@ -722,6 +722,7 @@ def card(value, fields):
         "title": value["title"],
         "summary": f"Run {held['name']} held out · {statement}\n{value['runs']} runs · {value['risk']['unmatched']} unmatched risk alerts\n{choice['label']} · {choice['low_v']:.2f} V estimated low",
         "simulationRun": value["evidence"],
+        "simulationAction": "Review power study",
         "component": False,
         "limited": False,
         "fields": [{"label": k, "value": v} for k, v in fields],

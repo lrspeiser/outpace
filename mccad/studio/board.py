@@ -14,6 +14,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from ..process_control import check_process
 from ..validation import Strict
 from .session import load, root, save
 from .stock import digest
@@ -291,7 +292,7 @@ def handle(thread, cmd):
         job = s.get("job") or {}
         if job.get("status") in PENDING:
             try:
-                os.kill(job["pid"], 0)
+                check_process(job["pid"])
             except ProcessLookupError:
                 job.update(
                     status="failed", error="The check stopped. Original retained. Try again."

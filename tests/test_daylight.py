@@ -134,7 +134,14 @@ def test_template_in_cad_chat(tmp_path, monkeypatch):
         report_tool(
             "daylight_lamp", step, lambda event, events=events, **p: events.append((event, p))
         )
-        assert events == [("iteration", {"checkpoint": step})]
+        assert events[0] == ("iteration", {"checkpoint": step})
+        if stage == "base":
+            assert len(events) == 1
+        else:
+            assert len(events) == 2 and events[1][0] == "work_result"
+            receipt = events[1][1]["result"]
+            assert receipt["topic"] == "simulate"
+            assert json.loads(receipt["interactiveStudy"])["controls"][1]["value"] == 90
         assert step["solids"] == count and step["interference_count"] == 0
         folder = tmp_path / "v2" / step["id"]
         assert json.loads((folder / "source.json").read_text())["stage"] == stage
@@ -205,3 +212,37 @@ def test_daylight_guidance_scope(monkeypatch, tmp_path):
     followup = ordinary.model_copy(update={"text": "Test the attached board."})
     followup.context.viewed_run = path.name
     assert "daylight_lamp" in guidance(followup)
+
+
+def test_study_matches_firmware(tmp_path):
+    """Use the shipping C implementation as the independent PWM oracle."""
+    import shutil
+    import subprocess
+
+    from mccad.interactive import templates
+
+    compiler = shutil.which("cc")
+    if not compiler:
+        pytest.skip("Requires a host C compiler")
+    source = tmp_path / "response.c"
+    source.write_text("""#include <stdio.h>
+#include "control.h"
+int main(void) {
+    for (int automatic=0; automatic<2; ++automatic)
+        for (int limit=0; limit<=100; ++limit)
+            for (int adc=0; adc<=1023; ++adc)
+                putchar(brightness(adc,limit,automatic));
+    return 0;
+}
+""")
+    exe = tmp_path / "response"
+    subprocess.run([compiler, "-I", ROOT / "firmware", source, "-o", exe], check=True)
+    pwm = subprocess.check_output([exe])
+    model = templates()["lamp"]
+    for auto in (0, 1):
+        for limit in range(101):
+            for light in range(101):
+                sample = model.evaluate({"auto": auto, "limit": limit, "light": light})
+                expected = pwm[(auto * 101 + limit) * 1024 + int(sample["adc"])]
+                assert sample["pwm"] == expected
+                assert sample["power"] == (expected * 100 + 127) // 255

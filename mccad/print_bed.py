@@ -3,6 +3,7 @@
 import hashlib
 import json
 import math
+import os
 import re
 import subprocess
 import tempfile
@@ -23,7 +24,16 @@ from .validation import Strict
 
 APP = Path("/Applications/BambuStudio.app/Contents")
 CONFIG = Path.home() / "Library/Application Support/BambuStudio/BambuStudio.conf"
+if os.name == "nt":
+    APP = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Bambu Studio"
+    CONFIG = Path(os.environ["APPDATA"]) / "BambuStudio/BambuStudio.conf"
 PROFILES = APP / "Resources/profiles/BBL"
+
+
+def executable():
+    return APP / ("bambu-studio.exe" if os.name == "nt" else "MacOS/BambuStudio")
+
+
 Names = Annotated[
     list[Annotated[str, Field(min_length=1, max_length=150)]], Field(min_length=1, max_length=32)
 ]
@@ -68,10 +78,8 @@ def vendor_profile(kind, name):
 
 
 def settings():
-    if not (APP / "MacOS/BambuStudio").is_file() or not CONFIG.is_file():
-        raise ValueError(
-            "Install Bambu Studio in Applications and select stock printer and filament profiles."
-        )
+    if not executable().is_file() or not CONFIG.is_file():
+        raise ValueError("Install Bambu Studio and select stock printer and filament profiles.")
     saved = json.loads(CONFIG.read_bytes())
     config = saved.get("presets", {})
     if not config.get("machine") or not config.get("process") or not config.get("filaments"):
@@ -162,7 +170,7 @@ def run_cli(folder, profiles, objects, *, filenames=None, auto_orient=True, tran
         (folder / name).write_bytes(data)
         names.append(name)
     args = [
-        str(APP / "MacOS/BambuStudio"),
+        str(executable()),
         "--debug",
         "2",
         "--orient",

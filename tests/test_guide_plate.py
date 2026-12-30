@@ -90,9 +90,9 @@ def test_obsolete_guide_non_print_step_and_missing_printer(step):
 
 def test_build_surface_from_studio_preferences(tmp_path, monkeypatch):
     config = tmp_path / "BambuStudio.conf"
-    (tmp_path / "MacOS").mkdir()
-    (tmp_path / "MacOS" / "BambuStudio").touch()
     monkeypatch.setattr(bed, "APP", tmp_path)
+    bed.executable().parent.mkdir(exist_ok=True)
+    bed.executable().touch()
     monkeypatch.setattr(bed, "CONFIG", config)
     monkeypatch.setattr(bed, "vendor_profile", lambda k, n: {"name": n})
     prefs = {

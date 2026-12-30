@@ -5,7 +5,6 @@ import fcntl
 import json
 import os
 import shutil
-import signal
 import subprocess
 import sys
 from contextlib import contextmanager
@@ -17,6 +16,7 @@ from . import design_research, provider_setup
 from .chat_agent import DISCOVERY_LABELS, LABELS, PLACEMENT_LABELS, instructions
 from .packages import save
 from .plan_usage import PlanMonitor, require_subscription, subscription_only
+from .process_control import stop_worker
 
 CLIENTS = {"claude": ("claude", "Claude Code"), "gemini": ("agy", "Antigravity CLI")}
 
@@ -41,7 +41,7 @@ def locate(provider):
         if path and Path(path).is_file() and os.access(path, os.X_OK):
             return str(path)
     raise ValueError(
-        f"Install {title} on this Mac and sign in. Outpace needs the {program} command."
+        f"Install {title} on this computer and sign in. Outpace needs the {program} command."
     )
 
 
@@ -254,10 +254,10 @@ async def run_client(
         finally:
             if child.returncode is None:
                 try:
-                    os.killpg(child.pid, signal.SIGTERM)
+                    stop_worker(child)
                     await asyncio.wait_for(child.wait(), 3)
                 except TimeoutError:
-                    os.killpg(child.pid, signal.SIGKILL)
+                    stop_worker(child, force=True)
                     await child.wait()
                 except ProcessLookupError:
                     pass

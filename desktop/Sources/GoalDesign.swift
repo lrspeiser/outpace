@@ -102,7 +102,7 @@ struct ChatToolSheet: View {
     @State private var problem = ""
     @State private var scenario = "Geometry & fit"
     private let key: CADProjectKey
-    private let scenarios = ["Geometry & fit","Tool access","Motion & clearance","Strength","Thermal","Throughput"]
+    private let scenarios = ["Geometry & fit","Tool access","Motion & clearance","Strength","Thermal","Throughput","Interactive model"]
     init(chat:CADChatState,workflow:WorkflowState,provider:CADChatProvider,model:String,visible:String?,
          current:ReviewItem?=nil,area:GoalArea,section:@escaping (WorkflowTab)->Void,sketch:(()->Void)?, environment:(()->Void)? = nil) {
         self.environment = environment
@@ -298,7 +298,11 @@ struct ChatToolSheet: View {
     }
 
     @ViewBuilder private var tests:some View {
-        Text("Test a design").font(.title3.bold())
+        HStack {
+            Text("Test a design").font(.title3.bold())
+            Spacer()
+            StudyLibraryButton()
+        }
         Text("Select the visible design, describe operating conditions and choose a test. Chat will ask for missing inputs.").foregroundStyle(.secondary)
         Picker("Test",selection:$scenario) {ForEach(scenarios,id:\.self) {Text($0).tag($0)}}
         Text(testBrief).padding(12).frame(maxWidth:.infinity,alignment:.leading).background(.quaternary,in:RoundedRectangle(cornerRadius:8))
@@ -325,6 +329,7 @@ struct ChatToolSheet: View {
         case "Tool access":return "Sweep a cylindrical tool through the intended approach. Specify its diameter, starting coordinates, direction and travel in millimeters."
         case "Motion & clearance":return "Check a joint or moving component through its travel. Specify the range, offsets and minimum clearance."
         case "Strength":return "Estimate deformation and stress using a structural case. Specify material, supports, forces and acceptable deflection."
+        case "Interactive model":return "Build an adjustable simulation with the interactive engine in run_simulator. Choose sliders, presets and outputs for the project. Explain the model limits."
         case "Thermal":return "Estimate temperatures with a thermal case. Specify heat sources, cooling, materials and maximum temperature."
         case "Throughput":return "Compare service rates, buffers and interruption sensitivity in a flow study. Specify the cycle, demand and available space."
         default:return "Inspect the selected STEP for openings and thin partitions, and review fit and interference. Overlay a supplied drawing view when available."

@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Outpace — Design in chat. Refine in 3D. | CAD for Mac</title>
-  <meta name="description" content="Design mechanical parts and assemblies with ChatGPT, Claude or Gemini in Outpace for Mac. Mark up the 3D model, check fit and motion, and prepare files for printing or machining.">
+  <title>Outpace — Design in chat. Refine in 3D. | CAD for Mac and Windows</title>
+  <meta name="description" content="Design mechanical parts and assemblies with ChatGPT, Claude or Gemini in Outpace for Mac and Windows. Mark up the 3D model, check fit and motion, and prepare files for printing or machining.">
   <link rel="canonical" href="https://outpace.is/">
-  <meta property="og:title" content="Outpace — CAD for Mac">
+  <meta property="og:title" content="Outpace — CAD for Mac and Windows">
   <meta property="og:description" content="Go from a conversation to a part you can make. Watch a phone lift take shape, from the first sketch to a centered print plate.">
   <meta property="og:image" content="https://outpace.is/assets/robot-assembly.png">
   <meta property="og:image:alt" content="A robot chassis with four drive modules, a battery and red bumpers">
@@ -38,7 +38,7 @@
   <main id="main">
     <section class="hero shell" aria-labelledby="title">
       <div class="pitch">
-        <p class="eyebrow">AI-assisted CAD for Mac</p>
+        <p class="eyebrow">AI-assisted CAD for Mac and Windows</p>
         <h1 id="title">Design in chat.<br><span>Refine in 3D.</span></h1>
         <p class="intro">Design with ChatGPT, Claude or Gemini in Outpace. Circle a change on the model, check how parts fit, and prepare files for your printer or machine shop.</p>
         <div class="actions">
@@ -47,8 +47,8 @@
         </div>
         <p class="requirements"><a href="https://github.com/lrspeiser/outpace/releases/tag/mac-v0.19.116">Preview 0.19.116</a> · Apple silicon · macOS 14 or later</p>
         <div class="windows-preview" id="windows-download">
-          <a href="/assets/Outpace-Daylight-Windows-x64.zip" download><svg aria-hidden="true"><use href="#download"/></svg>Try Daylight for Windows</a>
-          <p>Lamp only · x64 · Unsigned ZIP · <a href="/assets/Outpace-Daylight-Windows-x64.zip.sha256">SHA-256</a></p>
+          <a class="button" href="https://github.com/lrspeiser/outpace/releases/download/windows-v0.19.116-preview.6/Outpace-Setup-x64.exe"><svg aria-hidden="true"><use href="#download"/></svg>Download for Windows</a>
+          <p class="requirements"><a href="https://github.com/lrspeiser/outpace/releases/tag/windows-v0.19.116-preview.6">Windows 11 preview 6</a> · x64 · Unsigned installer · <a href="https://github.com/lrspeiser/outpace/releases/download/windows-v0.19.116-preview.6/Outpace-Setup-x64.sha256">SHA-256</a><br>Requires WebView2 and a connected AI client such as Codex.</p>
         </div>
       </div>
       <figure class="showcase">
@@ -125,7 +125,6 @@
                 <button data-seek="101.167" data-tip="In Build, drag Separation to inspect how the parts go together. Review BUILD.md before ordering.">1:41 Exploded view</button>
               </div>
               <p><a href="/assets/daylight.html" target="_blank" rel="noopener">Try Daylight in your browser ↗</a> · <a href="/assets/daylight-kit.zip" download>Download the build kit ↓</a> · <a href="https://github.com/lrspeiser/outpace/blob/main/examples/daylight/BUILD.md">Build guide ↗</a></p>
-              <p><a href="#windows-download">Get the Windows x64 lamp preview ↑</a> · Extract the ZIP, open <strong>Outpace.exe</strong> and select <strong>Walkthrough</strong>. This offline example supports three shade sizes, simulated dimming and CAD exports. Live Design chat requires the Mac app.</p>
               <p>The template supplies the board, firmware and dimensions. Simulated output was 90%, 53% and 5%. KiCad 10.0.9 passed the board checks. The prototype still needs bench testing.</p>
             </article>
             <article data-player="chassis" hidden>
@@ -288,7 +287,7 @@
               <summary><b>Multi-user projects</b><span class="example">Invite someone to a design</span><small>Written guide · 3 steps</small></summary>
               <ol>
                 <li>Open a saved native design on its main branch. Choose <strong>Projects → … → Share project</strong>.</li>
-                <li>Check the history and attachments before creating the private GitHub project. Invite your teammate and approve their Mac.</li>
+                <li>Check the history and attachments before creating the private GitHub project. Invite your teammate and approve their device.</li>
                 <li>Have them connect their own AI account. Review competing changes together before integrating them.</li>
               </ol>
               <a href="https://github.com/lrspeiser/outpace/blob/main/docs/distribution-sharing.md#invite-someone">Read the sharing guide ↗</a>
@@ -326,12 +325,16 @@
         <div>
           <p class="eyebrow">Get started</p>
           <h2 id="setup-heading">Your first design.</h2>
-          <p class="lead">Use your own ChatGPT, Claude or Gemini account. Guided setup works without Terminal.</p>
+          <p class="lead">Use your own ChatGPT, Claude or Gemini account. On Windows, install your preferred AI client before connecting.</p>
           <a class="button" href="https://github.com/lrspeiser/outpace/releases/download/mac-v0.19.116/Outpace.zip"><svg aria-hidden="true"><use href="#download"/></svg>Download for Mac</a>
           <p class="requirements">Apple notarized · 162 MiB · <a href="https://github.com/lrspeiser/outpace/releases/download/mac-v0.19.116/Outpace.zip.sha256">SHA-256</a></p>
+          <div class="windows-preview">
+          <a class="button" href="https://github.com/lrspeiser/outpace/releases/download/windows-v0.19.116-preview.6/Outpace-Setup-x64.exe"><svg aria-hidden="true"><use href="#download"/></svg>Download for Windows</a>
+          <p class="requirements"><a href="https://github.com/lrspeiser/outpace/releases/tag/windows-v0.19.116-preview.6">Windows 11 preview 6</a> · x64 · Unsigned installer · <a href="https://github.com/lrspeiser/outpace/releases/download/windows-v0.19.116-preview.6/Outpace-Setup-x64.sha256">SHA-256</a><br>Requires WebView2 and a connected AI client such as Codex.</p>
+          </div>
         </div>
         <ol class="onboarding">
-          <li><h3>Open Outpace</h3><p>Unzip the download, drag Outpace to Applications and launch it on an Apple silicon Mac running macOS 14 or later.</p></li>
+          <li><h3>Open Outpace</h3><p>On Windows 11, run the installer and open Outpace from Start. On an Apple silicon Mac with macOS 14 or later, unzip the download and drag Outpace to Applications.</p></li>
           <li><h3>Connect your account</h3><p>Start with ChatGPT via Codex, or choose Claude Code or Gemini via Antigravity. You need access to the client you choose. Click <strong>Install</strong> if offered, sign in through your browser, then click <strong>Check connection and start</strong>. <a href="https://github.com/lrspeiser/outpace/blob/main/docs/connect-agent.md#start-inside-outpace">Setup guide ↗</a></p></li>
           <li><h3>Click + New and try this</h3>
             <div class="prompt">
@@ -369,7 +372,7 @@
         </details>
         <details>
           <summary>Can teammates use different plans?</summary>
-          <p>Yes. On the main branch of a saved native design, open <strong>Projects → … → Share project</strong>. Review the history and attachments, create a private GitHub project, invite each person and approve their Mac. Each person connects their own account. Review competing edits together before integrating them. <a href="https://github.com/lrspeiser/outpace/blob/main/docs/distribution-sharing.md#invite-someone">Sharing guide ↗</a></p>
+          <p>Yes. On the main branch of a saved native design, open <strong>Projects → … → Share project</strong>. Review the history and attachments, create a private GitHub project, invite each person and approve their device. Each person connects their own account. Review competing edits together before integrating them. <a href="https://github.com/lrspeiser/outpace/blob/main/docs/distribution-sharing.md#invite-someone">Sharing guide ↗</a></p>
         </details>
         <details>
           <summary>Can I use my agent outside Outpace?</summary>

@@ -229,7 +229,7 @@ def github_grant(link):
 def local_grant(provider, selected):
     p = Path(selected)
     if not p.is_absolute() or p.is_symlink() or any(s.startswith(".") for s in p.parts):
-        raise ValueError("Choose a file or folder in Finder.")
+        raise ValueError("Choose a file or folder.")
     p = p.resolve(strict=True)
     if (
         p in (Path.home(), Path("/"))
@@ -263,7 +263,7 @@ def configure(request, path=None):
         elif path:
             grant = local_grant(provider, path)
         else:
-            raise ValueError("Choose a file or folder in Finder.")
+            raise ValueError("Choose a file or folder.")
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=root, delete=False) as temp:
             temp.write(grant.model_dump_json().encode())
@@ -314,6 +314,10 @@ def local_fd(g, segments):
 
 
 def local_fetch(g, segments, q):
+    if os.name == "nt":
+        from .windows_sources import fetch
+
+        return fetch(g, segments, q)
     with local_fd(g, segments) as fd:
         info = os.fstat(fd)
         if q.action == "browse" and stat.S_ISDIR(info.st_mode):
@@ -429,7 +433,7 @@ def access(scope, query: SourceQuery):
         )
     except OSError:
         raise ValueError(
-            "Check that the selected file is downloaded and accessible in Finder."
+            "Check that the selected file is downloaded and accessible."
         ) from None
     # Recheck after slow I/O, including revocation or a change in pinned commit.
     if grant_for(scope, query.source) != grant:

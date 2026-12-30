@@ -5,11 +5,15 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import platform
 import ssl
 import subprocess
 import sys
+import sysconfig
 import tempfile
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -18,6 +22,7 @@ from zipfile import ZipFile
 
 from pydantic import Field
 
+from . import interactive
 from .assembly_simulation import (
     DesignCase,
     PowerCase,
@@ -26,6 +31,7 @@ from .assembly_simulation import (
     capabilities,
     simulate,
 )
+from .interactive import InteractiveCase
 from .validation import Strict
 
 
@@ -39,8 +45,10 @@ class Module:
 
     def supported(self):
         return not self.platforms or (
-            platform.system() == "Darwin"
-            and platform.machine() in self.platforms
+            (
+                (platform.system() == "Darwin" and platform.machine() in self.platforms)
+                or (sys.platform == "win32" and sysconfig.get_platform() in self.platforms)
+            )
             and sys.version_info[:2] == (3, 12)
             and sys.implementation.name == "cpython"
         )
@@ -64,6 +72,17 @@ MODULES = {
     ),
 }
 
+
+WINDOWS_PYMUNK = Module(
+    "7.4.0",
+    MODULES["pymunk"].purpose,
+    "https://files.pythonhosted.org/packages/7e/72/deadaf695ac50521bf4ddd85a65e76602aa2f1b468a74c0de4afd06d91fe/"
+    "pymunk-7.4.0-cp312-cp312-win_amd64.whl",
+    "1d0310381fce2046f3d453b5eaa759a699c2dc150f7ad81a350461bb60f8043f",
+    ("win-amd64",),
+)
+if sys.platform == "win32":
+    MODULES["pymunk"] = WINDOWS_PYMUNK
 
 PYMUNK_NATIVE = "pymunk/_chipmunk.abi3.so"
 
@@ -109,17 +128,22 @@ class Line(Strict):
 
 
 class Simulation(Strict):
-    case: Lever | Line = Field(discriminator="engine")
+    case: Lever | Line | InteractiveCase = Field(discriminator="engine")
     allow_download: bool = False
 
 
 def cache_dir():
     # Per-user installation, independent of project, app signature and Python environment.
+    if sys.platform == "win32":
+        return Path(os.environ["LOCALAPPDATA"]) / "Outpace" / "Simulators"
     return Path.home() / "Library" / "Caches" / "Outpace" / "Simulators"
 
 
 def cached(module):
-    path = cache_dir() / (module.sha256 + ".whl")
+    name = module.sha256 + ".whl"
+    path = cache_dir() / name
+    if sys.platform == "win32" and not path.exists():
+        path = Path(__file__).resolve().parent.parent / "solver-wheels" / name
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 8_000_000:
         return None
     data = path.read_bytes()
@@ -143,7 +167,8 @@ def catalog(automatic=False, include_research=False):
                 "installed": cached(m) is not None,
             }
             for key, m in MODULES.items()
-        ],
+        ]
+        + [interactive.capability()],
         "other_tools": {
             "preview_sweep": "CAD clearance using saved STEP and a specified motion",
             "motion_run": "Native mate travel and clearance",
@@ -168,7 +193,26 @@ def download(module):
     return data
 
 
+@contextmanager
+def solver_folder():
+    temp = tempfile.TemporaryDirectory(prefix="outpace-solver-")
+    try:
+        yield temp.name
+    finally:
+        # A Windows loader or scanner can retain the native DLL briefly after exit.
+        for attempt in range(8):
+            try:
+                temp.cleanup()
+                break
+            except PermissionError:
+                if os.name != "nt" or attempt == 7:
+                    raise
+                time.sleep(0.025 * (2**attempt))
+
+
 def run_case(case, allow_download=False):
+    if isinstance(case, InteractiveCase):
+        return interactive.run(case)
     module = MODULES[case.engine]
     if not module.supported():
         raise ValueError("No reviewed build of this module for this platform and Python version.")
@@ -188,7 +232,7 @@ def run_case(case, allow_download=False):
         data = download(module)
     # Re-verify the cached wheel on every invocation. Extract in a private temporary
     # directory rather than modifying the bundled interpreter or trusting a mutable plugin path.
-    with tempfile.TemporaryDirectory(prefix="outpace-solver-") as folder:
+    with solver_folder() as folder:
         with ZipFile(io.BytesIO(data)) as wheel:
             root = Path(__file__).resolve().parent.parent
             packaged = Path(sys.prefix).resolve() == root / "Python"
@@ -202,7 +246,12 @@ def run_case(case, allow_download=False):
                     str(Path(__file__).with_name("simulator_worker.py").resolve()),
                 ],
                 cwd=folder,
-                env={"HOME": folder, "TMPDIR": folder, "LANG": "en_US.UTF-8"},
+                env={
+                    "HOME": folder,
+                    "TMPDIR": folder,
+                    "LANG": "en_US.UTF-8",
+                    **{k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR") if k in os.environ},
+                },
                 input=case.model_dump_json(),
                 capture_output=True,
                 text=True,
@@ -250,9 +299,13 @@ def register(server, context):
 
     @server.tool()
     def run_simulator(
-        case: Lever | Line | RollerCase | ReplayCase | PowerCase | DesignCase,
+        case: Lever | Line | InteractiveCase | RollerCase | ReplayCase | PowerCase | DesignCase,
     ) -> dict[str, object]:
         """Run a reviewed solver locally with numeric inputs. Download only with the user's setting.
+        For editable controls, use engine interactive with template from simulator_catalog and
+        optional values (toggle 0/1). Or author model with ordered calculations referencing
+        controls and earlier IDs. First slider and output set initial axes. Results include
+        the editable model. State assumptions. This is an estimate independent of CAD.
         Pymunk applies constant torque to a uniform pivoted lever. SimPy uses serial single-server
         stations with unlimited waiting room. State input assumptions. Neither verifies CAD directly.
         For multiple recordings use power_design with reserve as the requested run ID string.

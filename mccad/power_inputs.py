@@ -63,6 +63,9 @@ def decode(work, paths, profile, allowed):
             f"{role}\t{name}\n" for role, keys in profile["power_channels"].items() for name in keys
         )
     )
+    (work / "metrics.tsv").write_text(
+        "".join(f"{role}\t{name}\n" for role, name in profile.get("power_metrics", {}).items())
+    )
     motor = profile["motor"]
     task = subprocess.run(
         [

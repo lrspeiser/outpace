@@ -203,10 +203,14 @@ struct CheckSessionView: View {
                 if session.travel==nil && !session.sweeps.isEmpty && session.topic=="checks" {
                     Text(WorkResult.sweepSummary(session.sweeps.compactMap(\.work))).font(.headline)
                 }
-                if session.travel==nil && session.sweeps.isEmpty {
+                ForEach(session.cases.filter { $0.work?.interactiveStudy != nil }) { message in
+                    InteractiveStudy(model:message.work?.interactiveStudy)
+                        .frame(height:540).clipShape(RoundedRectangle(cornerRadius:10))
+                }
+                if session.travel==nil && session.sweeps.isEmpty && session.cases.contains(where:{$0.work?.interactiveStudy==nil}) {
                     ReviewHint("These checks may cover different test pieces. Open a result to see what was actually measured before applying it to the full design.")
                 }
-                ForEach(ReviewBatch.grouped(session.cases.filter{$0.work?.isSweep != true}).reversed()) { batch in
+                ForEach(ReviewBatch.grouped(session.cases.filter{$0.work?.isSweep != true && $0.work?.interactiveStudy==nil}).reversed()) { batch in
                     if let row=batch.messages.last,let result=row.work {
                         VStack(alignment:.leading,spacing:6) {
                             Text(result.title).font(.headline)

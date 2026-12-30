@@ -4,30 +4,11 @@ from dataclasses import asdict, dataclass
 from math import atan, hypot, sqrt
 from random import Random
 
+from .mixtape_pin import qualification_profile
 from .study import digest
 
-GEOMETRY_IDS = {
-    "floor": "added-floor",
-    "wall_left": "added-cheek-left",
-    "wall_right": "added-cheek-right",
-    "rear": "added-rear",
-    "gate": "added-gate",
-}
-
-CONFIG = {
-    "floor_grade": 0.18,
-    "side_half_gap_m": 0.085,
-    "rear_m": -0.297,
-    "lip_m": 0.096,
-    "gate_m": 0.0245,
-    "radius_m": 0.075057,
-    "mass_kg": 0.215,
-    "seats_m": [-0.217, -0.060],
-    "settle_s": 1.2,
-    "gate_opening_s": 0.35,
-    "gate_lift_m": 0.170,
-    "duration_s": 3.5,
-}
+GEOMETRY_IDS = qualification_profile()["tray"]["geometry_ids"]
+CONFIG = qualification_profile()["tray"]["defaults"]
 
 
 @dataclass(frozen=True)

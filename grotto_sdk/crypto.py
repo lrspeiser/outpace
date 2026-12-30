@@ -41,10 +41,19 @@ def identity(folder, number, uid):
     path = folder / f"{number}-{uid}.key"
     if not path.exists():
         with open(path, "xb", opener=lambda name, flags: os.open(name, flags, 0o600)) as f:
-            f.write(os.urandom(64))
-    if path.is_symlink() or path.stat().st_mode & 0o077:
+            seed = os.urandom(64)
+            if os.name == "nt":
+                from .windows_storage import protect
+
+                seed = protect(seed)
+            f.write(seed)
+    if path.is_symlink() or (os.name != "nt" and path.stat().st_mode & 0o077):
         raise ValueError("The Outpace device key must be private to your account")
     key = path.read_bytes()
+    if os.name == "nt":
+        from .windows_storage import protect
+
+        key = protect(key, read=True)
     signer = ed25519.Ed25519PrivateKey.from_private_bytes(key[:32])
     exchange = x25519.X25519PrivateKey.from_private_bytes(key[32:])
     device = {

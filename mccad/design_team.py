@@ -2,8 +2,6 @@
 
 import asyncio
 import json
-import os
-import signal
 import tempfile
 from contextlib import suppress
 from typing import Annotated
@@ -12,6 +10,7 @@ from uuid import uuid4
 from pydantic import Field, JsonValue, model_validator
 
 from .codex_chat import DEFAULT_EFFORT, DEFAULT_MODEL
+from .process_control import stop_worker
 from .revisions import Write, compile_model, model_schema
 from .validation import Strict
 
@@ -271,7 +270,7 @@ async def generate(binary, env, plan, job, usage):
         finally:
             if child.returncode is None:
                 with suppress(ProcessLookupError):
-                    os.killpg(child.pid, signal.SIGKILL)
+                    stop_worker(child, force=True)
                 await child.wait()
 
 

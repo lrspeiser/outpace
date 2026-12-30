@@ -10,29 +10,15 @@ from xml.etree import ElementTree as ET
 import numpy as np
 from pydantic import Field
 
-from .mixtape_pin import SOURCE
+from .mixtape_pin import SOURCE, qualification_profile
 from .study import digest
 from .validation import Strict
 
-RADIUS = 0.075057
-FLOOR = (
-    "1.10.128:27",
-    "1.10.128:18",
-    "1.11.30.84:8",
-    "1.11.30.84:0",
-    "1.11.30.15:0",
-    "1.11.30.31:0",
-    "1.11.30.12:0",
-    "1.11.30.77:0",
-)
-RAMPS = {
-    "right": ("1.4.4:0", "1.4.37:0", "1.4.9:0", "1.4.1:0"),
-    "left": ("1.8.15:0", "1.8.10:0", "1.8.24:0", "1.8.33:0"),
-}
-PINCH = ("1.11.32:5", "1.11.32:6")
-SEPARATOR = "1.11.31.124:2"
-END_Y = -0.235
-END_X = 0.210
+PROFILE = qualification_profile()["transport"]
+FLOOR = tuple(PROFILE["floor"])
+RAMPS = {side: tuple(refs) for side, refs in PROFILE["ramps"].items()}
+PINCH = tuple(PROFILE["pinch"])
+SEPARATOR = PROFILE["separator"]
 
 
 class TransportTrial(Strict):
@@ -70,21 +56,9 @@ def roller_reference(rows, identifier):
 
 def initial_balls(trial):
     random = Random(trial.seed)
-    if trial.load == "tray":
-        if trial.design != "cassette":
-            raise ValueError("tray preload requires the cassette design")
-        starts = [(-0.211, -0.217, 0.484), (-0.211, -0.06, 0.457)]
-    elif trial.load == "single":
-        starts = [(0.21, 0.29, 0.291)]
-    elif trial.load == "pair":
-        starts = [(-0.21, 0.29, 0.291), (0.21, 0.29, 0.291)]
-    else:
-        starts = [
-            (-0.21, 0.29, 0.291),
-            (0.21, 0.29, 0.291),
-            (-0.21, 0.46, 0.265),
-            (0.21, 0.46, 0.265),
-        ]
+    if trial.load not in PROFILE["layouts"][trial.design]["loads"]:
+        raise ValueError("Load is unavailable for this transport layout")
+    starts = PROFILE["loads"][trial.load]
     return [
         (x + random.uniform(-0.007, 0.007), y + random.uniform(-0.007, 0.007), z)
         for x, y, z in starts
@@ -99,7 +73,7 @@ def build(tree, trial, timestep=0.001, facets=0):
     if facets and (facets < 12 or facets > 96):
         raise ValueError("roller proxies require 12 to 96 facets")
     rows = {row["id"]: row for row in tree["instances"]}
-    document = ET.Element("mujoco", model="mixtape_transport")
+    document = ET.Element("mujoco", model=PROFILE["model"])
     ET.SubElement(document, "compiler", angle="radian", autolimits="true")
     ET.SubElement(
         document,
@@ -196,35 +170,22 @@ def build(tree, trial, timestep=0.001, facets=0):
             "interpolated support surface",
         )
 
-    box("belly", "1.7", (0, 0.12, 0.001), (0.44, 0.55, 0.012), basis="retention catcher")
-    # Sidewalls and elevated intake transition prevent artificial free fall between selected rollers.
-    box("hopper_left", "1.11", (-0.367, 0.19, 0.185), (0.008, 0.37, 0.21))
-    box("hopper_right", "1.11", (0.367, 0.19, 0.185), (0.008, 0.37, 0.21))
-    plane_run("intake_bridge", FLOOR[0], 0.285, 0.179, 0.615, 0.139, 0, 0.335)
-    plane_run("hopper_floor", FLOOR[3], 0.015, 0.086, 0.29, 0.165, 0, 0.329)
+    layout = PROFILE["layouts"][trial.design]
+    for spec in PROFILE["boxes"]:
+        box(*spec)
+    for spec in PROFILE["planes"]:
+        plane_run(*spec)
     for idx, ref in enumerate(FLOOR):
         roller(f"floor_{idx}", ref, 1)
     for i, ref in enumerate(PINCH):
         roller(f"pinch_{i}", ref, -1, 0.85)
-    for side, refs in RAMPS.items():
-        sign_x = 1 if side == "right" else -1
-        if side == "left" and trial.design == "cassette":
-            continue
-        plane_run(
-            "ramp_support_" + side, refs[0], -0.232, 0.192, -0.081, 0.075, sign_x * END_X, 0.087
-        )
-        for index, ref in enumerate(refs):
+    for side in layout["outlets"]:
+        plane_run(*PROFILE["supports"][side])
+        for index, ref in enumerate(RAMPS[side]):
             roller(f"{side}_ramp_{index}", ref, 1, 0.82)
-        # Proxy fairings continue lane geometry from the entrance to the turret,
-        # with a clear opening between the two side faces.
-        for k in (-1, 1):
-            box(
-                f"{side}_wall_{k:+d}".replace("+", "p").replace("-", "m"),
-                "1.4" if side == "right" else "1.8",
-                (sign_x * END_X + k * 0.101, -0.154, 0.19),
-                (0.006, 0.083, 0.100),
-            )
-    if trial.design == "stock":
+        for spec in PROFILE["walls"][side]:
+            box(*spec)
+    if layout.get("separator"):
         item = rows[SEPARATOR]["bounds"]
         a, b = np.array(item).reshape((2, 3)) / 1000
         moving = ET.SubElement(world, "body", name="separator", pos=values(*((a + b) / 2)))
@@ -259,46 +220,34 @@ def build(tree, trial, timestep=0.001, facets=0):
             "occurrence": SEPARATOR,
             "kind": "rotating separator bar envelope",
         }
-    else:
-        belt = box(
-            "belt",
-            "cassette/belt-envelope",
-            (-0.089, -0.062, 0.171),
-            (0.189, 0.002, 0.039),
-            basis="moving face traction proxy",
-        )
+    if "belt" in layout:
+        belt = box(*layout["belt"])
         # Drive friction is applied below as a velocity-dependent force.
         belt.set("priority", "1")
         belt.set("friction", ".001 .001 .001")
-        box("guide", "cassette/support-guide", (0.1453, 0.015057, 0.0945), (0.0643, 0.005, 0.0035))
-        plate_centery = -0.1005
-        # Cassette tray runs above the cross-feed. It stays closed outside the preload case.
-        plane_run("tray_floor", "added-floor", -0.297, 0.41962, 0.096, 0.34888, -0.211, 0.085)
-        for dx, name in [(-0.0865, "left"), (0.0865, "right")]:
-            box(
-                f"tray_{name}",
-                "added-cheek-" + name,
-                (-0.211 + dx, plate_centery, 0.442),
-                (0.0015, 0.190, 0.059),
-                -atan(0.18),
-            )
-        body = ET.SubElement(world, "body", name="tray_stop", mocap="true", pos="-.211 .0245 .405")
-        ET.SubElement(body, "geom", name="tray_stop", type="box", size=".085 .0015 .0435")
-        gates["tray_stop"] = (-0.211, 0.0245, 0.405)
-        provenance["tray_stop"] = {"occurrence": "added-gate", "kind": "actuated gate envelope"}
-        box(
-            "cross_baffle",
-            "cassette/lane-baffle",
-            (-0.213, -0.086, 0.19),
-            (0.107, 0.005, 0.078),
-            basis="alternate left outlet keep-in proxy",
-        )
+        box(*layout["guide"])
+    if "tray" in layout:
+        plane_run(*layout["tray"])
+        for spec in layout["sides"]:
+            box(*spec)
+        gate = layout["gate"]
+        body = ET.SubElement(world, "body", name="tray_stop", mocap="true", pos=gate["position"])
+        ET.SubElement(body, "geom", name="tray_stop", type="box", size=gate["size"])
+        gates["tray_stop"] = tuple(map(float, gate["position"].split()))
+        provenance["tray_stop"] = {"occurrence": gate["id"], "kind": "actuated gate envelope"}
+    if "baffle" in layout:
+        box(*layout["baffle"])
     starts = initial_balls(trial)
     for i, initial in enumerate(starts):
         body = ET.SubElement(world, "body", name=f"ball_{i}", pos=values(*initial))
         ET.SubElement(body, "freejoint", name=f"free_{i}")
         ET.SubElement(
-            body, "geom", name=f"fuel_{i}", type="sphere", size=values(RADIUS), mass=".215"
+            body,
+            "geom",
+            name=f"fuel_{i}",
+            type="sphere",
+            size=values(PROFILE["radius_m"]),
+            mass=".215",
         )
     xml = ET.tostring(document, encoding="unicode")
     return Model(xml, provenance, controls, gates, starts)
@@ -309,6 +258,7 @@ def simulate(tree, trial, *, timestep=0.001, facets=0, duration=7.0, record=Fals
     import mujoco as mj
 
     assembly = build(tree, trial, timestep, facets)
+    layout = PROFILE["layouts"][trial.design]
     model = mj.MjModel.from_xml_string(assembly.xml)
     data = mj.MjData(model)
     ids = {i: mj.mj_id2name(model, mj.mjtObj.mjOBJ_GEOM, i) for i in range(model.ngeom)}
@@ -362,9 +312,14 @@ def simulate(tree, trial, *, timestep=0.001, facets=0, duration=7.0, record=Fals
         model.opt.gravity[1] = 3.0 if trial.scenario == "rim_stop" and 0.65 <= time < 0.9 else 0.0
         for joint, home in assembly.gates.items():
             body_id = mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY, joint)
-            fraction = np.clip((time - 1.0) / 0.35, 0, 1) if trial.load == "tray" else 0.0
+            gate = layout["gate"]
+            fraction = (
+                np.clip((time - gate["open_s"]) / gate["travel_s"], 0, 1)
+                if trial.load == gate["load"]
+                else 0.0
+            )
             data.mocap_pos[model.body_mocapid[body_id]] = home
-            data.mocap_pos[model.body_mocapid[body_id], 2] += fraction * 0.17
+            data.mocap_pos[model.body_mocapid[body_id], 2] += fraction * gate["lift_m"]
         mj.mj_step(model, data)
         now = float(data.time)
         last_belt_force = {}
@@ -409,8 +364,13 @@ def simulate(tree, trial, *, timestep=0.001, facets=0, duration=7.0, record=Fals
                 last_pause[piece] = p
                 last_progress[piece] = now
             side = "right" if x > 0 else "left"
-            live_outlet = side == "right" or trial.design == "stock"
-            if live_outlet and abs(abs(x) - END_X) < 0.09 and y < END_Y and 0.146 < z < 0.42:
+            live_outlet = side in layout["outlets"]
+            if (
+                live_outlet
+                and abs(abs(x) - PROFILE["end_x"]) < 0.09
+                and y < PROFILE["end_y"]
+                and 0.146 < z < 0.42
+            ):
                 final[piece] = {"event": "delivered", "outlet": side}
             elif z < -0.09 or abs(x) > 0.55 or abs(y) > 0.8:
                 final[piece] = {"event": "lost"}

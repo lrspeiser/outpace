@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .chat_routing import intents
 from .codex_chat import DEFAULT_MODEL, signed_in_cli
+from .process_control import stop_worker
 
 MODEL = "gpt-6-luna"
 BUDGET = 4.5
@@ -123,7 +124,7 @@ async def generate(binary, env, path, text):
     finally:
         if child.returncode is None:
             with suppress(ProcessLookupError):
-                os.killpg(child.pid, signal.SIGKILL)
+                stop_worker(child, force=True)
             await child.wait()
 
 
@@ -173,7 +174,8 @@ async def native(question, emit):
 async def main():
     loop = asyncio.get_running_loop()
     task = asyncio.current_task()
-    loop.add_signal_handler(signal.SIGTERM, task.cancel)
+    if os.name != "nt":
+        loop.add_signal_handler(signal.SIGTERM, task.cancel)
     question = ShortQuestion.model_validate_json(sys.stdin.buffer.read(8192))
     await native(question, lambda event, **fields: print(json.dumps(dict(event=event, **fields))))
 

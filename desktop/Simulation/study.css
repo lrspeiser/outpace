@@ -1,0 +1,29 @@
+.study{font:14px/1.4 -apple-system,BlinkMacSystemFont,Arial,sans-serif;color:#edf5f4;overflow-wrap:anywhere;container-type:inline-size}
+.study *{box-sizing:border-box}
+.study h2{margin:0;font-size:19px;line-height:1.2;letter-spacing:-.4px}
+.study .study-row,.study-presets{display:flex;gap:8px;justify-content:space-between;align-items:center}
+.study-presets{flex-wrap:wrap;justify-content:flex-start}
+.study button,.study select{font:inherit;font-size:13px;background:#19323c;color:inherit;border:1px solid #34535e;border-radius:7px;cursor:pointer;padding:5px 9px;min-width:0;max-width:100%;white-space:normal}
+.study button:hover,.study button[aria-pressed=true]{background:#184139;color:#76f4da;border-color:#479886}
+.study-grid{display:grid;gap:18px;margin:16px 0;grid-template-columns:minmax(0,1fr)}
+@container (min-width:530px){.study-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:24px}}
+.study-control{margin-top:12px}
+.study input{accent-color:#67ebd2;cursor:pointer}
+.study input[type=range]{display:block;width:100%;margin:5px 0 0}
+.study label{font-size:14px;font-weight:550}
+.study output{color:#67ebd2;white-space:nowrap;font-variant-numeric:tabular-nums}
+.study-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:6px}
+.study-metrics>div{background:#1a303a;padding:7px 10px;border-radius:8px}
+.study-metrics strong,.study small{display:block;font-variant-numeric:tabular-nums}
+.study-metrics strong{font-size:17px;font-weight:550}
+.study-metrics>div:first-child strong{color:#ffd088}
+.study small,.study-note,.study summary{font-size:12px;color:#abc3ca}
+.study-chart{margin-top:14px}
+.study-chart span{white-space:nowrap;color:#abc3ca}
+.study-chart select{flex:1;width:0;text-overflow:ellipsis}
+.study-chart>small{margin-top:8px;text-align:right}
+.study-chart canvas{width:100%;display:block}
+.study-error{color:#ffbc9d}
+.study-note{border-top:1px solid #34535e;padding-top:12px;margin:0 0 10px}
+.study summary{cursor:pointer;color:#67ebd2}
+.study textarea{width:100%;height:75px;margin-top:6px}

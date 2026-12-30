@@ -15,6 +15,41 @@ Ask in any project chat, “Which checks would distinguish these two options, an
 
 The loader supports a fixed list of package versions. It checks the package digest against a pin in Outpace before each run. For Python modules it extracts only the solver package in a temporary directory, runs a time-limited child process and caches the wheel after a successful first run. The worker receives numerical parameters. On Mac, the Pymunk bindings use the matching native library signed with Outpace. macOS library validation stays enabled. A separate process is not a security sandbox. The tool does not accept scripts, package names from outside the catalog, arbitrary URLs or uploaded plugins.
 
+## Adjustable studies
+
+In **Test setup**, select **Interactive model** to ask chat for a project study. Use **Explore simulations** to try the bundled examples offline. The same controls appear in Simulation and open from chat. Each saved result keeps its model and starting inputs. Slider changes are temporary. Expand **Settings for chat** to copy the current inputs into a follow-up.
+
+Use `simulator_catalog` to find templates. For example, send this case to `run_simulator`.
+
+```json
+{"engine":"interactive","template":"gearbox","values":{"speed":2400,"ratio":20,"efficiency":80}}
+```
+
+The lamp uses the Daylight firmware response, the arm calculates static planar torques, the gearbox uses a steady operating point, and the drone estimates hover time from reference power. Confirm the assumptions and units before drawing design conclusions. These formulas do not measure the current CAD, simulate motion over time or establish physical safety.
+
+To add a different system, supply a complete model in the case. No installation is needed.
+
+```json
+{
+  "engine": "interactive",
+  "model": {
+    "title": "Spring force",
+    "assumptions": "Linear response within 100 mm of travel.",
+    "controls": [
+      {"id":"travel","label":"Extension","unit":"mm","max":100,"value":20},
+      {"id":"rate","label":"Spring rate","unit":"N/mm","min":0.1,"max":10,"step":0.1,"value":2}
+    ],
+    "calculations": [{"id":"force","op":"mul","args":["travel","rate"]}],
+    "outputs": [{"ref":"force","label":"Force","unit":"N","digits":1}],
+    "presets": [{"label":"Extended","values":{"travel":75}}]
+  }
+}
+```
+
+The first slider and output set the initial sweep. Change either axis directly in the chart. Toggle controls use `kind: "toggle"` and values 0 or 1. Calculations accept numbers, controls and earlier results. Binary operations are `add`, `sub`, `mul`, `div`, `pow`, `min` and `max`. Unary operations are `floor`, `round` (ties toward positive infinity), `sin_deg` and `cos_deg`. The three arguments of `if` are a numeric test, the value for nonzero and the value for zero. All nodes are evaluated. Undefined results clear the readouts.
+
+For a follow-up, call `read_project_discussions` with `topic="simulate"`, `include_study=true` and an optional search term. Check the matching message and CAD version. Reuse `study.model` with new `values`, or edit the model and rerun. To bundle a model across projects, add the model object alone under `mccad/simulators/studies/<id>.json`, then rebuild the app resources. The desktop and tool catalog discover these files automatically. Reviewed native solvers and STEP-specific evidence keep their own input checks.
+
 ## Compare power designs for any assembly
 
 Open the saved STEP and use **Projects → … → Attach test data**. Choose 4–16 independent CSV recordings with the same columns. Ask chat “Hold out run T4. Can we predict voltage dips and keep the pump operating? Compare changes.” Select **Review power study** to inspect the reserved run, switch recordings and see the estimated changes. **Show files** opens the original model records and sampled traces. A new attachment replaces the previous inputs for this STEP. Prior results retain their evidence.

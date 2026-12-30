@@ -1,0 +1,31 @@
+{
+  "title": "Gearbox performance",
+  "assumptions": "Steady operating point with a constant reduction ratio and efficiency. Assumes the motor supplies the specified speed and torque together. Gear strength and thermal limits are excluded.",
+  "controls": [
+    {"id": "ratio", "label": "Reduction ratio", "unit": ":1", "min": 1, "max": 100, "step": 1, "value": 10},
+    {"id": "speed", "label": "Input speed", "unit": "rpm", "min": 0, "max": 20000, "step": 10, "value": 3000},
+    {"id": "torque", "label": "Input torque", "unit": "N·m", "min": 0, "max": 50, "step": 0.01, "value": 1.2},
+    {"id": "efficiency", "label": "Efficiency", "unit": "%", "min": 0, "max": 100, "step": 1, "value": 90}
+  ],
+  "calculations": [
+    {"id": "fraction", "op": "div", "args": ["efficiency", 100.0]},
+    {"id": "speed_out", "op": "div", "args": ["speed", "ratio"]},
+    {"id": "ideal", "op": "mul", "args": ["torque", "ratio"]},
+    {"id": "torque_out", "op": "mul", "args": ["ideal", "fraction"]},
+    {"id": "omega", "op": "mul", "args": ["speed", 0.10471975511965977]},
+    {"id": "input_power", "op": "mul", "args": ["omega", "torque"]},
+    {"id": "power", "op": "mul", "args": ["input_power", "fraction"]},
+    {"id": "loss", "op": "sub", "args": ["input_power", "power"]}
+  ],
+  "outputs": [
+    {"ref": "torque_out", "label": "Output torque", "unit": "N·m", "digits": 2},
+    {"ref": "speed_out", "label": "Output speed", "unit": "rpm", "digits": 1},
+    {"ref": "power", "label": "Output power", "unit": "W", "digits": 1},
+    {"ref": "loss", "label": "Heat loss", "unit": "W", "digits": 1}
+  ],
+  "presets": [
+    {"label": "Direct", "values": {"ratio": 1}},
+    {"label": "10 to 1", "values": {"ratio": 10}},
+    {"label": "50 to 1", "values": {"ratio": 50}}
+  ]
+}

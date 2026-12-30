@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Outpace</title>
+    <link rel="stylesheet" href="study.css" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="importmap">
+      { "imports": { "three": "./three/build/three.module.min.js" } }
+    </script>
+  </head>
+  <body class="locked">
+    <div id="connection">
+      <div>
+        <div class="row"><img src="icon.ico" width="34" height="34" /><strong>Outpace</strong></div>
+        <h1 id="welcome">Checking your connection</h1>
+        <p role="status" id="notice">Starting the design engine…</p>
+        <select id="client" aria-label="AI client" disabled>
+          <option value="codex">ChatGPT</option>
+          <option value="claude">Claude Code</option>
+          <option value="gemini">Gemini</option>
+        </select>
+        <div class="row" id="connectActions"></div>
+        <small id="privacy"></small>
+      </div>
+    </div>
+    <header>
+      <img src="icon.ico" width="26" height="26" /><strong>Outpace</strong
+      ><button id="home">Projects</button><small> / </small><button id="title">Welcome</button
+      ><span class="grow"></span><button id="open">Open…</button
+      ><button id="save">Save a copy…</button><button id="folder">Workspace</button
+      ><button class="accent" id="new">+ New project</button>
+    </header>
+    <main>
+      <aside>
+        <div class="row">
+          <b>Conversation</b
+          ><select id="topic"></select>
+        </div>
+        <div id="messages"></div>
+        <div id="activity" hidden>
+          <div class="row">
+            <div class="grow">
+              <div id="phase" role="status"></div>
+              <small id="elapsed"></small>
+            </div>
+            <button id="stopChat" title="Stop work (Esc)">■ Stop</button>
+          </div>
+          <details>
+            <summary>Activity</summary>
+            <div id="activityLog"></div>
+          </details>
+        </div>
+        <div id="compose">
+          <div class="row">
+            <select id="provider">
+              <option value="codex">ChatGPT · Codex</option>
+              <option value="claude">Claude</option>
+              <option value="gemini">Gemini</option>
+              <option value="demo">Offline plate exercise</option></select
+            ><select id="quality"></select>
+          </div>
+          <textarea
+            id="prompt"
+            rows="3"
+            placeholder="Describe a design or ask a question…"
+          ></textarea>
+          <div class="row">
+            <button id="attach">Attach</button><button id="draw">Sketch</button
+            ><span class="grow"></span><button id="send" class="accent">Send ↑</button>
+          </div>
+        </div>
+      </aside>
+      <section>
+        <nav id="tabs"></nav>
+        <div id="scene">
+          <div id="graphics"></div>
+          <div id="camera" class="row"></div>
+          <div id="legend"></div>
+          <div id="options" class="row"></div>
+        </div>
+        <article id="panel" hidden></article>
+      </section>
+    </main>
+    <footer>
+      <span id="dot"></span><span id="status">Starting engineering engine…</span
+      ><span class="grow"></span><button id="stop" hidden>Stop</button
+      ><button id="account">AI connection</button>
+    </footer>
+    <dialog id="modal">
+      <div class="row">
+        <b id="caption"></b><span class="grow"></span><button id="dismiss">Close</button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <script src="study.js"></script>
+    <script src="models.js"></script>
+    <script src="starter.js"></script>
+    <script>
+      if (window.OUTPACE_TEST)
+        window.onerror = (message, file, line) =>
+          chrome.webview.postMessage({ action: 'finish', ok: false, message, file, line });
+    </script>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

@@ -5,37 +5,8 @@ from dataclasses import dataclass
 from math import dist, exp
 from random import Random
 
+from .mixtape_pin import qualification_profile
 from .qualification import Event, Run, evaluate
-
-BALL_SPACING_M = 0.150114
-MOVE_SCALE = {"stock": 1.10, "passive": 0.56, "active": 0.84}
-
-# Sampled design centerlines in metre coordinates with source-facing identifiers.
-PATHS = {
-    "stock-left": [
-        ((-0.10, 0.280, 0.228), "intake:1.10"),
-        ((-0.10, 0.147, 0.196), "roller-floor:1.11.30"),
-        ((-0.211, 0.015, 0.173), "separator:1.11.31"),
-        ((-0.211, -0.104, 0.192), "left-ramp:1.8"),
-        ((-0.211, -0.188, 0.303), "left-inlet:1.9"),
-    ],
-    "stock-right": [
-        ((0.10, 0.280, 0.228), "intake:1.10"),
-        ((0.10, 0.147, 0.196), "roller-floor:1.11.30"),
-        ((0.210, 0.015, 0.173), "separator:1.11.31"),
-        ((0.210, -0.104, 0.192), "right-ramp:1.4"),
-        ((0.210, -0.188, 0.303), "right-inlet:1.6"),
-    ],
-    "single-cross": [
-        ((-0.10, 0.280, 0.228), "intake:1.10"),
-        ((-0.13, 0.147, 0.196), "roller-floor:1.11.30"),
-        ((-0.211, 0.015, 0.173), "entry-roller:1.11.32:5"),
-        ((0.081, 0.015, 0.173), "cross-feed:added-belt"),
-        ((0.210, 0.015, 0.173), "guide:prototype-support-guide"),
-        ((0.210, -0.104, 0.192), "right-ramp:1.4"),
-        ((0.210, -0.188, 0.303), "right-inlet:1.6"),
-    ],
-}
 
 
 @dataclass
@@ -67,14 +38,14 @@ def simulate(design, seed, load, protocol, protocol_sha, source, step=0.002, out
     delay = protocol["accepted_to_command_delay_s"] + protocol["settling_motion_duration_s"]
     horizon = protocol["horizon_s"]
     rng = Random(seed)
-    all_routes = {"stock-left": "left", "stock-right": "right", "single-cross": "right"}
+    profile = qualification_profile()["feed"]
+    geometry = profile["paths"]
+    all_routes = profile["outlets"]
+    setup = profile["designs"][design]
+    cycle = setup["routes"].get(outlet, setup["routes"]["both"])
     pieces = []
     for idx in range(count):
-        route = "stock-left" if idx % 2 == 0 else "stock-right"
-        if outlet != "both" and design == "stock":
-            route = "stock-" + outlet
-        if route == "stock-left" and design != "stock":
-            route = "single-cross"
+        route = cycle[idx % len(cycle)]
         pieces.append(
             Piece(
                 id=f"fuel-{idx + 1}",
@@ -83,7 +54,7 @@ def simulate(design, seed, load, protocol, protocol_sha, source, step=0.002, out
                 friction=rng.uniform(0.68, 1.28),
             )
         )
-    paths = {key: length(path) for key, path in PATHS.items()}
+    paths = {key: length(path) for key, path in geometry.items()}
     events = [Event(ball=p.id, time_s=0, kind="accepted") for p in pieces]
     events += [
         Event(ball=p.id, time_s=protocol["settling_motion_duration_s"], kind="reseated")
@@ -99,7 +70,7 @@ def simulate(design, seed, load, protocol, protocol_sha, source, step=0.002, out
         accepted_outlet = set()
         leaders = {}
         for p in sorted(
-            live, key=lambda a: (len(PATHS[a.route]) - a.segment, paths[a.route][-1] - a.s, a.id)
+            live, key=lambda a: (len(geometry[a.route]) - a.segment, paths[a.route][-1] - a.s, a.id)
         ):
             if t < p.release:
                 continue
@@ -109,21 +80,23 @@ def simulate(design, seed, load, protocol, protocol_sha, source, step=0.002, out
                 p.segment += 1
                 events.append(
                     Event(
-                        ball=p.id, time_s=t, kind="contact", geometry_id=PATHS[route][p.segment][1]
+                        ball=p.id,
+                        time_s=t,
+                        kind="contact",
+                        geometry_id=geometry[route][p.segment][1],
                     )
                 )
-            final_leg = len(PATHS[route]) - 1 - p.segment <= 2
+            final_leg = len(geometry[route]) - 1 - p.segment <= 2
             lane = all_routes[route] if final_leg else route
             remaining = end - p.s
             closest = leaders.get(lane)
             if closest is not None:
-                maximum = max(0.0, remaining - closest - BALL_SPACING_M)
+                maximum = max(0.0, remaining - closest - profile["spacing_m"])
             else:
                 maximum = float("inf")
             # Bracket uncertain friction with a seed-locked proxy factor shared across designs.
-            nominal = MOVE_SCALE[design] if route == "single-cross" else MOVE_SCALE["stock"]
-            if route == "single-cross" and p.segment in (2, 3):
-                nominal *= 0.70 if design == "active" else 0.28
+            nominal = setup["speed"][route]
+            nominal *= setup["multipliers"].get(route, {}).get(str(p.segment), 1)
             desired = nominal / (1.45 * p.friction)
             p.v = desired + (p.v - desired) * exp(-step / 0.125)
             advanced = min(p.v * step, maximum)
@@ -142,7 +115,10 @@ def simulate(design, seed, load, protocol, protocol_sha, source, step=0.002, out
             elif p.dwell > protocol["jam_dwell_s"]:
                 events.append(
                     Event(
-                        ball=p.id, time_s=t, kind="jammed", geometry_id=PATHS[route][p.segment][1]
+                        ball=p.id,
+                        time_s=t,
+                        kind="jammed",
+                        geometry_id=geometry[route][p.segment][1],
                     )
                 )
                 p.terminal = True

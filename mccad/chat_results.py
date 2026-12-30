@@ -346,6 +346,10 @@ def receipts(tool, value, *, destination=None, title=None):
             **({"placementMove": proposal} if proposal else {}),
         }
         return
+    if tool == "run_simulator" and value.get("engine") == "interactive":
+        from .interactive import receipt
+        yield receipt(value)
+        return
     if tool == "run_simulator" and value.get("evidence"):
         from .assembly_simulation import receipt
         yield receipt(value)

@@ -104,6 +104,8 @@ def test_match_metadata_is_pinned_during_enable(tmp_path):
         jar.write_bytes(verified)
         jars.append(str(jar))
 
+    (tmp_path / "groups.tsv").write_text("keep_load_a\tFixture/Supply Current\n")
+    (tmp_path / "metrics.tsv").write_text("wheel_left\tFixture/A\nwheel_right\tFixture/B\n")
     test = tmp_path / "Check.java"
     test.write_text("""
 class Check {
@@ -112,7 +114,13 @@ class Check {
         catch (IllegalArgumentException expected) { return; }
         throw new AssertionError("Accepted invalid identity");
     }
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
+        var export = new PowerReplay.Export();
+        export.metrics.put(export.roles.get("Fixture/A"), -2.0);
+        export.metrics.put(export.roles.get("Fixture/B"), 4.0);
+        export.capture(java.util.Map.of("Fixture/Supply Current", 10.0),
+                       new PowerReplay.Frame(1000L,1,12,10,false));
+        if (!export.rows.get(0).endsWith(",10.0,3.0,,")) throw new AssertionError("Metric map");
         var data = new PowerReplay.MatchTimeline();
         data.numbers.put(1L, 2);
         data.kinds.put(1L, 94);
@@ -134,4 +142,4 @@ class Check {
         check=True,
         timeout=30,
     )
-    subprocess.run([java, "-cp", cp, "Check"], check=True, timeout=10)
+    subprocess.run([java, "-cp", cp, "Check"], cwd=tmp_path, check=True, timeout=10)

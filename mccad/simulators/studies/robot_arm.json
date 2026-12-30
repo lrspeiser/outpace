@@ -1,0 +1,52 @@
+{
+  "title": "Two-link robot arm",
+  "assumptions": "Static planar arm with uniform links and a point payload. Shoulder angle starts at horizontal. Elbow is relative to the first link. Torques are signed holding torques under gravity, excluding friction and acceleration.",
+  "controls": [
+    {"id": "shoulder", "label": "Shoulder angle", "unit": "°", "min": -180, "max": 180, "step": 1, "value": 30},
+    {"id": "elbow", "label": "Elbow angle", "unit": "°", "min": -180, "max": 180, "step": 1, "value": 45},
+    {"id": "payload", "label": "Payload", "unit": "kg", "min": 0, "max": 20, "step": 0.1, "value": 1},
+    {"id": "upper", "label": "Upper length", "unit": "m", "min": 0.05, "max": 2, "step": 0.01, "value": 0.4},
+    {"id": "lower", "label": "Forearm length", "unit": "m", "min": 0.05, "max": 2, "step": 0.01, "value": 0.3},
+    {"id": "upper_mass", "label": "Upper mass", "unit": "kg", "min": 0, "max": 10, "step": 0.05, "value": 0.6},
+    {"id": "lower_mass", "label": "Forearm mass", "unit": "kg", "min": 0, "max": 10, "step": 0.05, "value": 0.4}
+  ],
+  "calculations": [
+    {"id": "angle", "op": "add", "args": ["shoulder", "elbow"]},
+    {"id": "c1", "op": "cos_deg", "args": ["shoulder"]},
+    {"id": "s1", "op": "sin_deg", "args": ["shoulder"]},
+    {"id": "c2", "op": "cos_deg", "args": ["angle"]},
+    {"id": "s2", "op": "sin_deg", "args": ["angle"]},
+    {"id": "x1", "op": "mul", "args": ["upper", "c1"]},
+    {"id": "y1", "op": "mul", "args": ["upper", "s1"]},
+    {"id": "x2", "op": "mul", "args": ["lower", "c2"]},
+    {"id": "y2", "op": "mul", "args": ["lower", "s2"]},
+    {"id": "x", "op": "add", "args": ["x1", "x2"]},
+    {"id": "y", "op": "add", "args": ["y1", "y2"]},
+    {"id": "xx", "op": "mul", "args": ["x", "x"]},
+    {"id": "yy", "op": "mul", "args": ["y", "y"]},
+    {"id": "squared", "op": "add", "args": ["xx", "yy"]},
+    {"id": "reach", "op": "pow", "args": ["squared", 0.5]},
+    {"id": "half_lower", "op": "div", "args": ["lower_mass", 2.0]},
+    {"id": "distal", "op": "add", "args": ["payload", "half_lower"]},
+    {"id": "forearm", "op": "mul", "args": ["distal", "x2"]},
+    {"id": "elbow_torque", "op": "mul", "args": ["forearm", 9.81]},
+    {"id": "half_upper", "op": "div", "args": ["upper_mass", 2.0]},
+    {"id": "proximal", "op": "add", "args": ["half_upper", "lower_mass"]},
+    {"id": "load", "op": "add", "args": ["proximal", "payload"]},
+    {"id": "moment", "op": "mul", "args": ["load", "x1"]},
+    {"id": "total", "op": "add", "args": ["moment", "forearm"]},
+    {"id": "shoulder_torque", "op": "mul", "args": ["total", 9.81]}
+  ],
+  "outputs": [
+    {"ref": "shoulder_torque", "label": "Shoulder torque", "unit": "N·m", "digits": 2},
+    {"ref": "elbow_torque", "label": "Elbow torque", "unit": "N·m", "digits": 2},
+    {"ref": "reach", "label": "Radial reach", "unit": "m", "digits": 3},
+    {"ref": "x", "label": "Horizontal", "unit": "m", "digits": 3},
+    {"ref": "y", "label": "Height", "unit": "m", "digits": 3}
+  ],
+  "presets": [
+    {"label": "Extended", "values": {"shoulder": 0, "elbow": 0}},
+    {"label": "Bent", "values": {"shoulder": 0, "elbow": 90}},
+    {"label": "Vertical", "values": {"shoulder": 90, "elbow": 0}}
+  ]
+}

@@ -14,7 +14,7 @@ from pathlib import Path
 from .crypto import save
 
 VERIFY = "https://github.com/login/device"
-HELPER = Path(__file__).resolve().parents[1] / "bin" / "gh"
+HELPER = Path(__file__).resolve().parents[1] / "bin" / ("gh.exe" if os.name == "nt" else "gh")
 
 
 def executable():
@@ -38,6 +38,24 @@ def environment(config=None):
         "GH_BROWSER": "/usr/bin/true",
         "NO_COLOR": "1",
     }
+    if os.name == "nt":
+        env.update(
+            {
+                k: os.environ[k]
+                for k in (
+                    "USERPROFILE",
+                    "SYSTEMROOT",
+                    "APPDATA",
+                    "LOCALAPPDATA",
+                    "TEMP",
+                    "TMP",
+                    "PATH",
+                    "COMSPEC",
+                )
+                if k in os.environ
+            }
+        )
+        env.pop("GH_BROWSER")
     if config:
         env["GH_CONFIG_DIR"] = str(config)
     return env
@@ -86,7 +104,7 @@ def account(folder, attempt):
         hosts = config / "hosts.yml"
         if not hosts.is_file() or b"oauth_token:" in hosts.read_bytes():
             hosts.unlink(missing_ok=True)
-            raise ValueError("Unlock your Mac keychain and sign in again.")
+            raise ValueError("Unlock your system credential store and sign in again.")
     proc = subprocess.run(
         [executable(), "api", "user", "--hostname", "github.com", "--jq", "[.login,.id]"],
         check=False,
@@ -159,7 +177,8 @@ def begin(folder, existing=False):
 
 
 def login(folder, attempt):
-    import selectors
+    import queue
+    import threading
 
     config = folder / attempt
     config.mkdir(mode=0o700)
@@ -187,35 +206,47 @@ def login(folder, attempt):
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
         )
-        with selectors.DefaultSelector() as selector:
-            selector.register(process.stdout, selectors.EVENT_READ)
-            output = b""
-            shown = False
-            while process.poll() is None:
-                current = read(folder)
-                if current.get("attempt") != attempt or time.time() > current["expires"]:
-                    return
-                if selector.select(1):
-                    data = os.read(process.stdout.fileno(), 4096)
-                    if not data:
-                        break
-                    if not shown:
-                        output = (output + data)[-8192:]
-                        match = re.search(rb"\b([A-Z0-9]{4}-[A-Z0-9]{4})\b", output)
-                        if match:
-                            shown = update(
-                                folder,
-                                {
-                                    "state": "pending",
-                                    "url": VERIFY,
-                                    "code": match[1].decode(),
-                                    "attempt": attempt,
-                                    "expires": time.time() + 870,
-                                },
-                                attempt,
-                            )
-            if process.wait(timeout=6):
-                raise ValueError("GitHub sign-in did not complete.")
+        # Windows anonymous pipes cannot be polled with select(). The reader
+        # feeds the same timeout and cancellation checks on both platforms.
+        pending = queue.Queue()
+
+        def read_output():
+            try:
+                while data := os.read(process.stdout.fileno(), 4096):
+                    pending.put(data)
+            finally:
+                pending.put(None)
+
+        threading.Thread(target=read_output, daemon=True).start()
+        output = b""
+        shown = False
+        while process.poll() is None:
+            current = read(folder)
+            if current.get("attempt") != attempt or time.time() > current["expires"]:
+                return
+            try:
+                data = pending.get(timeout=1)
+            except queue.Empty:
+                continue
+            if not data:
+                break
+            if not shown:
+                output = (output + data)[-8192:]
+                match = re.search(rb"\b([A-Z0-9]{4}-[A-Z0-9]{4})\b", output)
+                if match:
+                    shown = update(
+                        folder,
+                        {
+                            "state": "pending",
+                            "url": VERIFY,
+                            "code": match[1].decode(),
+                            "attempt": attempt,
+                            "expires": time.time() + 870,
+                        },
+                        attempt,
+                    )
+        if process.wait(timeout=6):
+            raise ValueError("GitHub sign-in did not complete.")
         keep = update(folder, account(folder, attempt), attempt)
     except (OSError, TypeError, ValueError, subprocess.SubprocessError):
         update(

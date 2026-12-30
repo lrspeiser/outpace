@@ -260,6 +260,11 @@ class TracedSession(ClientSession):
 
 async def chat_turn(request: Prompt | EditPreview, command, args, respond=emit):
     env = {"MCCAD_OUT": os.getenv("MCCAD_OUT", "out")}
+    if os.name == "nt":
+        env.update(PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+        for key in ("WINDIR", "PROGRAMDATA", "COMSPEC", "NUMBER_OF_PROCESSORS", "TMP"):
+            if key in os.environ:
+                env[key] = os.environ[key]
     if request.context.placement and "MCCAD_STUDIO_DIR" in os.environ:
         env["MCCAD_STUDIO_DIR"] = os.environ["MCCAD_STUDIO_DIR"]
     params = StdioServerParameters(command=command, args=args, env=env)
@@ -915,7 +920,8 @@ async def run_account(request: AccountAction):
 
 async def cancellable(operation):
     task = asyncio.create_task(operation)
-    asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, task.cancel)
+    if os.name != "nt":
+        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, task.cancel)
     try:
         await task
     except asyncio.CancelledError:

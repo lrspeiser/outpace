@@ -1,0 +1,40 @@
+{
+  "title": "Drone hover endurance",
+  "assumptions": "Still-air estimate. Hover power scales with mass to the 3/2 power from a reference measurement at 1 kg. Include battery in base mass. Zero minutes indicates insufficient thrust or no energy. Allow extra reserve for control and wind.",
+  "controls": [
+    {"id": "payload", "label": "Payload", "unit": "kg", "min": 0, "max": 5, "step": 0.05, "value": 0.5},
+    {"id": "mass", "label": "Base mass", "unit": "kg", "min": 0.1, "max": 5, "step": 0.05, "value": 1},
+    {"id": "capacity", "label": "Battery capacity", "unit": "mAh", "min": 0, "max": 30000, "step": 100, "value": 5000},
+    {"id": "voltage", "label": "Nominal voltage", "unit": "V", "min": 3, "max": 60, "step": 0.1, "value": 14.8},
+    {"id": "usable", "label": "Usable charge", "unit": "%", "min": 0, "max": 100, "step": 1, "value": 80},
+    {"id": "thrust", "label": "Total maximum thrust", "unit": "N", "min": 0, "max": 150, "step": 0.5, "value": 30},
+    {"id": "reference", "label": "Hover power at 1 kg", "unit": "W", "min": 10, "max": 1000, "step": 5, "value": 150}
+  ],
+  "calculations": [
+    {"id": "total", "op": "add", "args": ["mass", "payload"]},
+    {"id": "weight", "op": "mul", "args": ["total", 9.81]},
+    {"id": "margin", "op": "sub", "args": ["thrust", "weight"]},
+    {"id": "reserve", "op": "max", "args": ["margin", 0.0]},
+    {"id": "factor", "op": "pow", "args": ["total", 1.5]},
+    {"id": "watts", "op": "mul", "args": ["reference", "factor"]},
+    {"id": "ah", "op": "div", "args": ["capacity", 1000.0]},
+    {"id": "nominal", "op": "mul", "args": ["ah", "voltage"]},
+    {"id": "fraction", "op": "div", "args": ["usable", 100.0]},
+    {"id": "energy", "op": "mul", "args": ["nominal", "fraction"]},
+    {"id": "hours", "op": "div", "args": ["energy", "watts"]},
+    {"id": "minutes", "op": "mul", "args": ["hours", 60.0]},
+    {"id": "flight", "op": "if", "args": ["reserve", "minutes", 0.0]}
+  ],
+  "outputs": [
+    {"ref": "flight", "label": "Hover time", "unit": "min", "digits": 1},
+    {"ref": "margin", "label": "Thrust margin", "unit": "N", "digits": 2},
+    {"ref": "weight", "label": "Required thrust", "unit": "N", "digits": 2},
+    {"ref": "watts", "label": "Required power", "unit": "W", "digits": 1},
+    {"ref": "energy", "label": "Usable energy", "unit": "Wh", "digits": 1}
+  ],
+  "presets": [
+    {"label": "Empty", "values": {"payload": 0}},
+    {"label": "Camera", "values": {"payload": 0.5}},
+    {"label": "Heavy", "values": {"payload": 2.5}}
+  ]
+}

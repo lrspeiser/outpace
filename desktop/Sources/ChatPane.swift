@@ -165,7 +165,8 @@ struct CADChatPane: View {
     private func reviewGroups(_ entries:[ChatEntry])->[ReviewBatch] {
         guard !filesOnly else {return []}
         return ReviewBatch.grouped(entries.compactMap { entry in
-            guard case .local(let message)=entry, message.topicID==chat.topic else {return nil}
+            guard case .local(let message)=entry, message.topicID==chat.topic,
+                  message.work?.interactiveStudy == nil, message.work?.simulationRun == nil else {return nil}
             return message
         })
     }
@@ -205,10 +206,8 @@ struct CADChatPane: View {
                             button:"Compare \(batch.messages.count) checks",buttonID:"chat-return-result")
                     }
                 }
-                if let work = message.work, work.simulationRun != nil {
-                    let film = work.title == "Feeder comparison"
-                    let action = work.title == "Power design" ? "Review power study" : work.title == "Brownout check" ? "Compare match voltages" :
-                        (film ? "Watch guide comparison" : "Compare measured and predicted")
+                if let work = message.work, work.simulationRun != nil || work.interactiveStudy != nil {
+                    let action = work.simulationAction ?? "Open simulation"
                     return TranscriptEntry(id:entry.id,author:"Outpace · " + work.title,text:work.summary,literal:true,
                         button:action,buttonID:"chat-simulation")
                 }
@@ -426,7 +425,7 @@ struct CADChatPane: View {
                 reviewMotion(turn)
                 return
             }
-            if message.work?.simulationRun != nil { simulationReview=message; return }
+            if message.work?.simulationRun != nil || message.work?.interactiveStudy != nil { simulationReview=message; return }
             if let showResult, message.work != nil || message.postTurn != nil ||
                 (message.resultTitle != nil && !message.isComparison) {
                 canvasHidden?.wrappedValue = false
@@ -610,7 +609,8 @@ struct CADChatPane: View {
                              client:provider == .claude ? "Claude Code" : "Codex")
         }
         .sheet(item:$simulationReview) { message in
-            if let work=message.work {SimulationReview(work:work,placement:chat.placement)}
+            if let model=message.work?.interactiveStudy {StudySheet(model:model)}
+            else if let work=message.work {SimulationReview(work:work,placement:chat.placement)}
         }
         .sheet(item:$goalArea) { area in
             ChatToolSheet(chat:chat,workflow:workflow,provider:provider,model:selectedModel,

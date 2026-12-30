@@ -1,0 +1,49 @@
+{
+  "title": "Daylight desk lamp",
+  "assumptions": "5 V divider with a 10 kΩ resistor and an illustrative photocell curve. LED current assumes a 2 V resistor drop across 330 Ω. Output is PWM duty, not measured illuminance.",
+  "controls": [
+    {"id": "light", "label": "Ambient light", "unit": "%", "min": 0, "max": 100, "step": 1, "value": 48},
+    {"id": "limit", "label": "Brightness ceiling", "unit": "%", "min": 0, "max": 100, "step": 1, "value": 90},
+    {"id": "auto", "label": "Auto-dim", "kind": "toggle", "value": 1}
+  ],
+  "calculations": [
+    {"id": "fraction", "op": "div", "args": ["light", 100.0]},
+    {"id": "response", "op": "pow", "args": [0.1, "fraction"]},
+    {"id": "kohm", "op": "mul", "args": [10.0, "response"]},
+    {"id": "total", "op": "add", "args": [10.0, "kohm"]},
+    {"id": "reading", "op": "div", "args": [10230.0, "total"]},
+    {"id": "adc", "op": "round", "args": ["reading"]},
+    {"id": "above", "op": "sub", "args": ["adc", 666.0]},
+    {"id": "positive", "op": "max", "args": ["above", 0.0]},
+    {"id": "bounded", "op": "min", "args": ["positive", 236.0]},
+    {"id": "offset", "op": "if", "args": ["auto", "bounded", 0.0]},
+    {"id": "drop", "op": "mul", "args": [94.0, "offset"]},
+    {"id": "scale", "op": "sub", "args": [23600.0, "drop"]},
+    {"id": "maximum", "op": "mul", "args": [255.0, "limit"]},
+    {"id": "scaled", "op": "mul", "args": ["maximum", "scale"]},
+    {"id": "raw", "op": "div", "args": ["scaled", 2360000.0]},
+    {"id": "pwm", "op": "round", "args": ["raw"]},
+    {"id": "ratio", "op": "div", "args": ["pwm", 255.0]},
+    {"id": "percent", "op": "mul", "args": ["ratio", 100.0]},
+    {"id": "power", "op": "round", "args": ["percent"]},
+    {"id": "dim", "op": "sub", "args": [100.0, "power"]},
+    {"id": "supply", "op": "mul", "args": [5.0, "adc"]},
+    {"id": "volts", "op": "div", "args": ["supply", 1023.0]},
+    {"id": "average", "op": "mul", "args": ["ratio", 2000.0]},
+    {"id": "amps", "op": "div", "args": ["average", 330.0]}
+  ],
+  "outputs": [
+    {"ref": "power", "label": "LED output", "unit": "%", "digits": 0},
+    {"ref": "pwm", "label": "PWM", "unit": "/ 255", "digits": 0},
+    {"ref": "amps", "label": "Mean current", "unit": "mA", "digits": 2},
+    {"ref": "volts", "label": "Sensor", "unit": "V", "digits": 2},
+    {"ref": "kohm", "label": "Photocell", "unit": "kΩ", "digits": 1},
+    {"ref": "adc", "label": "ADC", "unit": "", "digits": 0},
+    {"ref": "dim", "label": "Dimmed", "unit": "%", "digits": 0}
+  ],
+  "presets": [
+    {"label": "Night", "values": {"light": 5}},
+    {"label": "Office", "values": {"light": 48}},
+    {"label": "Sunlight", "values": {"light": 95}}
+  ]
+}

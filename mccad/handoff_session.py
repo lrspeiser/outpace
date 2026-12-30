@@ -13,6 +13,7 @@ from collections import Counter
 from pathlib import Path
 
 from .api import outputs
+from .process_control import stop_worker
 from .project_chat import ProjectHandoff, project_handoff
 
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}")
@@ -271,12 +272,12 @@ async def run(ticket):
         finally:
             if child.returncode is None:
                 with contextlib.suppress(ProcessLookupError):
-                    os.killpg(child.pid, signal.SIGTERM)
+                    stop_worker(child)
                 try:
                     await asyncio.wait_for(child.wait(), 3)
                 except TimeoutError:
                     with contextlib.suppress(ProcessLookupError):
-                        os.killpg(child.pid, signal.SIGKILL)
+                        stop_worker(child, force=True)
                     await child.wait()
     if project_handoff(ticket)["status"] == "posted":
         event("Posted to the original chat")
@@ -287,7 +288,8 @@ async def run(ticket):
 async def supervise(ticket):
     task = asyncio.create_task(run(ticket))
     loop = asyncio.get_running_loop()
-    loop.add_signal_handler(signal.SIGTERM, task.cancel)
+    if os.name != "nt":
+        loop.add_signal_handler(signal.SIGTERM, task.cancel)
     await task
 
 

@@ -1,0 +1,1154 @@
+"""Private stdio bridge for the Windows webview. Keep CAD and chat in the desktop engine."""
+
+import asyncio
+import base64
+import csv
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from uuid import uuid4
+
+from .desktop_bridge import VIEW_FILES
+from .packages import materialize, verified_manifest
+from .project_chat import ProjectChatLocation, conversation_folder, saved_project_chat
+from .revisions import Materialize, Missing, Read, Write, load
+
+ROOT = Path(__file__).resolve().parent.parent
+TOKEN = re.compile("[a-f0-9]{32}")
+
+
+def token(value):
+    if not isinstance(value, str) or not TOKEN.fullmatch(value):
+        raise ValueError("Invalid project result")
+    return value
+
+
+def save(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False, encoding="utf-8") as f:
+        json.dump(data, f, allow_nan=False)
+    os.replace(f.name, path)
+
+
+def remember(doc):
+    doc["updated"] = time.time()
+    save(conversation_folder() / doc["project"] / "main.json", doc)
+
+
+def message(doc, text, role="assistant", topic="design", **kw):
+    doc["messages"].append(dict(role=role, text=text, topic=topic, recorded_at=time.time(), **kw))
+
+
+# Only recognize authentication failures reported by the provider itself. In
+# particular a CAD tool mentioning credentials must not trigger a chat replay.
+def codex_login_needed(text):
+    return any(
+        reason in text.lower()
+        for reason in (
+            "your access token could not be refreshed",
+            "refresh token has expired",
+            "refresh token was already used",
+            "refresh_token_reused",
+            "sign into the codex app or run codex login",
+            "please sign in to codex",
+        )
+    )
+
+
+def recover_legacy(doc):
+    """Recover the exact two-message failure written by Windows preview 3."""
+    entries = doc.get("messages", [])
+    if len(entries) < 2:
+        return
+    user, reply = entries[-2:]
+    lines = reply.get("text", "").strip().splitlines()
+    topic = user.get("topic", "design")
+    if (
+        user.get("role") == "user"
+        and reply.get("role") == "assistant"
+        and reply.get("topic", "design") == topic
+        and len(lines) == 2
+        and codex_login_needed(lines[0])
+        and lines[1] == "ChatGPT through Codex did not complete. Open the trace for details."
+        and not any(k in reply for k in ("work", "cadRun", "details"))
+    ):
+        doc.setdefault("codexDrafts", {})[topic] = {
+            "text": user["text"],
+            "id": str(user.get("recorded_at", "legacy")),
+        }
+        del entries[-2:]
+        return True
+    return False
+
+
+def sign_in(notify, name="codex"):
+    """The installed client owns the browser and credentials. Never log its output."""
+    from .codex_chat import codex_binary, signed_in_cli
+    from .provider_setup import CLIENTS, client_env
+
+    binary = codex_binary() if name == "codex" else client(name)
+    env = client_env(binary)
+    for key in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN"):
+        env.pop(key, None)
+    notify(
+        {"event": "status", "text": "Finish signing in to " + PROVIDERS[name] + " in your browser."}
+    )
+    try:
+        login = subprocess.run(
+            [binary, *CLIENTS[name].login],
+            env=env,
+            cwd=Path.home(),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=300,
+            check=False,
+        )
+        if login.returncode:
+            raise ValueError("Sign-in did not finish.")
+        if name == "codex":
+            asyncio.run(signed_in_cli())
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        raise ValueError(
+            "Sign-in did not finish. Try again, or sign in through your Windows client."
+        ) from error
+    return {"status": "Sign-in complete."}
+
+
+def catalog():
+    from .example_gallery import load_index
+    from .project_history import ProjectList, projects
+
+    names = {}
+    for path in conversation_folder().glob("*/main.json"):
+        try:
+            row = json.loads(path.read_bytes())
+            if row["project"] == path.parent.name:
+                recover_legacy(row)
+                names[row["project"]] = {
+                    "savedRequest": bool(row.get("codexDrafts")),
+                    "project": row["project"],
+                    "title": row.get("title") or row["project"],
+                    "updated": row.get("updated", path.stat().st_mtime),
+                }
+        except (OSError, ValueError, KeyError):
+            continue
+    after = None
+    while True:
+        batch = projects(ProjectList(after=after, limit=100))
+        for item in batch["projects"]:
+            names.setdefault(item["project"], item)
+        after = batch.get("next_after")
+        if not after:
+            break
+    from .windows_workbench import trash
+
+    removed = trash()
+    for item in removed:
+        names.pop(item["id"].split("/")[1], None)
+    examples, _ = load_index(False)
+    return {
+        "trash": removed,
+        "projects": sorted(names.values(), key=lambda p: -p.get("updated", 0)),
+        "examples": [
+            {"id": item.id, "title": item.title, "description": item.description}
+            for item in examples.projects
+        ],
+        "clients": {name: bool(client(name)) for name in ("codex", "claude", "gemini")},
+    }
+
+
+def client(name):
+    from .client_chat import locate
+    from .codex_chat import codex_binary
+
+    try:
+        return codex_binary() if name == "codex" else locate(name)
+    except ValueError:
+        return None
+
+
+def bundle(run):
+    from .design_review import local_handle
+
+    return verified_manifest(local_handle(token(run)))[:2]
+
+
+def payload(run, name):
+    from .delivery import signed_bytes
+
+    if not name or Path(name).name != name or name in (".", "..") or ":" in name:
+        raise ValueError("Invalid artifact name")
+    root, manifest = bundle(run)
+    if (root / name).is_symlink():
+        raise ValueError("Invalid artifact")
+    return signed_bytes(root, manifest, name)
+
+
+def review(run):
+    root, m = bundle(run)
+    files = sorted(m["sha256"])
+    result = {
+        k: m[k]
+        for k in (
+            "revision",
+            "status",
+            "mass_g",
+            "solids",
+            "can_commit",
+            "interference_count",
+            "issues",
+            "assembly_check",
+            "brief_checks",
+            "drawings",
+            "native_motion",
+            "branch_harness",
+            "scope",
+            "warnings",
+        )
+        if k in m
+    }
+    result.update(run=run, files=files)
+    filename = next((f for f in VIEW_FILES if f in files), None)
+    if filename:
+        result["glb"] = base64.b64encode(payload(run, filename)).decode()
+    if "bom.csv" in files:
+        result["bom"] = list(
+            csv.DictReader(io.StringIO(payload(run, "bom.csv").decode("utf-8-sig")))
+        )[:5000]
+    for f, k in [("source.json", "source"), ("properties.json", "properties")]:
+        if f in files and (root / f).stat().st_size < 2_000_000:
+            result[k] = json.loads(payload(run, f))
+    for file, key in (
+        ("motion-frames.json", "motion"),
+        ("motion.json", "clearance"),
+        ("drawing-report.json", "drawing"),
+        ("wiring.json", "wiring"),
+        ("trial-wiring.json", "wiring"),
+    ):
+        if file in files and (root / file).stat().st_size < 8_000_000:
+            result[key] = json.loads(payload(run, file))
+    return result
+
+
+def board_view(project, cmd):
+    from .studio import board
+
+    state = board.handle(project, board.Command.model_validate(cmd))
+    if "mesh" in state:
+        data = board.source_cache(state["source"]) / "mesh-v1.bin"
+        state["geometry"] = base64.b64encode(data.read_bytes()).decode()
+    return state
+
+
+def snapshot(doc):
+    from .design_workflow import WorkflowProject, workflow_read
+    from .project_history import RevisionList, history
+
+    p = doc["project"]
+    wf = workflow_read(WorkflowProject(project=p))
+    try:
+        ledger = history(RevisionList(project=p, limit=100))
+    except Missing:
+        ledger = {"history": [], "revision": None}
+    state = {
+        **doc,
+        **ledger,
+        "brief": wf["notes"],
+        "version": wf["version"],
+        "references": wf.get("sources", []),
+    }
+    if doc.get("board"):
+        state["assembly"] = board_view(p, {"op": "resume"})
+    elif doc.get("run"):
+        state["view"] = review(doc["run"])
+    return state
+
+
+def checked_run(doc, run):
+    if run not in [doc.get("run"), *doc.get("runs", [])]:
+        raise ValueError("Open a result from this project")
+    return token(run)
+
+
+def set_run(doc, run):
+    doc["viewedRun"] = doc["run"] = token(run)
+    if run not in doc.setdefault("runs", []):
+        doc["runs"].append(run)
+
+
+def new_project(args):
+    from .desktop_project import open_file
+    from .example_gallery import cache, load_index, open_example, verified
+    from .example_gallery import remember as cache_file
+    from .studio.session import root
+
+    p = "design-" + uuid4().hex[:16]
+    title = str(args.get("title") or "Untitled design").strip()[:120]
+    doc = {
+        "project": p,
+        "branch": "main",
+        "title": title,
+        "messages": [],
+        "runs": [],
+        "options": [],
+    }
+    if item_id := args.get("example"):
+        items, _ = load_index(False)
+        item = next(item for item in items.projects if item.id == item_id)
+        path = ROOT / item.archive
+        if path.is_file() and verified(item, path.read_bytes()):
+            cache_file(cache() / (item.sha256 + ".zip"), path.read_bytes())
+        opened = open_example(item, True)
+        doc.update(project=opened["project"], title=item.title)
+        set_run(doc, opened["run"])
+        message(doc, item.description)
+    elif args.get("fixture") or args.get("_path"):
+        path = (
+            ROOT / "examples/sensor-fixture.mccad" if args.get("fixture") else Path(args["_path"])
+        )
+        doc["title"] = path.stem
+        if path.suffix.lower() == ".mccad":
+            result = open_file(path, p)
+            if result.get("run"):
+                set_run(doc, result["run"])
+        elif path.suffix.lower() in {".step", ".stp"}:
+            if path.stat().st_size > 512 * 1024**2:
+                raise ValueError("Choose a STEP below 512 MiB.")
+            source = uuid4().hex
+            directory = root() / "imports"
+            directory.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, directory / (source + ".step"))
+            board_view(p, {"op": "open", "source": source, "title": path.stem})
+            doc["board"] = True
+        else:
+            raise ValueError("Open a .mccad, .step or .stp file")
+    if not doc.get("board"):
+        try:
+            doc["revision"] = load(Read(project=doc["project"]))["revision"]
+        except Missing:
+            pass
+    remember(doc)
+    return snapshot(doc)
+
+
+def chunk(data):
+    print(json.dumps({"progress": data}), flush=True)
+
+
+def conversation(doc, req, notify, draft=None):
+    from .desktop_chat import Request
+
+    Request.validate_python(req)
+    recovering = False
+    started_work = False
+    if req["action"] == "prompt":
+        message(doc, req["text"], "user", req["context"]["discussion_topic"])
+        remember(doc)
+    text = ""
+    errors = []
+    tool_errors = []
+    topic = req.get("context", {}).get("discussion_topic", "design")
+    with (
+        tempfile.TemporaryFile() as log,
+        subprocess.Popen(
+            [sys.executable, "-X", "utf8", "-m", "mccad.desktop_chat"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=log,
+        ) as child,
+    ):
+        child.stdin.write(json.dumps(req).encode() + b"\n")
+        child.stdin.close()
+        for line in child.stdout:
+            e = json.loads(line)
+            kind = e["event"]
+            if kind in {
+                "tool_start",
+                "tool_finish",
+                "option",
+                "iteration",
+                "published",
+                "work_result",
+                "thread_post",
+            }:
+                started_work = True
+            if (
+                kind in {"provider_error", "error"}
+                and req.get("provider") == "codex"
+                and not e.get("tool")
+                and codex_login_needed(e.get("text", ""))
+            ):
+                recovering = True
+            if kind == "delta":
+                text += e["text"]
+            if kind in {
+                "status",
+                "delta",
+                "tool_start",
+                "tool_finish",
+                "agent_update",
+                "plan_usage",
+            }:
+                notify(e)
+            if kind == "provider_error" and e.get("tool"):
+                tool_errors.append(e["tool"])
+                notify(
+                    {"event": "status", "text": "Could not complete " + e["tool"].replace("_", " ")}
+                )
+            elif kind in {"error", "provider_error"}:
+                errors.append(e.get("text", "Chat failed"))
+            if kind == "agent_session" and req.get("agent_mode"):
+                key = req["provider"] + "/" + topic
+                doc.setdefault("windowsAgentLinks", {})[key] = token(e["link"])
+            if kind == "option":
+                option = e["option"]
+                doc["options"].append({**option, "turn": req["turn"]})
+                set_run(doc, option["id"])
+            elif kind == "iteration":
+                step = e["checkpoint"]
+                set_run(doc, step["id"])
+                message(doc, step.get("label", "Design checkpoint"), topic=topic, cadRun=step["id"])
+            elif kind == "published":
+                set_run(doc, e["run"])
+            elif kind == "accepted":
+                doc["options"] = []
+            elif kind == "make_guide_ready":
+                message(
+                    doc,
+                    "Build guide saved. Open Make to review assembly steps.",
+                    topic=topic,
+                    guideRun=e["run"],
+                )
+            elif kind == "work_result":
+                w = e["result"]
+                dest = w.get("topic")
+                message(
+                    doc,
+                    w["title"] + "\n" + w.get("summary", ""),
+                    topic=topic if dest in (None, "inline") else dest,
+                    work=w,
+                    workTurn=req["turn"],
+                    postedFrom=topic,
+                )
+            elif kind == "thread_post":
+                message(
+                    doc,
+                    e["text"],
+                    topic=e["topic"],
+                    postTurn=req["turn"],
+                    postedFrom=topic,
+                    diagram=e.get("diagram"),
+                    evidence=e.get("evidence_run"),
+                )
+            elif kind in {
+                "engineering",
+                "manufacturing_files",
+                "make_plan",
+                "research_finding",
+                "questions",
+                "decision",
+                "goal",
+                "brief",
+                "agent_visual",
+                "equipment_proposal",
+            }:
+                message(doc, kind.replace("_", " ").capitalize(), topic=topic, details=e)
+            if kind in ("option", "iteration", "published"):
+                # The Stop button may terminate this process at any point. Keep each
+                # completed result independently reopenable, without approving CAD.
+                remember(doc)
+                try:
+                    run = doc["run"]
+                    _, manifest = bundle(run)
+                    filename = next((f for f in VIEW_FILES if f in manifest["sha256"]), None)
+                    if filename:
+                        data = payload(run, filename)
+                        if len(data) <= 12 * 1024**2:
+                            label = (
+                                e.get("checkpoint", e.get("option", {})).get("label") or "3D model"
+                            )
+                            notify(
+                                {
+                                    "event": "checkpoint",
+                                    "text": label,
+                                    "view": {"glb": base64.b64encode(data).decode()},
+                                }
+                            )
+                except (OSError, ValueError, KeyError):
+                    pass
+            elif kind in ("work_result", "thread_post", "accepted"):
+                remember(doc)
+        if child.wait():
+            log.seek(0)
+            errors.append("Desktop chat stopped. " + log.read().decode(errors="replace")[-400:])
+    if recovering:
+        if not started_work and not text and draft and doc["messages"][-1]["role"] == "user":
+            doc["messages"].pop()
+            doc.setdefault("codexDrafts", {})[topic] = draft
+            remember(doc)
+            return ["Your request is saved. Sign in to continue."]
+        errors = ["ChatGPT disconnected after work started. Check the results before continuing."]
+    elif len(errors) > 1:
+        errors = [
+            e
+            for e in errors
+            if e != "ChatGPT through Codex did not complete. Open the trace for details."
+        ]
+    if tool_errors:
+        failures = ", ".join(k.replace("_", " ") for k in dict.fromkeys(tool_errors))
+        message(
+            doc,
+            "Some attempts did not complete. Review the evidence for " + failures + ".",
+            topic="checks",
+        )
+        if not text and not errors and not doc.get("options"):
+            errors.append("Some tools could not finish. Open Checks for details.")
+    if text or errors:
+        message(doc, "\n".join([text, *errors]).strip(), topic=topic)
+    remember(doc)
+    return errors
+
+
+async def tools(args):
+    from .mcp import server
+
+    if args["action"] == "tools":
+        return [
+            {"name": t.name, "description": t.description, "schema": t.inputSchema}
+            for t in await server.list_tools()
+        ]
+    result = await server.call_tool(args["name"], args.get("args", {}))
+    if isinstance(result, tuple):
+        return result[1]
+    return [getattr(item, "text", "") for item in result]
+
+
+def handle(args, notify=chunk):
+    op = args["action"]
+    from . import windows_workbench as workbench
+
+    if op in ("trash", "undelete"):
+        workbench.trash(args)
+        return {}
+    if op == "equipment":
+        from .workshop import Equipment, workshop_read, workshop_save
+
+        if "list" in args:
+            workshop_save(Equipment.model_validate(args["list"]))
+        return workshop_read()
+    if op == "init":
+        return catalog()
+    if op == "new":
+        return new_project(args)
+    if op == "tools":
+        return asyncio.run(tools(args))
+    if op == "signIn":
+        return sign_in(notify)
+    if op == "subscriptions":
+        from .sharing.service import listed
+
+        return listed()["projects"]
+    if op == "syncSaved":
+        return workbench.sync_saved()
+    if op == "updates":
+        from .windows_release import check
+
+        return check()
+    if op == "sharing":
+        from .sharing.service import SharingRequest, project_share
+
+        return project_share(SharingRequest.model_validate(args["request"]))
+    if op == "github":
+        from .sharing.network import GrottoRequest, grotto_project
+
+        return grotto_project(GrottoRequest.model_validate(args["request"]))
+    if op == "simulation":
+        from .interactive import InteractiveCase, run
+
+        return run(InteractiveCase.model_validate(args["case"]))
+    key = ProjectChatLocation(project=args["project"])
+    p = key.project
+    if op == "selection":
+        from .api import outputs
+        from .desktop_bridge import Selection
+
+        part = args.get("part")
+        state = Selection(
+            project=p,
+            branch="main",
+            title=args["title"],
+            run=args.get("run"),
+            revision=args.get("revision"),
+            part=part
+            if isinstance(part, str) and re.fullmatch("[A-Za-z0-9_.:-]{1,200}", part)
+            else None,
+            updated=time.time(),
+        )
+        save(outputs() / "desktop" / "selection.json", state.model_dump(mode="json"))
+        return {"updated": state.updated}
+    doc = saved_project_chat(key)
+    if not doc:
+        doc = {
+            "project": p,
+            "title": p,
+            "branch": "main",
+            "messages": [],
+            "runs": [],
+            "options": [],
+        }
+    if doc["project"] != p or doc.get("branch", "main") != "main":
+        raise ValueError("Project identity mismatch")
+    legacy = recover_legacy(doc)
+    try:
+        base = load(Read(project=p))["revision"]
+    except Missing:
+        base = None
+    doc.setdefault("runs", [])
+    doc.setdefault("options", [])
+    if op == "open":
+        if doc.get("viewedRun"):
+            set_run(doc, doc["viewedRun"])
+        elif doc["options"] and not doc.get("run"):
+            set_run(doc, doc["options"][0]["id"])
+        if base:
+            doc["revision"] = base
+        if legacy or doc.get("run"):
+            # Opening an existing failed turn is read-only until the user edits or retries.
+            return snapshot(doc)
+        if not doc.get("run") and base:
+            set_run(doc, materialize(Materialize(project=p, revision=base))["run"])
+    elif op == "assembly":
+        data = payload(checked_run(doc, args["run"]), "assembly.step")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "Assembly.step"
+            path.write_bytes(data)
+            opened = new_project({"_path": path})
+            return handle(
+                {
+                    "action": "rename",
+                    "project": opened["project"],
+                    "title": doc["title"][:100] + " · STEP",
+                },
+                notify,
+            )
+    elif op == "rename":
+        name = args["title"].strip()
+        if not 1 <= len(name) <= 120:
+            raise ValueError("Enter a short project name")
+        doc["title"] = name
+    elif op == "resetThread":
+        doc.get("windowsAgentLinks", {}).pop(args["provider"] + "/" + args["topic"], None)
+    elif op == "chat":
+        provider = args["provider"]
+        ctx = {"project": p, "discussion_topic": args.get("topic", "design")}
+        if doc.get("board"):
+            state = board_view(p, {"op": "status"})
+            ctx["placement"] = {"thread": p, "sha": state["sha"], "revision": state["revision"]}
+        else:
+            ctx.update(base=base, viewed_run=doc.get("run"), selection=args.get("selection"))
+        if args.get("guide"):
+            ctx["goal_task"] = "make"
+            ctx["viewed_run"] = checked_run(doc, args["run"])
+        if args.get("strokes"):
+            from .sketch_chat import SketchInput, sketch_submit
+
+            ctx["sketch"] = sketch_submit(
+                SketchInput(project=p, width=960, height=600, base=base, strokes=args["strokes"])
+            )["sketch"]
+        topic = ctx["discussion_topic"]
+        pending = doc.get("codexDrafts", {}).get(topic)
+        if args.get("retry") and (not pending or args["retry"] != pending["id"]):
+            raise ValueError("This request has already changed. Reopen the project to review it.")
+        draft = {
+            k: args[k] for k in ("text", "quality", "strokes", "agent", "selection") if k in args
+        }
+        draft["id"] = uuid4().hex
+        doc.get("codexDrafts", {}).pop(topic, None)
+        prior = [
+            {"role": m["role"], "content": m["text"][:2000]}
+            for m in doc["messages"]
+            if m.get("topic", "design") == ctx["discussion_topic"]
+            and m["role"] in ("assistant", "user")
+        ][-8:]
+        errors = conversation(
+            doc,
+            {
+                "action": "prompt",
+                "turn": uuid4().hex,
+                "provider": provider,
+                "text": args["text"],
+                "context": ctx,
+                "history": prior,
+                "quality": args.get("quality"),
+                "agent_mode": args.get("agent", False),
+                "agent_link": doc.get("windowsAgentLinks", {}).get(provider + "/" + topic)
+                if args.get("agent")
+                else None,
+            },
+            notify,
+            draft=draft,
+        )
+        if errors:
+            return {**snapshot(doc), "sendError": errors[0]}
+    elif op in {"preview", "restore", "extrude"}:
+        from .change import preview
+
+        if doc.get("board"):
+            raise ValueError("Create a design project for parametric solids")
+        reference = None
+        if op == "extrude":
+            from .chat_tools import Context
+            from .sketch_chat import SketchInput, profile_command, sketch_submit
+
+            if base:
+                raise ValueError("Start a new project to extrude a blank sketch.")
+            ink = sketch_submit(
+                SketchInput(project=p, width=960, height=600, strokes=args["strokes"])
+            )
+            request, reference = profile_command(
+                Context(project=p, sketch=ink["sketch"]), args["width"], args["thickness"]
+            )
+        elif op == "restore":
+            from .revisions import Restore
+
+            request = Restore(project=p, key=uuid4().hex, base=base, revision=args["revision"])
+        else:
+            request = Write(
+                project=p,
+                key=uuid4().hex,
+                base=base,
+                source=args.get("source"),
+                operations=args.get("operations", []),
+            )
+        result = preview(request, picture_reference=reference)
+        set_run(doc, result["run"])
+        doc["options"].append(
+            {
+                "id": doc["run"],
+                "label": args.get("label", "CAD preview")[:80],
+                "revision": result["revision"],
+                "ready": result["can_commit"],
+                "preview": result["handle"],
+            }
+        )
+    elif op == "apply":
+        item = next((o for o in doc["options"] if o["id"] == args["id"]), None)
+        if not item or not item.get("ready"):
+            raise ValueError("Choose a checked preview first.")
+        if "turn" in item:
+            conversation(
+                doc, {"action": "apply", "turn": item["turn"], "option": item["id"]}, notify
+            )
+        else:
+            from .change import Accept, accept
+
+            accept(Accept(preview=item["preview"], project=p, revision=item["revision"]))
+            set_run(doc, item["id"])
+            doc["options"] = []
+        if not doc["options"]:
+            doc["revision"] = load(Read(project=p))["revision"]
+            message(doc, "Applied " + item["label"], cadRun=doc["run"])
+    elif op == "view":
+        set_run(doc, checked_run(doc, args["run"]))
+    elif op == "revision":
+        result = materialize(Materialize(project=p, revision=args["revision"]))
+        set_run(doc, result["run"])
+    elif op == "save":
+        from .desktop_project import save as save_as
+
+        if not base:
+            raise ValueError("Apply a preview to save a native project.")
+        return save_as(Read(project=p, revision=base), Path(args["_path"]), replace=True)
+    elif op == "export":
+        data = payload(checked_run(doc, args["run"]), args["name"])
+        dst = Path(args["_path"])
+        if dst.suffix.lower() != Path(args["name"]).suffix.lower():
+            raise ValueError("Keep the original file extension.")
+        with tempfile.TemporaryDirectory(dir=dst.parent) as tmp:
+            stage = Path(tmp) / "file"
+            stage.write_bytes(data)
+            os.replace(stage, dst)
+        return {"saved": dst.name, "bytes": len(data)}
+    elif op == "brief":
+        from .design_workflow import WorkflowNotes, workflow_save_notes
+
+        workflow_save_notes(
+            WorkflowNotes(project=p, notes=args["text"], expected_version=args["version"])
+        )
+    elif op in {"connectFolder", "disconnectFolder", "sources"}:
+        from .project_sources import configure
+
+        return configure(
+            {
+                "scope": {"project": p, "branch": "main"},
+                "operation": {
+                    "connectFolder": "connect",
+                    "disconnectFolder": "disconnect",
+                    "sources": "list",
+                }[op],
+                "source": args.get("source"),
+                "provider": "Local folder",
+            },
+            args.get("_path"),
+        )
+    elif op == "attach":
+        from .design_workflow import AttachmentName, upload_attachment
+
+        path = Path(args["_path"])
+        if path.stat().st_size > 64 * 1024**2:
+            raise ValueError("Attachment exceeds 64 MiB")
+        upload_attachment(AttachmentName(project=p, filename=path.name), path.read_bytes())
+        message(doc, "Attached " + path.name)
+    elif op == "board":
+        if not doc.get("board"):
+            raise ValueError("Open a STEP first")
+        cmd = args["command"]
+        if cmd["op"] not in {
+            "preview",
+            "undo",
+            "sweep",
+            "apply",
+            "click",
+            "select",
+            "wire",
+            "unwire",
+            "explore",
+            "status",
+            "parts",
+        }:
+            raise ValueError("Unknown assembly action")
+        return board_view(p, cmd)
+    elif op == "tool":
+        result = asyncio.run(tools(args))
+        if (
+            isinstance(result, dict)
+            and args["name"] == "run_simulator"
+            and result.get("engine") == "interactive"
+        ):
+            from .interactive import receipt
+
+            work = receipt(result)
+            message(
+                doc,
+                work["title"] + "\n" + work["summary"],
+                topic="simulate",
+                work=work,
+                workTurn=uuid4().hex,
+            )
+            remember(doc)
+            return result
+        if isinstance(result, dict) and result.get("run") and TOKEN.fullmatch(str(result["run"])):
+            _root, m = bundle(result["run"])
+            if m.get("project") == p:
+                set_run(doc, result["run"])
+        message(doc, args["name"].replace("_", " ").capitalize(), topic="checks", details=result)
+        remember(doc)
+        return result
+    elif op == "study":
+        from .interactive import InteractiveCase, receipt, run
+
+        result = run(InteractiveCase.model_validate(args["case"]))
+        w = receipt(result)
+        message(
+            doc, w["title"] + "\n" + w["summary"], topic="simulate", work=w, workTurn=uuid4().hex
+        )
+    elif op in ("plate", "exportPlate"):
+        return workbench.plate(doc, args)
+    elif op in ("drawing", "motion", "harness"):
+        result = workbench.generate(doc, args)
+        if op == "drawing":
+            run = token(result["run"])
+            if run not in doc.setdefault("runs", []):
+                doc["runs"].append(run)
+            doc.setdefault("drawings", {})[args["revision"]] = run
+            message(doc, "Shop drawings saved.", drawingRun=run, topic="checks")
+            remember(doc)
+            return snapshot(doc)
+        set_run(doc, result["run"])
+        label = {"drawing": "Shop drawings", "motion": "Motion study", "harness": "Cable routing"}[
+            op
+        ]
+        message(
+            doc,
+            label + " · Open the result to review the evidence.",
+            cadRun=doc["run"],
+            topic="electrical" if op == "harness" else "checks",
+        )
+    elif op in ("commands", "ack"):
+        return workbench.commands(doc, args)
+    elif op == "slice":
+        from .print_bed import LocalPrintBed, desktop_print_bed
+
+        return desktop_print_bed(
+            LocalPrintBed(run=checked_run(doc, args["run"]), occurrences=args["items"])
+        )
+    elif op == "versions":
+        from .project_versions import VersionRequest, project_versions
+
+        if doc.get("board"):
+            raise ValueError("Create variations from a native CAD project.")
+        if doc.get("revision") != base:
+            # Backfill the saved head for projects created by older Windows builds.
+            if doc.get("revision"):
+                raise ValueError("Reopen this project before comparing versions.")
+            doc["revision"] = base
+            remember(doc)
+        return project_versions(VersionRequest(project=p, **args["request"]))
+    elif op == "drawingResult":
+        return review(checked_run(doc, args["run"]))
+    elif op == "guide":
+        from .make_guide import GuideTarget, make_guide_read
+
+        return make_guide_read(GuideTarget(project=p, run=checked_run(doc, args["run"])))
+    elif op in ("parts", "partsCsv"):
+        from .project_parts import LocalPartsRequest, desktop_parts
+
+        bill = desktop_parts(
+            LocalPartsRequest(run=checked_run(doc, args["run"]), refresh=args.get("refresh", False))
+        )
+        if op == "parts":
+            return bill
+        fields = [
+            "item",
+            "quantity",
+            "method",
+            "vendor",
+            "sku",
+            "ordered_units",
+            "currency",
+            "unit_minor",
+            "total_minor",
+            "basis",
+            "product_url",
+            "note",
+        ]
+        dst = Path(args["_path"])
+        if dst.suffix.lower() != ".csv":
+            raise ValueError("Choose a CSV file.")
+        with tempfile.TemporaryDirectory(dir=dst.parent) as folder:
+            tmp = Path(folder) / "parts.csv"
+            with tmp.open("w", newline="", encoding="utf-8-sig") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(fields)
+                for part in bill["items"]:
+                    row = [part.get(k, "") for k in fields]
+                    writer.writerow(
+                        [
+                            "'" + v
+                            if isinstance(v, str) and v.lstrip().startswith(("=", "+", "-", "@"))
+                            else v
+                            for v in row
+                        ]
+                    )
+            os.replace(tmp, dst)
+        return {"saved": dst.name}
+    elif op == "inspect":
+        run = checked_run(doc, args["run"])
+        name = args["name"]
+        suffix = Path(name).suffix.lower()
+        data = payload(run, name)
+        if len(data) > 32 * 1024**2:
+            raise ValueError("Save this large file to inspect it locally.")
+        if suffix in (".png", ".jpg", ".jpeg", ".svg", ".glb"):
+            return {"base64": base64.b64encode(data).decode()}
+        if suffix in (".csv", ".txt", ".json", ".md", ".log", ".gcode", ".dxf"):
+            return {
+                "text": data[: 256 * 1024].decode("utf-8-sig", errors="replace"),
+                "truncated": len(data) > 256 * 1024,
+            }
+        raise ValueError("Save this format to view it in its own application.")
+    elif op == "handoff":
+        from .api import outputs
+
+        target = outputs() / "desktop" / "present.json"
+        if not target.is_file() or target.is_symlink() or target.stat().st_size > 131072:
+            return None
+        data = json.loads(target.read_bytes())
+        if data["updated"] <= args["since"]:
+            return None
+        run = token(data["run"])
+        _, manifest = bundle(run)
+        if run not in doc.get("runs", []) and (
+            manifest.get("project") != p or manifest.get("branch", "main") != "main"
+        ):
+            return None
+        name = data["viewer_file"]
+        if not name.endswith(".glb"):
+            raise ValueError("This result needs a 3D model.")
+        return {**data, "glb": base64.b64encode(payload(run, name)).decode()}
+    elif op in ("inventory", "count", "mesh"):
+        from .make import MakeRequest, make_action
+
+        scope = (
+            {"thread": p, "revision": board_view(p, {"op": "status"})["revision"]}
+            if doc.get("board")
+            else {"run": checked_run(doc, args["run"])}
+        )
+        if op == "count":
+            return make_action(
+                MakeRequest(op="count", item=args["item"], pieces=args.get("pieces"), **scope)
+            )
+        if op == "mesh":
+            result = make_action(
+                MakeRequest(
+                    op="stl", target=args.get("target"), filename=args.get("filename"), **scope
+                )
+            )
+            dst = Path(args["_path"])
+            if dst.suffix.lower() != ".stl":
+                raise ValueError("Choose an STL file.")
+            data = payload(result["run"], "model.stl")
+            with tempfile.TemporaryDirectory(dir=dst.parent) as folder:
+                tmp = Path(folder) / "model.stl"
+                tmp.write_bytes(data)
+                os.replace(tmp, dst)
+            return {"saved": dst.name, "bytes": len(data)}
+        return make_action(MakeRequest(op="inventory", **scope))
+    else:
+        raise ValueError("Unknown action")
+    remember(doc)
+    return snapshot(doc)
+
+
+PROVIDERS = {"codex": "ChatGPT", "claude": "Claude", "gemini": "Gemini"}
+
+
+class DesktopSession:
+    """One verified client per engine process. The file only remembers a preference."""
+
+    def __init__(self):
+        from .api import outputs
+
+        self.preference = outputs() / "desktop" / "agent-choice.json"
+        self.provider = None
+
+    def connect(self, name, login, notify):
+        from .desktop_connection import verify
+
+        self.provider = None
+        if name not in PROVIDERS:
+            raise ValueError("Choose a supported client.")
+        title = PROVIDERS[name]
+        if not client(name):
+            return {
+                "issue": "missing",
+                "status": "Install "
+                + {"codex": "Codex", "claude": "Claude Code", "gemini": "the Antigravity CLI"}[name]
+                + " for Windows, then try again.",
+            }
+        if login:
+            try:
+                sign_in(notify, name)
+            except ValueError:
+                return {
+                    "issue": "login",
+                    "status": "Sign-in did not finish. Try again or sign in through your Windows client.",
+                }
+        notify({"event": "status", "text": "Checking your " + title + " connection…"})
+        try:
+            result = asyncio.run(verify(name))
+        except Exception as error:  # noqa: BLE001 - never display raw client diagnostics or identifiers
+            why = str(error).lower()
+            if codex_login_needed(why) or any(
+                word in why
+                for word in (
+                    "sign in",
+                    "sign into",
+                    "login",
+                    "unauthorized",
+                    "401",
+                    "token",
+                    "authentication",
+                    "logged in",
+                )
+            ):
+                return {
+                    "issue": "login",
+                    "status": "Sign in to "
+                    + title
+                    + " to continue. Your projects are saved on this computer.",
+                }
+            return {
+                "issue": "connection",
+                "status": "Couldn’t reach "
+                + title
+                + ". Check your internet connection and try again. If this continues, sign in again.",
+            }
+        if result.get("issue"):
+            return result
+        notify({"event": "status", "text": "Checking Outpace tools…"})
+        from .mcp import server
+
+        if "outpace_connect" not in {t.name for t in asyncio.run(server.list_tools())}:
+            raise ValueError(
+                "The Outpace tools did not load. Restart the app or reinstall Outpace."
+            )
+        save(self.preference, {"client": name})
+        self.provider = name
+        return {**result, "provider": name, "connected": True}
+
+    def dispatch(self, args, notify=chunk):
+        action = args["action"]
+        if action == "startup":
+            self.provider = None
+            try:
+                choice = json.loads(self.preference.read_bytes())
+                if not isinstance(choice, dict):
+                    choice = {}
+            except (OSError, ValueError):
+                choice = {}
+            name = choice.get("client")
+            return {
+                "provider": name if name in PROVIDERS else "codex",
+                "automatic": not choice.get("signed_out", False),
+            }
+        if action == "disconnect":
+            self.provider = None
+            from .desktop_workflow import desktop_sign_out
+
+            desktop_sign_out()
+            return {}
+        if action in ("account", "signIn"):
+            return self.connect(args["provider"], action == "signIn", notify)
+        if not self.provider or (
+            action == "chat" and args.get("provider") not in (self.provider, "demo")
+        ):
+            raise ConnectionRequired("Check your AI connection before continuing.")
+        result = handle(args, notify)
+        if (
+            action == "chat"
+            and result.get("sendError")
+            and result.get("codexDrafts", {}).get(args.get("topic", "design"))
+        ):
+            self.provider = None
+            result["reconnect"] = True
+        return result
+
+
+class ConnectionRequired(Exception):
+    pass
+
+
+def main():
+    session = DesktopSession()
+    for raw in sys.stdin.buffer:
+        try:
+            request = json.loads(raw)
+            result = session.dispatch(request)
+            print(json.dumps({"result": result}, allow_nan=False), flush=True)
+        except ConnectionRequired as error:
+            print(json.dumps({"error": str(error), "locked": True}), flush=True)
+        except Exception as error:  # noqa: BLE001 - isolate errors at the RPC boundary
+            print(json.dumps({"error": str(error)[:1300] or type(error).__name__}), flush=True)
+
+
+if __name__ == "__main__":
+    main()

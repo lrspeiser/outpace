@@ -15,7 +15,11 @@ from mccad.revisions import Missing, Read, Write, commit, read
 
 CHAT_TOOL_NAMES = frozenset(
     {
-        "offer_direction", "attach_reference", "supplier_cad", "audit_preview", "export_review",
+        "offer_direction",
+        "attach_reference",
+        "supplier_cad",
+        "audit_preview",
+        "export_review",
         "project_sources",
         "propose_design_goals",
         "inspect_design_goals",
@@ -155,7 +159,31 @@ def test_chat_options_apply_and_reopen(tmp_path, monkeypatch):
     )
     assert events[-1] == {"event": "done"}
     trace = tmp_path / "desktop" / "traces" / (events[0]["id"] + ".jsonl")
-    assert trace.stat().st_mode & 0o777 == 0o600
+    if os.name == "nt":
+        # Windows stat synthesizes Unix mode bits. Verify the effective allow list
+        # for a new trace in the per-user workspace instead.
+        subprocess.run(
+            [
+                "powershell.exe",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                (
+                    "$ErrorActionPreference='Stop'; "
+                    "$me=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value; "
+                    "$allowed=@($me,'S-1-3-4','S-1-5-18','S-1-5-32-544'); "
+                    "$acl=Get-Acl -LiteralPath $env:OUTPACE_TRACE; "
+                    "if (!$acl.Access) {exit 2}; "
+                    "foreach ($rule in $acl.Access) {"
+                    "$sid=$rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]); "
+                    "if ($rule.AccessControlType -eq 'Allow' -and $sid.Value -notin $allowed) {exit 1}}"
+                ),
+            ],
+            env=os.environ | {"OUTPACE_TRACE": str(trace)},
+            check=True,
+        )
+    else:
+        assert trace.stat().st_mode & 0o777 == 0o600
     rows = [json.loads(line) for line in trace.read_text().splitlines()]
     assert all(row["turn"] == turn for row in rows)
     assert any(row["event"] == "tool_finish" and row["tool"] == "plate_preview" for row in rows)
@@ -502,7 +530,9 @@ def test_thread_receipt_scope_and_topics(tmp_path, monkeypatch):
                 await tools.call_tool("post_design_update", args)
 
     asyncio.run(exercise())
-    payload = dict(key, turn="d" * 32, topic="assembly", text="Seat the pin.", thread_title="Install hinges")
+    payload = dict(
+        key, turn="d" * 32, topic="assembly", text="Seat the pin.", thread_title="Install hinges"
+    )
     events = []
     report_tool("post_design_update", payload, lambda event, **data: events.append((event, data)))
     assert events == [("thread_post", payload)]

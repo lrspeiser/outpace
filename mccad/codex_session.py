@@ -4,7 +4,6 @@ import asyncio
 import hashlib
 import json
 import os
-import signal
 import sys
 import time
 from uuid import UUID
@@ -26,6 +25,7 @@ from .model_quality import extra_guidance
 from .model_usage import TurnUsage
 from .packages import save
 from .plan_usage import PlanMonitor, subscription_only
+from .process_control import stop_worker
 
 AGENT_TOOLS = {
     "check_environment": "Measuring how the product fits against its surroundings",
@@ -137,7 +137,11 @@ as it becomes clear with show_interactive_view. Include a useful first frame and
 to replay or scrub the sequence. It appears live in chat. Put the main action and controls
 first, scale to the viewport and keep explanations in the conversation. Include a distinct
 in-use view for each saved concept so the matching pictures can appear together in chat.
-Use show_interactive_view for other useful charts, sketches and sliders when requested.
+Use show_interactive_view for other requested illustrations. For adjustable simulations use
+simulator_catalog and run_simulator with engine interactive, a template and optional values
+or a custom model. Define controls, ordered arithmetic, outputs, assumptions and presets.
+The first slider and output set the initial plot. Reuse saved models via read_project_discussions
+with topic simulate and include_study true when available. Distinguish estimates from CAD checks.
 Keep the interactive view independent of the model, and use CAD tools for real changes.
 
 For an editable model inspect design_schema. Before staging, use set_brief_checks once per turn
@@ -310,6 +314,9 @@ def publish_result(tool, value, call_id, emit):
 class Server:
     def __init__(self, child, emit, path=None):
         self.path = path
+        from .codex_chat import InspectionGuard
+
+        self.inspections = InspectionGuard()
         self.child = child
         self.emit = emit
         self.number = 0
@@ -488,6 +495,8 @@ class Server:
                         continue
                     shown_updates.add(key)
                 item_event(method, item, self.forward)
+                if method == "item/completed":
+                    self.inspections.completed(item)
 
 
 async def run_session(request, path, binary, env, config, workflow, emit):
@@ -518,6 +527,19 @@ async def run_session(request, path, binary, env, config, workflow, emit):
                 "features.hooks": False,
                 "memories.generate_memories": False,
                 "memories.use_memories": False,
+            }
+        )
+    if os.name == "nt":
+        # The Windows client uses its built-in read-only profile. Only the
+        # project-scoped MCP worker can stage design changes.
+        for key in list(overrides):
+            if key.startswith("permissions.") or key == "default_permissions":
+                del overrides[key]
+        overrides.update(
+            {
+                "sandbox_mode": "read-only",
+                "features.shell_tool": False,
+                "features.unified_exec": False,
             }
         )
     for k, v in overrides.items():
@@ -665,10 +687,10 @@ async def run_session(request, path, binary, env, config, workflow, emit):
                 await asyncio.wait_for(child.wait(), 2)
             except TimeoutError:
                 try:
-                    os.killpg(child.pid, signal.SIGTERM)
+                    stop_worker(child)
                     await asyncio.wait_for(child.wait(), 3)
                 except TimeoutError:
-                    os.killpg(child.pid, signal.SIGKILL)
+                    stop_worker(child, force=True)
                     await child.wait()
                 except ProcessLookupError:
                     await child.wait()

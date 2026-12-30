@@ -96,10 +96,14 @@ def mesh(shape, source):
             count = struct.unpack("<I", file.read(4))[0]
             if count == 0 or path.stat().st_size != 84 + 50 * count:
                 raise ValueError("Incomplete STL file")
-            triangles = np.memmap(
-                path, mode="r", dtype=[("xyz", "<f4", 12), ("attribute", "<u2")], offset=84
-            )
-            if not np.isfinite(triangles["xyz"]).all() or not math.isfinite(shape.Volume()):
+            # Avoid holding a mapped file while publishing the result on Windows.
+            record = np.dtype([("xyz", "<f4", 12), ("attribute", "<u2")])
+            for offset in range(0, count, 65536):
+                n = min(count - offset, 65536)
+                triangles = np.fromfile(file, dtype=record, count=n)
+                if len(triangles) != n or not np.isfinite(triangles["xyz"]).all():
+                    raise ValueError("Non-finite export coordinates")
+            if not math.isfinite(shape.Volume()):
                 raise ValueError("Non-finite export coordinates")
         return publish_files(
             root,

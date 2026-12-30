@@ -9,6 +9,7 @@ import time
 import uuid
 from pathlib import Path
 
+from ..process_control import check_process
 from .session import change, current, folder, state
 
 PENDING = {"queued", "starting", "writing", "checking"}
@@ -33,7 +34,7 @@ def missed(job):
     if not job.get("pid"):
         return time.time() - job["queued"] > 45
     try:
-        os.kill(job["pid"], 0)
+        check_process(job["pid"])
     except ProcessLookupError:
         return True
     except PermissionError:

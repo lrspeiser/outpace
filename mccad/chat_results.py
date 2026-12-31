@@ -339,10 +339,11 @@ def receipts(tool, value, *, destination=None, title=None):
             return
     if tool == "placement_fit" and "before" in value:
         proposal = value.get("proposal")
-        fields, limited = _fields({k: v for k, v in value.items() if k != "proposal"})
+        fields, limited = _fields({k: v for k, v in value.items() if k not in ("proposal", "pair")})
         yield {
             "tool": tool, "topic": "inline", "title": TITLES[tool], "component": False,
             "summary": value["summary"][:180], "fields": fields, "limited": limited,
+            **({"placementPair": value["pair"]} if value.get("pair") else {}),
             **({"placementMove": proposal} if proposal else {}),
         }
         return

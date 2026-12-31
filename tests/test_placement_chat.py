@@ -1,8 +1,10 @@
 """A STEP question has exactly one pinned file and no unrelated design tools."""
 
 import asyncio
+import base64
 import json
 import os
+import struct
 import sys
 
 import pytest
@@ -137,6 +139,33 @@ def test_pair_fit_uses_real_solids_and_saved_offsets(tmp_path, monkeypatch):
     (receipt,) = receipts("placement_fit", result)
     assert receipt["component"] is False
     assert receipt["placementMove"]["delta"] == [3, 0, 0]
+    assert receipt["placementPair"] == {
+        "moving": "1.2",
+        "fixed": "1.1",
+        "sha": key,
+        "revision": 7,
+        "thread": pin.thread,
+    }
+    (check,) = receipts("placement_fit", board.placement_fit(pin, "1.2", "1.1"))
+    assert check["placementPair"] == receipt["placementPair"]
+    assert "placementMove" not in check
+    command = board.Command(
+        op="fitSurface", source="sample", fit_sha=key, revision=7, target="1.2", sink="1.1"
+    )
+    surface = board.handle(pin.thread, command)
+    assert surface["overlap_mm3"] == pytest.approx(24)
+    mesh = list(struct.iter_unpack("<3f", base64.b64decode(surface["triangles"])))
+    assert len(mesh) >= 3 and len(mesh) % 3 == 0
+    assert min(x for x, y, z in mesh) == 8
+    assert max(x for x, y, z in mesh) == 10
+    for shift in (2, 3):
+        preview = command.model_copy(update={"delta_mm": [shift, 0, 0]})
+        assert board.handle(pin.thread, preview) == {"overlap_mm3": 0, "gap_mm": shift - 2}
+    for change in ({"fit_sha": "b" * 64}, {"revision": 6}, {"source": "kitbot"}):
+        with pytest.raises(ValueError, match="changed"):
+            board.handle(pin.thread, command.model_copy(update=change))
+    with pytest.raises(ValidationError):
+        board.PlacementCommand.model_validate(command.model_dump())
     assert not any(key in row["value"] for row in receipt["fields"])
     assert (folder / "state.json").read_bytes() == original
     for a, b, delta in [("1", "1.2", None), ("1.2", "1.2", None), ("1.2", "1.1", [0, 0, 0])]:

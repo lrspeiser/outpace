@@ -1098,6 +1098,7 @@ struct ReviewEvidence {
     var flatPatterns: [FlatPatternRow] = []
     var purchase: [Purchase] = []
     var reportedClashes: [String] = []
+    var solidInterferences: Set<String> = []
     var mass: Double?
     var solids: Int?
     var sag: Double?
@@ -1159,6 +1160,7 @@ struct ReviewEvidence {
                 (issue["pair"] as? [String]) ??
                 ["first", "second", "a", "b"].compactMap { issue[$0] as? String }
             }
+            solidInterferences = Set(reportedClashes)
             checks.append(CheckRow(id: "solid-interference", name: "Exact solid interference",
                 detail: clashes.isEmpty ? "Clear" : "\(clashes.count.formatted()) clashing pairs",
                 passed: clashes.isEmpty))

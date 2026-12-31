@@ -33,6 +33,11 @@ struct WorkResult: Codable, Equatable {
         let delta: [Double]
     }
     var placementMove: PlacementMove?
+    struct PlacementPair: Codable, Equatable {
+        let thread, sha, moving, fixed: String
+        let revision: Int
+    }
+    var placementPair: PlacementPair?
     struct Conductor: Codable, Equatable {
         let name, start, end, status: String
         let flagged: Bool

@@ -345,7 +345,10 @@ enum ProjectChatsCheck {
         precondition(rows[1].amount(state,100)==12345 && rows[1].matches(.make,state))
         precondition(rows[1].method(state,1)==nil && rows[2].method(state,100)==nil)
         let all=PartsExport.render(rows,design:"Sample",run:"step",state:state,compare:true)
-        precondition(all.components(separatedBy:"\r\n").count == 21)
+        // One supplier line plus all three routes for each part at every volume.
+        precondition(imported.totals.map(\.volume) == [1,10,100,100000])
+        let records = all.components(separatedBy:"\r\n").filter { !$0.isEmpty }
+        precondition(records.count == 1 + 1 + 2 * 3 * 4)
         precondition(all.contains("\"Bolt, \"\"short\"\"\"") && all.contains("\"123.45\"") && all.contains("https://example.org/bolt"))
         precondition(PartsExport.cell("  =1+1",csv:true)=="\"'  =1+1\"")
         precondition(PartsExport.cell("a\tb\nc",csv:false)=="a b c")

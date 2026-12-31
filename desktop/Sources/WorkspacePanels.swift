@@ -193,7 +193,30 @@ struct PlacementActions: View {
         }
     }
 
+    // A measurement can arrive before the agent finishes its explanation.
+    // Show it on the matching board, even for a check without a proposed move.
+    private var measuredPair: WorkResult.PlacementPair? {
+        guard workspace.openingTitle == nil, workspace.page == .assembly,
+              let pair = latest?.work?.placementPair, pair.thread == workspace.assemblyID,
+              pair.sha == chat.placement?["sha"] as? String,
+              pair.revision == workspace.placementRevision else { return nil }
+        return pair
+    }
+
     var body: some View {
+        VStack(spacing: 0) { controls }
+            .onChange(of: measuredPair, initial: true) { _, pair in
+                guard let pair else {
+                    workspace.placementAction("clearFit")
+                    return
+                }
+                workspace.placementAction("showFit", target: pair.moving, settings: [
+                    "sha": pair.sha, "revision": pair.revision, "fixed": pair.fixed
+                ])
+            }
+    }
+
+    @ViewBuilder private var controls: some View {
         if !chat.running, !workspace.drawingMode,
            !["checking","exporting","reading"].contains(workspace.inspection?.status ?? ""),
            let message = latest, let result = message.work {

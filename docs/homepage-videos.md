@@ -37,7 +37,7 @@ Start with the [fitted drive brief](../examples/outfit/drive.json), [generation 
 
 ### 4. [Overlapping plates](https://outpace.is/#fixture) · `fixture` · [script](../website/assets/fixture.vtt)
 
-Open [fixture-overlap.step](../website/assets/fixture-overlap.step). Use the two prompts at Start and Move. Isolate the red interference strip and capture the measured 4 mm overlap. Keep the front plate fixed while moving the rear one 10 mm. Recheck the resulting 6 mm clearance against [fixture-clear.step](../website/assets/fixture-clear.step). The historical closing comparison mentions 640 layouts. Retain that statement only with corresponding study evidence.
+Open [fixture-overlap.step](../website/assets/fixture-overlap.step) and choose Iso. The blue and tan plates are separate occurrences. Ask the first question in [the replay prompts](../tools/replays/prompts.json). Wait for the red stripes over the solid intersection. They show a 4 mm overlap through the full thickness of the plates (1,152 mm³). Ask for a small gap, then choose Preview move. The green rear plate has moved 4.5 mm and the label shows a 0.5 mm gap. Switch to Top and choose Check & apply. Reopen the saved STEP as a separate import and ask “Are the plates clear of each other in this exported STEP? Measure the gap.” Compare with [fixture-clear.step](../website/assets/fixture-clear.step). This checks the final position only. The recording shortens model waits and uses the original narration and captions.
 
 ### 5. [Pickup arm](https://outpace.is/#motion) · `motion` · [script](../website/assets/motion.vtt)
 

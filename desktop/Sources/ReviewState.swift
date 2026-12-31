@@ -873,7 +873,8 @@ final class ReviewState: ObservableObject {
     func redraw() {
         candidates = model?.update(active: part,
             cadOffset: SIMD3(Float(delta[0]), Float(delta[1]), Float(delta[2])),
-            highlighted: part == nil ? requested.union(evidence.reportedClashes) : requested, hidden: hidden) ?? []
+            highlighted: part == nil ? requested.union(evidence.reportedClashes) : requested, hidden: hidden,
+            clashes: part == nil ? evidence.solidInterferences : []) ?? []
         if let baseline = comparison?.baseline {
             _ = baseline.update(active: nil, cadOffset: .zero, highlighted: baselineHighlights,
                                 hidden: baselineHidden)

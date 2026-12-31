@@ -583,7 +583,7 @@ final class ReviewScene {
     }
 
     func update(active: String?, cadOffset: SIMD3<Float>, highlighted: Set<String>,
-                hidden: Set<String>) -> [String] {
+                hidden: Set<String>, clashes: Set<String> = []) -> [String] {
         if let previous, let home = homes[previous] { indexed[previous]?.simdWorldPosition = home }
         previous = active
         emphasize(active)
@@ -601,7 +601,7 @@ final class ReviewScene {
         for key in highlighted.union(hits).union(selected).sorted().prefix(60) where !hidden.contains(key) && section == nil {
             guard let original = bounds[key] else { continue }
             let box = key == active ? original.translated(world) : original
-            show(box, selected: key == active)
+            show(box, selected: key == active, clash: clashes.contains(key))
         }
         return hits
     }
@@ -891,19 +891,20 @@ final class ReviewScene {
         scene.rootNode.addChildNode(witness)
     }
 
-    private func show(_ bounds: Bounds, selected: Bool) {
+    private func show(_ bounds: Bounds, selected: Bool, clash: Bool) {
         let vertices = bounds.corners.map { SCNVector3($0.x, $0.y, $0.z) }
         let indices: [Int32] = [0,1, 0,2, 0,4, 1,3, 1,5, 2,3, 2,6, 3,7, 4,5, 4,6, 5,7, 6,7]
         let lines = SCNGeometryElement(indices: indices, primitiveType: .line)
         let geo = SCNGeometry(sources: [SCNGeometrySource(vertices: vertices)], elements: [lines])
         let material = SCNMaterial()
         material.lightingModel = .constant
-        material.diffuse.contents = selected ? NSColor.systemCyan : NSColor.systemOrange
+        material.diffuse.contents = clash ? NSColor.systemRed : (selected ? NSColor.systemCyan : NSColor.systemOrange)
+        material.writesToDepthBuffer = false
         material.readsFromDepthBuffer = false
         geo.materials = [material]
         let target = SCNNode(geometry: geo)
         target.categoryBitMask = 2
-        target.renderingOrder = 50
+        target.renderingOrder = clash ? 51 : 50
         annotations.append(target)
         scene.rootNode.addChildNode(target)
     }

@@ -27,6 +27,7 @@ class Command(Strict):
     op: Literal[
         "open",
         "mesh",
+        "fitSurface",
         "click",
         "select",
         "preview",
@@ -65,6 +66,7 @@ class Command(Strict):
     label: str = Field(default="", max_length=80)
     range_mm: float = Field(default=25, ge=0.01, le=10000)
     gap_mm: float = Field(default=1, ge=0, le=10000)
+    fit_sha: str = Field(default="", pattern="^([a-f0-9]{64})?$")
     token: str = Field(default="", pattern="^([0-9a-f]{32})?$")
 
 
@@ -285,6 +287,10 @@ def handle(thread, cmd):
             raise ValueError("Open an assembly first")
         if cmd.op == "resume":
             return load_view(s)
+        if cmd.op == "fitSurface":
+            if (cmd.fit_sha, cmd.revision, cmd.source) != (s["sha"], s["revision"], s["source"]):
+                raise ValueError("The STEP file changed. Recheck this pair.")
+            return fit_surface(s, cmd.target, cmd.sink, cmd.delta_mm)
         if cmd.op == "mesh":
             with (source_cache(s["source"]) / "mesh-v1.bin").open("rb") as f:
                 f.seek(CHUNK * cmd.chunk)
@@ -370,57 +376,92 @@ def checked_delta(values):
     return delta
 
 
-def placement_fit(pin, moving_id, fixed_id, delta_mm=None):
-    """Measure saved solids, including prior offsets. No preview or file writes."""
+def pair_solids(state, moving_id, fixed_id):
     from .assembly_job import moved
 
+    source = state["source"]
+    index = index_at(str(source_cache(source)), state["sha"])
+    rows = index["items"]
+    ids = [r["id"] for r in rows]
+    if moving_id == fixed_id or any(
+        k not in ids or len(group(rows, k)) != 1 for k in (moving_id, fixed_id)
+    ):
+        raise ValueError("Choose two different leaf occurrence IDs from placement_inspect.")
+    parts = bodies(source, index)
+    indices = [ids.index(k) for k in (moving_id, fixed_id)]
+    a, b = moved([parts[i] for i in indices], [rows[i] for i in indices], state["offsets"])
+    if any(not piece.Solids() or not piece.isValid() for piece in (a, b)):
+        raise ValueError("This check requires two valid solid occurrences.")
+    return a, b
+
+
+def measure_pair(shape, b):
+    common = shape.intersect(b)
+    if not common.isValid():
+        raise ValueError("Inconclusive solid intersection. Do not assume clearance.")
+    overlap = sum(abs(s.Volume()) for s in common.Solids())
+    gap = 0.0 if overlap else shape.distance(b)
+    if not math.isfinite(overlap + gap) or gap < 0:
+        raise ValueError("Inconclusive solid distance.")
+    result = {"overlap_mm3": overlap, "gap_mm": gap}
+    if overlap:
+        box = common.BoundingBox()
+        result["overlap_bounds_mm"] = [
+            box.xmin,
+            box.ymin,
+            box.zmin,
+            box.xmax,
+            box.ymax,
+            box.zmax,
+        ]
+    return result, common
+
+
+def fit_surface(state, moving_id, fixed_id, delta_mm):
+    """Rebuild only the visible pair. No mesh goes into model context or chat history."""
+    import numpy as np
+
+    a, b = pair_solids(state, moving_id, fixed_id)
+    if delta_mm is not None:
+        a = a.translate(tuple(checked_delta(delta_mm)))
+    result, common = measure_pair(a, b)
+    if result["overlap_mm3"]:
+        # Send world-space triangles only. A bounding box is not a contact patch.
+        # For exceptionally dense intersections the viewer marks the two parts.
+        try:
+            points, triangles = common.tessellate(0.06, 0.25)
+            if 0 < len(triangles) <= 12000:
+                vertices = np.asarray([p.toTuple() for p in points], dtype="<f4")
+                mesh = vertices[np.asarray(triangles, dtype=np.int32)]
+                result["triangles"] = base64.b64encode(mesh.tobytes()).decode("ascii")
+        except (RuntimeError, ValueError):
+            pass
+    return result
+
+
+def placement_fit(pin, moving_id, fixed_id, delta_mm=None):
+    """Measure saved solids, including prior offsets. No preview or file writes."""
     with board_lock(pin.thread) as directory:
         state = load(directory / "state.json")
         if not state or (state["sha"], state["revision"]) != (pin.sha, pin.revision):
             raise ValueError("The STEP file changed. Reopen it and ask again.")
-        source = state["source"]
-        index = index_at(str(source_cache(source)), pin.sha)
-        rows = index["items"]
-        ids = [r["id"] for r in rows]
-        if moving_id == fixed_id or any(
-            k not in ids or len(group(rows, k)) != 1 for k in (moving_id, fixed_id)
-        ):
-            raise ValueError("Choose two different leaf occurrence IDs from placement_inspect.")
-        parts = bodies(source, index)
-        indices = [ids.index(k) for k in (moving_id, fixed_id)]
-        a, b = moved([parts[i] for i in indices], [rows[i] for i in indices], state["offsets"])
-    if any(not piece.Solids() or not piece.isValid() for piece in (a, b)):
-        raise ValueError("This check requires two valid solid occurrences.")
-
-    def measure(shape):
-        common = shape.intersect(b)
-        if not common.isValid():
-            raise ValueError("Inconclusive solid intersection. Do not assume clearance.")
-        overlap = sum(abs(s.Volume()) for s in common.Solids())
-        gap = 0.0 if overlap else shape.distance(b)
-        if not math.isfinite(overlap + gap) or gap < 0:
-            raise ValueError("Inconclusive solid distance.")
-        result = {"overlap_mm3": overlap, "gap_mm": gap}
-        if overlap:
-            box = common.BoundingBox()
-            result["overlap_bounds_mm"] = [
-                box.xmin,
-                box.ymin,
-                box.zmin,
-                box.xmax,
-                box.ymax,
-                box.zmax,
-            ]
-        return result
+        a, b = pair_solids(state, moving_id, fixed_id)
 
     def label(row):
         if row["overlap_mm3"]:
             return f"{row['overlap_mm3']:.6g} mm³ overlap"
         return f"{row['gap_mm']:.6g} mm gap"
 
-    before = measure(a)
+    before, _ = measure_pair(a, b)
     result = {
         "summary": label(before),
+        "pair": {
+            "thread": pin.thread,
+            "sha": pin.sha,
+            "revision": pin.revision,
+            "moving": moving_id,
+            "fixed": fixed_id,
+        },
         "moving_id": moving_id,
         "fixed_id": fixed_id,
         "before": before,
@@ -428,7 +469,7 @@ def placement_fit(pin, moving_id, fixed_id, delta_mm=None):
     }
     if delta_mm is not None:
         delta = checked_delta(delta_mm)
-        after = measure(a.translate(tuple(delta)))
+        after, _ = measure_pair(a.translate(tuple(delta)), b)
         result.update(
             summary=label(before) + " → " + label(after),
             after=after,

@@ -18,6 +18,16 @@ def moved(pieces, rows, offsets):
     ]
 
 
+class BlockedMove(ValueError):
+    """Identify the obstructing occurrences without persisting a rejected pose."""
+
+    def __init__(self, row, other, volume):
+        super().__init__(
+            f"Move blocked. {row['name']} overlaps {other['name']} ({other['id']}) by {volume:.2f} mm³. Try another destination."
+        )
+        self.pair = [row["id"], other["id"]]
+
+
 def collisions(rows, before, after, offsets, selected):
     from .board import span
 
@@ -48,9 +58,7 @@ def collisions(rows, before, after, offsets, selected):
             if volume > 0.01:
                 original = overlap(before)
                 if volume > original + 0.01:
-                    raise ValueError(
-                        f"Move blocked. {row['name']} overlaps {other['name']} ({other['id']}) by {volume:.2f} mm³. Try another destination."
-                    )
+                    raise BlockedMove(row, other, volume)
                 retained.append([row["id"], other["id"], round(volume, 5)])
     return {"candidate_pairs": candidates, "existing_overlaps": retained}
 
@@ -142,7 +150,8 @@ def run(thread, key):
         return
     except Exception as exc:  # noqa: BLE001 - keep the active design on any kernel or IO failure
         try:
-            stage("failed", error=str(exc)[:400], finished=time.time())
+            conflict = {"blocked_pair": exc.pair} if isinstance(exc, BlockedMove) else {}
+            stage("failed", error=str(exc)[:400], finished=time.time(), **conflict)
         except InterruptedError:
             return
 

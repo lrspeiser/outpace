@@ -142,7 +142,7 @@ async function setup() {
     shader(
       gl.FRAGMENT_SHADER,
       '#version 300 es\n' +
-        'precision highp float;in vec3 v;uniform vec3 paint;uniform bool pick;out vec4 f;void main(){if(pick){f=vec4(paint,1.);return;}vec3 n=normalize(cross(dFdx(v),dFdy(v)));if(n.z<0.)n=-n;float a=.54+.43*max(0.,dot(n,normalize(vec3(-.35,.72,.65))));float rim=.18*pow(1.-abs(n.z),3.);float s=.23*pow(max(0.,dot(n,normalize(vec3(-.27,.33,.9)))),22.);f=vec4(paint*a+vec3(rim+s)+clamp(v.z*.00014,-.06,.05),1.);}',
+        'precision highp float;in vec3 v;uniform vec3 paint;uniform bool pick,overlap;out vec4 f;void main(){if(overlap){float t=step(.74,fract((gl_FragCoord.x+gl_FragCoord.y)/18.));f=vec4(mix(vec3(.98,.065,.12),vec3(1.,.54,.45),t),1.);return;}if(pick){f=vec4(paint,1.);return;}vec3 n=normalize(cross(dFdx(v),dFdy(v)));if(n.z<0.)n=-n;float a=.54+.43*max(0.,dot(n,normalize(vec3(-.35,.72,.65))));float rim=.18*pow(1.-abs(n.z),3.);float s=.23*pow(max(0.,dot(n,normalize(vec3(-.27,.33,.9)))),22.);f=vec4(paint*a+vec3(rim+s)+clamp(v.z*.00014,-.06,.05),1.);}',
     ),
   );
   gl.linkProgram(program);
@@ -151,8 +151,45 @@ async function setup() {
   gl.enable(gl.DEPTH_TEST);
   gl.disable(gl.DITHER);
   gl.enableVertexAttribArray(0);
-  for (const name of ['world', 'offset', 'anchor', 'zoom', 'camera', 'paint', 'pick'])
+  for (const name of ['world', 'offset', 'anchor', 'zoom', 'camera', 'paint', 'pick', 'overlap'])
     uni[name] = gl.getUniformLocation(program, name);
+}
+// Color occurrences, including repeated copies of a single STEP definition.
+// Bounding boxes here choose contrast only. They never establish interference.
+function contrastParts(items, offsets) {
+  const colors = [
+    [0.36, 0.62, 0.84], [0.97, 0.8, 0.53], [0.69, 0.83, 0.77],
+    [0.54, 0.51, 0.71], [0.78, 0.86, 0.95], [0.32, 0.51, 0.56],
+  ];
+  const rows = items.map((item) => {
+    const d = offsets[item.id] || zero;
+    return {item, box: item.box.map((n, i) => n + d[i % 3])};
+  });
+  const span = [0, 1, 2].map((i) =>
+    rows.reduce((v, r) => Math.max(v, r.box[i + 3]), -Infinity) -
+    rows.reduce((v, r) => Math.min(v, r.box[i]), Infinity));
+  const axis = span.indexOf(Math.max(...span));
+  rows.sort((a, b) => a.box[axis] - b.box[axis] || a.item.id.localeCompare(b.item.id));
+  // Bound the work even for thousands of fasteners in the same plane.
+  for (let i = 0; i < rows.length; i++) {
+    const {item, box} = rows[i], nearby = new Set();
+    for (let j = i - 1; j >= Math.max(0, i - 96); j--) {
+      const other = rows[j].box;
+      if ([0, 1, 2].every((k) => box[k] <= other[k + 3] + 1 && other[k] <= box[k + 3] + 1))
+        nearby.add(rows[j].item.color);
+    }
+    if (!nearby.size && i) nearby.add(rows[i - 1].item.color);
+    let best = -1;
+    for (const color of colors) {
+      let score = Infinity;
+      for (const n of nearby) {
+        const [r, g, b] = color.map((c, k) => c - n[k]);
+        score = Math.min(score, r*r + g*g + b*b + 2*(0.21*r + 0.72*g + 0.07*b)**2);
+      }
+      if (score > best) { item.color = color; best = score; }
+    }
+    item.dim = item.color.map((x) => x * 0.53);
+  }
 }
 async function hydrate(data) {
   if (!gl) await setup();
@@ -178,20 +215,9 @@ async function hydrate(data) {
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(raw, start + 12 * n, count), gl.STATIC_DRAW);
     buffers[key] = { v, i, count };
   }
-  const colors = [
-    [0.42, 0.72, 0.78],
-    [0.7, 0.78, 0.89],
-    [0.4, 0.59, 0.75],
-    [0.62, 0.77, 0.78],
-    [0.33, 0.47, 0.63],
-    [0.51, 0.76, 0.86],
-    [0.62, 0.66, 0.76],
-  ];
   for (const item of data.items) {
     const m = item.matrix;
     item.mat = new Float32Array(m.flatMap((_, j) => m.map((row) => row[j])));
-    item.color = colors[(Math.abs(Number(item.ref)) * 17 + 2) % colors.length];
-    item.dim = item.color.map((x) => x * 0.53);
   }
 }
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -347,6 +373,96 @@ const colorsByNumber = palette.map((hex) => [1, 3, 5].map((i) => parseInt(hex.sl
 const gold = [1, 0.69, 0.18],
   mint = [0.31, 1, 0.79],
   amber = [0.87, 0.5, 0.25];
+// A transient, non-pickable layer for the last solid check. Discard late
+// replies after undo, moving a part, changing boards or checking a new pair.
+let measuredPair = null, surface = null, blockedPair = null;
+function clearSurface() {
+  if (surface?.buffer) gl.deleteBuffer(surface.buffer);
+  surface = null;
+}
+function syncSurface() {
+  if (!scene) return;
+  if (scene.colorRevision !== scene.revision) {
+    contrastParts(scene.items, scene.offsets);
+    scene.colorRevision = scene.revision;
+    thumbs.clear();
+  }
+  if (measuredPair && (measuredPair.board !== thread || measuredPair.sha !== scene.sha ||
+      measuredPair.revision !== scene.revision)) measuredPair = null;
+  // After a failed apply the original positions have already been restored.
+  // Mark the involved parts only. Never paint the rejected volume on the saved pose.
+  if (draft || blockedPair?.job !== scene.job?.id) blockedPair = null;
+  if (blockedPair) { clearSurface(); return; }
+  const retained = scene.history.at(-1)?.checks?.existing_overlaps?.[0];
+  const pair = measuredPair || (retained && {moving: retained[0], fixed: retained[1]});
+  if (!pair) { clearSurface(); return; }
+  let {moving, fixed} = pair;
+  if (draft && draft.target === fixed) [moving, fixed] = [fixed, moving];
+  if (draft && moving !== draft.target) { clearSurface(); return; }
+  const delta = draft?.delta || null;
+  const key = JSON.stringify([moving, fixed, delta]);
+  if (surface?.key === key) return;
+  clearSurface();
+  const request = surface = {key, moving, fixed};
+  call('fitSurface', {target: moving, sink: fixed, delta_mm: delta, source: scene.source,
+    fit_sha: pair.sha}).then((result) => {
+    if (surface !== request) return;
+    request.result = result;
+    if (result.triangles) {
+      const bytes = Uint8Array.from(atob(result.triangles), (c) => c.charCodeAt(0));
+      const points = new Float32Array(bytes.buffer);
+      request.buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, request.buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, points, gl.STATIC_DRAW);
+      request.count = points.length / 3;
+      // Anchor the leader on a real surface point even for hollow intersections.
+      const box = result.overlap_bounds_mm;
+      const mid = [0, 1, 2].map((i) => (box[i] + box[i + 3]) / 2);
+      let closest = Infinity;
+      for (let i = 0; i < points.length; i += 3) {
+        const d = (points[i]-mid[0])**2 + (points[i+1]-mid[1])**2 + (points[i+2]-mid[2])**2;
+        if (d < closest) { closest = d; request.anchor = points.slice(i, i+3); }
+      }
+    }
+    draw();
+  }).catch((e) => {
+    if (surface === request) error('Could not display the fit check. ' + e.message);
+  });
+}
+function drawSurface() {
+  if (!surface?.buffer) return;
+  // An intersection is normally hidden behind both parts. Show its projection
+  // through the solids without changing depth, part IDs or thumbnail colors.
+  gl.disable(gl.DEPTH_TEST);
+  gl.uniform1i(uni.overlap, 1);
+  gl.uniformMatrix4fv(uni.world, false, [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+  gl.uniform3fv(uni.offset, zero);
+  gl.bindBuffer(gl.ARRAY_BUFFER, surface.buffer);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, surface.count);
+  gl.uniform1i(uni.overlap, 0);
+  gl.enable(gl.DEPTH_TEST);
+}
+function fitLabel() {
+  const result = surface?.result;
+  if (!result) return '';
+  const clash = result.overlap_mm3 > 0, inches = lengthUnit === 'in';
+  const color = clash ? '#ff6264' : result.gap_mm > 0 ? '#76e2c8' : '#ffce78';
+  const volume = result.overlap_mm3 / (inches ? 25.4**3 : 1);
+  const value = (n) => n.toLocaleString('en-US', {maximumSignificantDigits: 5});
+  const text = clash ? 'Overlap · ' + value(volume) + ' ' + lengthUnit + '³' :
+    result.gap_mm ? 'Gap · ' + value(result.gap_mm / (inches ? 25.4 : 1)) + ' ' + lengthUnit : 'Touching · no gap';
+  let leader = '';
+  if (surface.anchor) {
+    const [x, y] = screen(project(surface.anchor));
+    leader = `<path d="M500 87 L${x} ${y}" stroke="#101923" stroke-width="6"/>
+      <path d="M500 87 L${x} ${y}" stroke="${color}" stroke-width="3"/>
+      <circle cx="${x}" cy="${y}" r="8" fill="#ff4049" stroke="white" stroke-width="3"/>`;
+  }
+  return `<g pointer-events="none">${leader}
+    <rect x="285" y="28" width="430" height="60" rx="16" fill="#101923" stroke="${color}" stroke-width="2"/>
+    <text x="500" y="68" fill="${color}" text-anchor="middle" font-size="29" font-weight="650">${text}</text></g>`;
+}
 function draw(idMode = false) {
   if (!gl || !scene || !center3) return;
   const w = gl.drawingBufferWidth,
@@ -368,6 +484,9 @@ function draw(idMode = false) {
     const moved = draft && selected(r.id, draft.target);
     let tint = r.color;
     if (idMode) tint = [((i + 1) & 255) / 255, (((i + 1) >> 8) & 255) / 255, (((i + 1) >> 16) & 255) / 255];
+    else if (blockedPair?.ids.includes(r.id) || (surface?.result?.overlap_mm3 && !surface.buffer &&
+             (surface.moving === r.id || surface.fixed === r.id)))
+      tint = r.id === (blockedPair?.ids[0] || surface?.moving) ? [1, 0.22, 0.24] : [1, 0.54, 0.44];
     else if (hover) tint = selected(r.id, hover) ? gold : r.dim;
     else if (selected(r.id, target)) tint = draft || !choice ? mint : gold;
     else if (pick && !draft && !(window.outpaceHost && choice)) {
@@ -376,7 +495,7 @@ function draw(idMode = false) {
     }
     renderPart(r, tint, moved ? draft.delta : zero);
   });
-  if (!idMode) overlay();
+  if (!idMode) { drawSurface(); overlay(); }
 }
 // Render just the actual occurrence (or group) into a strip on the existing GL context.
 // One small readback per page avoids creating another WebGL context per thumbnail.
@@ -850,7 +969,7 @@ function overlay() {
     }
     out += '<circle cx="' + x + '" cy="' + y + '" r="9" fill="#ffb455" stroke="#101d30" stroke-width="4"/>';
   }
-  $('ink').innerHTML = out + labels() + sensorMarkers();
+  $('ink').innerHTML = out + labels() + sensorMarkers() + fitLabel();
   const [u, v, w] = axes[view] || [];
   $('axes').textContent =
     view === 'orbit'
@@ -878,7 +997,16 @@ function updateInspector() {
 }
 
 async function placementAction(board, action, target, settings = {}) {
-  if (!scene || thread !== board || locked || down) return false;
+  if (!scene || thread !== board) return false;
+  if (action === 'showFit' || action === 'clearFit') {
+    if (action === 'showFit' && (settings.sha !== scene.sha || settings.revision !== scene.revision)) return false;
+    if (action === 'showFit') blockedPair = null;
+    measuredPair = action === 'showFit' ? {...settings, board, moving: target} : null;
+    syncSurface();
+    draw();
+    return true;
+  }
+  if (locked || down) return false;
   if (waiting()) return false;
   if (action === 'explore') {
     if (!choice || draft || target !== choice.id) return false;
@@ -962,6 +1090,7 @@ async function placementAction(board, action, target, settings = {}) {
 }
 
 function refresh() {
+  syncSurface();
   updateInspector();
   hostUpdate({
     canvas: {preset: preset || view, plane, center_mm: [cam.x, cam.y], span_mm: cam.span,
@@ -1143,6 +1272,7 @@ function refresh() {
   renderChoices();
 }
 function resetMark() {
+  blockedPair = null;
   pick = null;
   choice = null;
   draft = null;
@@ -1239,6 +1369,8 @@ async function openBoard(op, id, input) {
         return;
       }
       await hydrate(next);
+      clearSurface();
+      measuredPair = null;
       scene = next;
       placementStudy = null;
       inspectionKey = null;
@@ -1246,6 +1378,7 @@ async function openBoard(op, id, input) {
         title: scene.title, parts: scene.items.map(({id, name}) => ({id, name})),
       });
       resetMark();
+      syncSurface();
       mode = 'view';
       view = waiting() ? scene.job.edit.view : 'top';
       preset = view === 'orbit' ? '' : view;
@@ -1298,6 +1431,8 @@ function schedule() {
         resetMark();
         if (scene.job?.error) error(scene.job.error);
       }
+      if (scene.job?.status === 'failed' && scene.job.blocked_pair)
+        blockedPair = {job: scene.job.id, ids: scene.job.blocked_pair};
       if (scene.job?.status === 'ready') fit();
       present();
     } catch (e) {

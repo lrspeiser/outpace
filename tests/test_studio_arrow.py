@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from mccad.studio import board
-from mccad.studio.assembly_job import collisions
+from mccad.studio.assembly_job import BlockedMove, collisions
 
 
 @pytest.fixture
@@ -119,8 +119,9 @@ def test_new_collision_blocked(parts):
     rows = parts[:2]
     original = collisions(rows, shapes, shapes, {}, {"1.1.1"})
     assert original["candidate_pairs"] == 0
-    with pytest.raises(ValueError, match="4.00 mm³"):
+    with pytest.raises(BlockedMove, match="4.00 mm³") as blocked:
         collisions(rows, shapes, [box.translate((0, 0, 1)), box], {"1.1.1": [0, 0, -3]}, {"1.1.1"})
+    assert blocked.value.pair == ["1.1.1", "1.1.2"]
 
 
 def test_archived_arrow_trials():

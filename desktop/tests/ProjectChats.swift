@@ -239,6 +239,8 @@ enum ProjectChatsCheck {
         let revised = ProjectNode.tree(entries,projects:family,activity:[board.id:500])
         precondition(revised.map(\.id) == [board.id,lamp.id,root.id,nested.id])
         precondition(revised.last?.dateLabel == "Date unavailable")
+        let pinned=ProjectNode.tree([lamp,board],projects:family,activity:[board.id:5000],order:[lamp.id:0,board.id:1])
+        precondition(pinned.map(\.id)==[lamp.id,board.id])
         let today = ProjectNode.tree([lamp],projects:family,activity:[lamp.id:Date().timeIntervalSince1970])
         precondition(today[0].dateLabel.hasPrefix("Today"))
         let day=Date(timeIntervalSince1970:1_800_000_000)
@@ -438,7 +440,93 @@ enum ProjectChatsCheck {
         print("Composer acceptance is explicit and scoped to one destination, thread and version.")
     }
 
+    // Run real child processes with a release gate so completions can arrive in
+    // either order without relying on timing or using a model account.
+    static func testChatWorker() throws {
+        let packet = try JSONSerialization.jsonObject(with:Data(readLine()!.utf8)) as! JSONObject
+        let path = packet["text"] as! String
+        let name = URL(fileURLWithPath:path).lastPathComponent
+        func emit(_ event:JSONObject) throws {
+            FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject:event) + Data([10]))
+        }
+        try emit(["event":"status","text":name])
+        for _ in 0..<1000 {
+            if FileManager.default.fileExists(atPath:path) {
+                try emit(["event":"delta","text":"Reply " + name])
+                try emit(["event":"option","option":["id":name,"label":name,"revision":name,
+                    "mass_g":12,"issues":[],"ready":true] as JSONObject])
+                try emit(["event":"done"])
+                return
+            }
+            Thread.sleep(forTimeInterval:0.02)
+        }
+        exit(4)
+    }
+
+    static func concurrentProjects() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let chat = CADChatState(workspace:root)
+        let library = CADChatLibrary(workspace:root)
+        func wait(_ description: String, _ condition: () -> Bool) {
+            let until = Date().addingTimeInterval(8)
+            while !condition() && Date()<until {
+                RunLoop.main.run(until:Date().addingTimeInterval(0.02))
+            }
+            precondition(condition(), description)
+        }
+        func send(_ name:String) {
+            chat.draft = root.appendingPathComponent(name).path
+            chat.send(provider:.codex,model:"",viewing:nil)
+            precondition(chat.running && chat.canLeave)
+        }
+        func release(_ name:String) throws {
+            try Data().write(to:root.appendingPathComponent(name))
+        }
+        let first = chat.history.key
+        send("first")
+        wait("First process started") { chat.status == "first" }
+        send("followup")
+        precondition(chat.history.queue.count == 1)
+        chat.draft = "Keep this first draft"
+        chat.newChat()
+        let second = chat.history.key
+        precondition(first != second && chat.draft.isEmpty && chat.updates[first]?.status == .working)
+        send("second")
+        wait("Second process started") { chat.status == "second" }
+        chat.draft = "Keep this second draft"
+        chat.openProject(first,navigating:true)
+        precondition(chat.running && chat.status=="first" && chat.draft=="Keep this first draft")
+        precondition(chat.updates[second]?.status == .working)
+        try release("second")
+        wait("Background turn finished") { chat.updates[second]?.status == .ready }
+        precondition(chat.history.key == first && chat.status=="first" && chat.history.options.isEmpty)
+        precondition(library.active?.key == first && library.history(second)?.options.first?.id=="second")
+        chat.openProject(second,navigating:true)
+        precondition(!chat.running && chat.draft=="Keep this second draft" && chat.updates[second]==nil)
+        precondition(chat.history.messages.last?.text=="Reply second" && chat.history.options.first?.id=="second")
+        send("third")
+        chat.stop()
+        wait("Only the selected worker stopped") { !chat.running }
+        precondition(chat.hasWork && chat.updates[first]?.status == .working)
+        try release("first")
+        wait("Queue dispatched in background") { library.history(first)?.messages.last?.text.hasSuffix("/followup") == true }
+        precondition(chat.hasWork && library.active?.key == second)
+        try release("followup")
+        wait("Last worker finished") { !chat.hasWork }
+        let restored = CADChatState(workspace:root)
+        precondition(restored.history.key==second && restored.history.options.first?.id=="second")
+        precondition(restored.history.messages.last?.text=="Stopped.")
+        restored.openProject(first)
+        precondition(restored.history.messages.last?.text=="Reply followup" && restored.history.options.first?.id=="followup")
+        precondition(restored.draft=="Keep this first draft")
+        print("Verified concurrent workers, late previews, scoped stop, draft isolation and launch selection.")
+    }
+
     static func main() throws {
+        if CommandLine.arguments.dropFirst().first=="--chat" { try testChatWorker(); return }
+        if CommandLine.arguments.dropFirst().first=="--quick-answer" { return }
+        try concurrentProjects()
         composerSuggestions()
         let axis=DragAxis(1,vector:CGPoint(x:3,y:4),slope:0)!
         precondition(axis.shift(CGSize(width:6,height:8),snap:0)==2)

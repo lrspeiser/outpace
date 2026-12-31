@@ -541,11 +541,103 @@ struct ChatTurnProgress {
 }
 
 final class CADChatState: ObservableObject {
-    @Published private(set) var history: CADChatHistory
+    // A turn, its pipes and its draft move together. SwiftUI observes the foreground
+    // session only. Each other active project keeps its own receiver until it finishes.
+    private struct Session {
+        var history: CADChatHistory
+        var presentation: CADChatPresentation?
+        var reviewedEstimate: ProjectEstimate?
+        var status: String?
+        var engineeringRefresh = ""
+        var progress = ChatTurnProgress()
+        var queuePaused = true
+        var livePipe: FileHandle?
+        var liveReady = false
+        var steering: UUID?
+        var stopRequested = false
+        var receivedDone = false
+        var leftOrigin = false
+        var error: String?
+        var intakeTask: IntakeTask?
+        var buildingChoice: WorkflowConcept?
+        var turnRun: String?
+        var turnStart = 0
+        var running = false
+        var canStop = false
+        var draft = ""
+        var topic = "design"
+        var turnTopic = "design"
+        var placement: JSONObject?
+        var process: Process?
+        var suggestion: Process?
+        var lastSaved: TimeInterval = 0
+        var canBackground = false
+        init(_ saved: CADChatHistory) {
+            history = saved
+            topic = saved.restoredTopic
+            turnTopic = saved.messages.last?.topicID ?? "design"
+            draft = saved.draft(in: topic)
+        }
+    }
+    @Published private var session: Session
+    private weak var foreground: CADChatState?
+    private var background: [CADProjectKey:CADChatState] = [:]
+    enum ProjectStatus: String {
+        case working = "Working…"
+        case ready = "Reply ready"
+        case attention = "Check chat"
+        case stopped = "Stopped"
+    }
+    struct ProjectUpdate {
+        let status: ProjectStatus
+        let topic: String
+        let error: String?
+    }
+    @Published private(set) var updates: [CADProjectKey:ProjectUpdate] = [:]
+    var canLeave: Bool { !running || session.canBackground }
+    var hasOtherWork: Bool { !background.isEmpty }
+    var hasWork: Bool { running || hasOtherWork }
+    func projectUpdate(_ id: String, identify: (CADProjectKey) -> String) -> ProjectUpdate? {
+        if running && identify(history.key) == id {
+            return ProjectUpdate(status:.working,topic:turnTopic,error:nil)
+        }
+        return updates.first { identify($0.key) == id }?.value
+    }
+
+    func livePreview(_ key: CADProjectKey) -> String? {
+        let owner = history.key == key ? self : background[key]
+        return owner?.running == true ? owner?.presentation?.id : nil
+    }
+
+    private init(parking chat: CADChatState) {
+        library = chat.library
+        desktopDirectory = chat.desktopDirectory
+        session = chat.session
+        projects = []
+        foreground = chat
+    }
+
+    // Resolve the owner on the main queue at delivery time. The visible project
+    // may have changed several times since the bytes were read from the pipe.
+    private func receiver(for child: Process) -> CADChatState? {
+        if process === child || suggestion === child { return self }
+        return background.values.first { $0.process === child || $0.suggestion === child }
+    }
+
+    private func finishBackground(saved: Bool) {
+        guard !running, let host = foreground, host.background[history.key] === self else { return }
+        let failed = !saved || error != nil || !history.queue.isEmpty
+        // Retain unsaved work in memory so it can be reopened and saved again.
+        if saved { host.background.removeValue(forKey:history.key) }
+        host.updates[history.key] = ProjectUpdate(status:stopRequested ? .stopped : failed ? .attention : .ready,
+                                                 topic:turnTopic,error:error)
+    }
+
+    private(set) var history: CADChatHistory { get { session.history } set { session.history = newValue } }
     @Published var exampleQuery: ExampleQuery?
     @Published private(set) var noSelection = false
     @Published private(set) var projects: [CADChatProject]
-    @Published private(set) var presentation: CADChatPresentation?
+    private(set) var presentation: CADChatPresentation? { get { session.presentation } set { session.presentation = newValue } }
     let previewRequests = PassthroughSubject<CADChatPresentation,Never>()
 
     @discardableResult
@@ -556,16 +648,16 @@ final class CADChatState: ObservableObject {
         return true
     }
 
-    @Published private(set) var reviewedEstimate: ProjectEstimate?
+    private(set) var reviewedEstimate: ProjectEstimate? { get { session.reviewedEstimate } set { session.reviewedEstimate = newValue } }
     // Current device only. Never write account quotas into the project or its messages.
     @Published private(set) var allowance = [String:PlanReading]()
-    @Published private(set) var status: String?
-    @Published private(set) var engineeringRefresh = ""
-    @Published private(set) var progress = ChatTurnProgress()
-    @Published private(set) var queuePaused = true
-    private var livePipe: FileHandle?
-    @Published private(set) var liveReady = false
-    @Published private(set) var steering: UUID?
+    private(set) var status: String? { get { session.status } set { session.status = newValue } }
+    private(set) var engineeringRefresh: String { get { session.engineeringRefresh } set { session.engineeringRefresh = newValue } }
+    private(set) var progress: ChatTurnProgress { get { session.progress } set { session.progress = newValue } }
+    private(set) var queuePaused: Bool { get { session.queuePaused } set { session.queuePaused = newValue } }
+    private var livePipe: FileHandle? { get { session.livePipe } set { session.livePipe = newValue } }
+    private(set) var liveReady: Bool { get { session.liveReady } set { session.liveReady = newValue } }
+    private(set) var steering: UUID? { get { session.steering } set { session.steering = newValue } }
     var canSteer: Bool {
         running && liveReady && turnTopic == topic && !stopRequested && history.queue.isEmpty
     }
@@ -595,9 +687,9 @@ final class CADChatState: ObservableObject {
         }
     }
 
-    private var stopRequested = false
-    private var receivedDone = false
-    private var leftOrigin = false
+    private var stopRequested: Bool { get { session.stopRequested } set { session.stopRequested = newValue } }
+    private var receivedDone: Bool { get { session.receivedDone } set { session.receivedDone = newValue } }
+    private var leftOrigin: Bool { get { session.leftOrigin } set { session.leftOrigin = newValue } }
     func finishedGuide(for run:String?) -> Bool {
         guard let run, !running, !leftOrigin, !stopRequested, receivedDone, error == nil,
               topic == turnTopic, history.queue.isEmpty, history.draft(in:"assembly").isEmpty else { return false }
@@ -608,23 +700,23 @@ final class CADChatState: ObservableObject {
               turnTopic == "design", topic == turnTopic, !progress.hasPreview else { return nil }
         return history.singleDestination(run:run)
     }
-    @Published private(set) var error: String?
-    @Published private(set) var intakeTask: IntakeTask?
-    @Published private(set) var buildingChoice: WorkflowConcept?
-    private var turnRun: String?
-    private var turnStart = 0
+    private(set) var error: String? { get { session.error } set { session.error = newValue } }
+    private(set) var intakeTask: IntakeTask? { get { session.intakeTask } set { session.intakeTask = newValue } }
+    private(set) var buildingChoice: WorkflowConcept? { get { session.buildingChoice } set { session.buildingChoice = newValue } }
+    private var turnRun: String? { get { session.turnRun } set { session.turnRun = newValue } }
+    private var turnStart: Int { get { session.turnStart } set { session.turnStart = newValue } }
     var turnHasInlineDesign: Bool {
         history.messages.dropFirst(turnStart).contains {
             $0.topicID == turnTopic && ($0.isComparison || $0.research != nil || $0.visual != nil)
         }
     }
-    @Published private(set) var running = false
-    @Published private(set) var canStop = false
+    private(set) var running: Bool { get { session.running } set { session.running = newValue } }
+    private(set) var canStop: Bool { get { session.canStop } set { session.canStop = newValue } }
     @Published private(set) var planAccount: CADChatPlanAccount?
     @Published var planModel = ""
-    @Published var draft = ""
-    @Published private(set) var topic = "design"
-    private(set) var turnTopic = "design"
+    var draft: String { get { session.draft } set { session.draft = newValue } }
+    private(set) var topic: String { get { session.topic } set { session.topic = newValue } }
+    private(set) var turnTopic: String { get { session.turnTopic } set { session.turnTopic = newValue } }
 
     // Files is a temporary project picker. It must not change the destination of a draft.
     func selectTopic(_ panel: WorkspacePanel?, customID:String? = nil) {
@@ -655,14 +747,14 @@ final class CADChatState: ObservableObject {
     func hasDraft(in panel: WorkspacePanel) -> Bool {
         !(topic == panel.id ? draft : history.draft(in: panel.id)).isEmpty
     }
-    @Published var placement: JSONObject?
+    var placement: JSONObject? { get { session.placement } set { session.placement = newValue } }
     var canvasContext: ((CADProjectKey) -> JSONObject?)?
 
-    private var process: Process?
-    private var suggestion: Process?
+    private var process: Process? { get { session.process } set { session.process = newValue } }
+    private var suggestion: Process? { get { session.suggestion } set { session.suggestion = newValue } }
     private let desktopDirectory: URL
     private let library: CADChatLibrary
-    private var lastSaved: TimeInterval = 0
+    private var lastSaved: TimeInterval { get { session.lastSaved } set { session.lastSaved = newValue } }
 
     init(workspace: URL = AppPaths.workspace) {
         desktopDirectory = workspace.appendingPathComponent("desktop", isDirectory: true)
@@ -671,11 +763,8 @@ final class CADChatState: ObservableObject {
         // A closed workspace is distinct from an intentional new, empty project.
         let closed = FileManager.default.fileExists(atPath: desktopDirectory.appendingPathComponent("no-selection").path)
         let active = closed ? nil : library.active
-        history = active ?? CADChatHistory(startedAt: Date().timeIntervalSince1970, isDraft: true)
+        session = Session(active ?? CADChatHistory(startedAt: Date().timeIntervalSince1970, isDraft: true))
         projects = library.projects
-        topic = history.restoredTopic
-        turnTopic = history.messages.last?.topicID ?? "design"
-        draft = history.draft(in: topic)
         noSelection = closed
         // Migrate the last conversation from older versions and register an empty new workspace.
         persist()
@@ -919,15 +1008,16 @@ final class CADChatState: ObservableObject {
     }
 
     func newChat() {
-        guard !running, persist() else { return }
+        guard canLeave, persist() else { return }
         noSelection = false
         switchHistory(to: CADChatHistory(startedAt: Date().timeIntervalSince1970, isDraft: true))
         persist()
     }
 
     func openProject(_ key: CADProjectKey, revision: String? = nil, title: String? = nil,
-                     selected: String? = nil, topology: CADTopologyReference? = nil) {
-        guard !running else { return }
+                     selected: String? = nil, topology: CADTopologyReference? = nil,
+                     navigating: Bool = false) {
+        guard !running || (navigating && canLeave && history.key != key) else { return }
         if history.key != key {
             guard persist() else { return }
             let saved = library.history(key) ?? CADChatHistory(
@@ -935,6 +1025,7 @@ final class CADChatState: ObservableObject {
                 branch: key.branch, brief: readBrief(project: key.project, branch: key.branch))
             noSelection = false
             switchHistory(to: saved)
+            if running { _ = persist(); return }
         }
         if let revision, history.revision != revision {
             history.revision = revision
@@ -985,14 +1076,17 @@ final class CADChatState: ObservableObject {
     }
 
     private func switchHistory(to saved: CADChatHistory) {
-        history = saved
-        progress = ChatTurnProgress()
-        queuePaused = true
-        topic = saved.restoredTopic
-        turnTopic = saved.messages.last?.topicID ?? "design"
-        draft = saved.draft(in: topic)
-        presentation = nil
-        error = nil
+        if running {
+            background[history.key] = CADChatState(parking:self)
+            updates[history.key] = ProjectUpdate(status:.working,topic:turnTopic,error:nil)
+        }
+        if let live = background.removeValue(forKey:saved.key) {
+            session = live.session
+        } else {
+            session = Session(saved)
+            error = updates[saved.key]?.error
+        }
+        updates.removeValue(forKey:saved.key)
     }
 
     func syncDecision(_ question: CADDesignQuestion?) {
@@ -1543,15 +1637,16 @@ final class CADChatState: ObservableObject {
         do {
             var snapshot = history
             snapshot.saveDraft(draft, in: topic)
-            try library.save(snapshot)
-            if FileManager.default.fileExists(atPath: closedMarker.path) {
+            try library.save(snapshot, activate: foreground == nil)
+            if foreground == nil, FileManager.default.fileExists(atPath: closedMarker.path) {
                 try FileManager.default.removeItem(at: closedMarker)
             }
             let project = CADChatProject(snapshot)
-            if let index = projects.firstIndex(where: { $0.id == project.id }) {
-                if projects[index] != project { projects[index] = project }
+            let host = foreground ?? self
+            if let index = host.projects.firstIndex(where: { $0.id == project.id }) {
+                if host.projects[index] != project { host.projects[index] = project }
             } else {
-                projects.insert(project, at: 0)
+                host.projects.insert(project, at: 0)
             }
             if let brief = history.brief, let file = briefFile(project: history.project, branch: history.key.branch) {
                 try FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
@@ -1585,11 +1680,11 @@ final class CADChatState: ObservableObject {
             cancelSuggestion()
             return
         }
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        DispatchQueue.global(qos: .userInitiated).async { [weak host = foreground ?? self] in
             let reply = output.fileHandleForReading.readDataToEndOfFile()
             child.waitUntilExit()
             DispatchQueue.main.async {
-                guard let self, self.suggestion === child else { return }
+                guard let self = host?.receiver(for:child), self.suggestion === child else { return }
                 self.suggestion = nil
                 guard child.terminationStatus == 0,
                       let message = try? JSONSerialization.jsonObject(with:reply) as? JSONObject,
@@ -1636,6 +1731,7 @@ final class CADChatState: ObservableObject {
         }
         turnTopic = topic
         process = child
+        session.canBackground = stoppable && request["turn"] is String && request["context"] is JSONObject
         progress = ChatTurnProgress()
         receivedDone = false
         stopRequested = false
@@ -1644,7 +1740,7 @@ final class CADChatState: ObservableObject {
         canStop = stoppable
         error = nil
         status = initialStatus ?? (stoppable ? "Starting CAD chat" : "Applying preview")
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        DispatchQueue.global(qos: .userInitiated).async { [weak host = foreground ?? self] in
             var buffer = Data()
             let stream = output.fileHandleForReading
             while true {
@@ -1656,12 +1752,12 @@ final class CADChatState: ObservableObject {
                     buffer.removeSubrange(...newline)
                     guard let message = try? JSONSerialization.jsonObject(with: line) as? JSONObject
                     else { continue }
-                    DispatchQueue.main.async { self?.receive(message) }
+                    DispatchQueue.main.async { host?.receiver(for:child)?.receive(message) }
                 }
             }
             child.waitUntilExit()
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self = host?.receiver(for:child), self.process === child else { return }
                 self.cancelSuggestion()
                 for index in self.history.messages.indices where
                     self.history.messages[index].research?.image.isEmpty == false &&
@@ -1695,7 +1791,9 @@ final class CADChatState: ObservableObject {
                    (self.progress.hasPreview && self.history.options.count > 1) {
                     self.queuePaused = true
                 }
-                if self.persist() { self.dispatchNext() } else { self.queuePaused = true }
+                let saved = self.persist()
+                if saved { self.dispatchNext() } else { self.queuePaused = true }
+                self.finishBackground(saved:saved)
             }
         }
         return true

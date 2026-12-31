@@ -108,7 +108,8 @@ struct ProjectNode: Identifiable {
         }
     }
 
-    static func tree(_ entries:[LibraryEntry], projects:[CADChatProject], activity:[String:TimeInterval] = [:]) -> [Self] {
+    static func tree(_ entries:[LibraryEntry], projects:[CADChatProject], activity:[String:TimeInterval] = [:],
+                     order:[String:Int] = [:]) -> [Self] {
         let visible=Set(entries.map(\.id))
         var parent=[String:String](), kinds=[String:DesignLink.Kind]()
         for project in projects {
@@ -135,6 +136,10 @@ struct ProjectNode: Identifiable {
             }
         }
         let ordered = entries.sorted {
+            // Keep click targets steady as simultaneous replies update the dates.
+            // A newly created project can still enter at the top.
+            let left = order[$0.id] ?? -1, right = order[$1.id] ?? -1
+            if left != right { return left < right }
             let a = dates[$0.id] ?? 0, b = dates[$1.id] ?? 0
             return a == b ? $0.id < $1.id : a > b
         }
@@ -168,6 +173,7 @@ struct WorkspaceRail: View {
     let hasComponents:Bool
     let hasOptions:Bool
     let canChange:Bool
+    let canBrowse:Bool
     let open:(LibraryEntry,WorkspacePanel,Bool,String?)->Void
     let remove:(LibraryEntry)->Void
     let add:()->Void
@@ -202,6 +208,7 @@ struct WorkspaceRail: View {
             .onAppear { DispatchQueue.main.async {nameFocused=true} }
     }
     @State private var revealed=Set<String>()
+    @State private var jobOrder=[String:Int]()
 
     private var current:CADChatState { workspace.page == .assembly ? stepChat : chat }
 
@@ -247,10 +254,18 @@ struct WorkspaceRail: View {
                             .overlay(alignment:.leading) { Capsule().fill(OutpacePalette.teal).frame(width:3,height:19) }
                     }
                 }.contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(!here && !canChange)
+        }.buttonStyle(.plain).disabled(!here && !canBrowse)
             .accessibilityIdentifier((here ? "" : row.id+"/") + (files ? "generated-files" : "panel-"+id))
             .accessibilityAddTraits(selected ? .isSelected : [])
             .help(count>0 ? "Go to the highlighted updates in " + title : title+" · "+row.title)
+    }
+
+    private func job(_ row:LibraryEntry) -> CADChatState.ProjectUpdate? {
+        switch row.kind {
+        case .design: return chat.projectUpdate(row.id, identify:LibraryEntry.design)
+        case .step: return stepChat.projectUpdate(row.id, identify:LibraryEntry.board)
+        case .review: return nil
+        }
     }
 
     private func project(_ node:ProjectNode, saved:ProjectThreads?, duplicate:Bool, copyTitle:String? = nil) -> some View {
@@ -258,6 +273,8 @@ struct WorkspaceRail: View {
         let active=row.id == snapshot.active
         let shown = revealed.contains(row.id)
         let topics=sections(row,saved:saved)
+        let update=job(row)
+        let status=update?.status
         return VStack(alignment:.leading,spacing:1) {
             HStack(spacing:7) {
                 let name=copyTitle ?? row.title
@@ -287,15 +304,22 @@ struct WorkspaceRail: View {
                         .help((shown ? "Hide chats in " : "Show chats in ")+name)
                 }
                 Button {
-                    open(row,.design,false,nil)
+                    let topic=update?.topic
+                    let custom=topic.flatMap { ProjectConversation.validID($0) ? $0 : nil }
+                    open(row, .topic(topic), false, custom)
                 } label:{
                     HStack(spacing:4) {
                         VStack(alignment:.leading,spacing:2) {
                             Text(name).font(.system(size:13,weight:.semibold)).foregroundStyle(active ? OutpacePalette.teal : Color.primary).lineLimit(2)
                                 .truncationMode(.middle).multilineTextAlignment(.leading)
-                            Text(node.dateLabel).font(.caption).foregroundStyle(.secondary)
-                                .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal:false,vertical:true)
-                                .accessibilityLabel("Last updated " + node.dateLabel)
+                            if let status {
+                                Text(status.rawValue).font(.caption.bold())
+                                    .foregroundStyle(status == .attention ? Color.orange : OutpacePalette.teal)
+                            } else {
+                                Text(node.dateLabel).font(.caption).foregroundStyle(.secondary)
+                                    .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal:false,vertical:true)
+                                    .accessibilityLabel("Last updated " + node.dateLabel)
+                            }
                             if conflicts.values.contains(row.id) {
                                 Text("For review").font(.caption.bold()).foregroundStyle(.orange)
                             } else if duplicate && copyTitle == nil {
@@ -304,8 +328,8 @@ struct WorkspaceRail: View {
                         }
                     }.frame(maxWidth:.infinity,minHeight:32,alignment:.leading).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityIdentifier("file/"+row.id)
-                    .help(row.title+"\n"+row.detail+(node.updated > 0 ? "\nUpdated " + Date(timeIntervalSince1970:node.updated).formatted() : "")).disabled(!active && !canChange)
-                if active && !shown && current.running {
+                    .help(row.title+"\n"+row.detail+(node.updated > 0 ? "\nUpdated " + Date(timeIntervalSince1970:node.updated).formatted() : "")).disabled(!active && !(row.kind == .review ? canChange : canBrowse))
+                if status == .working && (!active || !shown) {
                     ProgressView().controlSize(.mini).accessibilityLabel("Working")
                 } else if active && !shown && workspace.unread.values.contains(where:{$0>0}) {
                     Circle().fill(OutpacePalette.teal).frame(width:7,height:7)
@@ -386,7 +410,8 @@ struct WorkspaceRail: View {
     }
 
     var body: some View {
-        let nodes=ProjectNode.tree(snapshot.files,projects:chat.projects,activity:cadDates)
+        let working=chat.hasWork || stepChat.hasWork
+        let nodes=ProjectNode.tree(snapshot.files,projects:chat.projects,activity:cadDates,order:jobOrder)
         let groups=ProjectNode.Groups(nodes)
         let saved=Dictionary(chat.projects.map {(LibraryEntry.design($0.id),$0.threads)} +
             stepChat.projects.map {(LibraryEntry.board($0.id),$0.threads)},uniquingKeysWith:{a,_ in a})
@@ -409,6 +434,9 @@ struct WorkspaceRail: View {
                         }
                     }
                 }.padding(.vertical,5)
+            }
+            .onChange(of:working ? nodes.map(\.id) : [],initial:true) { _,ids in
+                jobOrder=Dictionary(uniqueKeysWithValues:ids.enumerated().map { ($1,$0) })
             }
             .onChange(of:snapshot.active,initial:true) { _,id in
                 guard let item=nodes.first(where:{$0.id == id}) else {return}

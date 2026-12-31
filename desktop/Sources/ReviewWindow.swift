@@ -174,6 +174,7 @@ final class OutpaceWorkspace: StudioWorkspace {
     }
 
     override var chatRunning: Bool { placementChat.running }
+    override var canLeaveChat: Bool { placementChat.canLeave }
 
     func placementKey(_ thread: String) -> CADProjectKey {
         let identity = DesignStudio.Bridge.storageLocation.path + "/" + thread
@@ -190,8 +191,8 @@ final class OutpaceWorkspace: StudioWorkspace {
         sweep = nil
         wireSource = nil
         stepView = [:]
-        placementChat.placement = nil
-        placementChat.openProject(placementKey(thread), title: title)
+        placementChat.openProject(placementKey(thread), title: title, navigating:true)
+        if !placementChat.running { placementChat.placement = nil }
         let target=requestedThread?.id == thread ? requestedThread : nil
         requestedThread=nil
         if page == .assembly {
@@ -578,7 +579,10 @@ struct ReviewWindow: View {
             if task == .concepts {showOptions()}
             else {showSituation=false;workspace.navigate(.design)}
         }
-        .onChange(of: chat.running) { _, running in
+        .onChange(of: chat.running ? chat.history.key : nil) { previous, current in
+            // Switching away from a running chat is not a completion in the new one.
+            guard (current ?? previous) == chat.history.key, workspace.page == .design else { return }
+            let running = current != nil
             if running, chat.turnTopic == chat.topic, chat.buildingChoice != nil, state.active == nil, !workspace.drawingMode {
                 workspace.navigate(.design)
             }
@@ -1250,10 +1254,10 @@ struct ReviewWindow: View {
             workspace.navigate(chat.currentTopic,customID:chat.customID)
             return
         }
-        guard canChangeDesign else { return }
+        guard canBrowseProjects else { return }
         workspace.page = .design
         let saved = chat.projects.contains { $0.id == project.id }
-        chat.openProject(project.id, revision: saved ? nil : project.item?.revision, title: project.item?.title)
+        chat.openProject(project.id, revision: saved ? nil : project.item?.revision, title: project.item?.title, navigating:true)
         if chat.history.key == project.id {
             showChatProject()
             workspace.navigate(chat.currentTopic == .design ? nil : chat.currentTopic,customID:chat.customID)
@@ -1584,7 +1588,7 @@ struct ReviewWindow: View {
     private func newDesign() {
         showingTrash = false
         projectsExpanded = true
-        guard canChangeDesign else { state.problem = "Finish or stop the current operation before starting a new design."; return }
+        guard canBrowseProjects else { state.problem = "Finish the current edit or file operation before starting another project."; return }
         let old = chat.history.key
         chat.newChat()
         guard chat.history.key != old else { return }
@@ -1611,7 +1615,7 @@ struct ReviewWindow: View {
     }
 
     private var libraryReady: Bool {
-        canChangeDesign && !workspace.chatRunning && !workspace.isOpening && !workspace.initialising
+        canChangeDesign && !chat.hasOtherWork && !workspace.placementChat.hasWork && !workspace.isOpening && !workspace.initialising
             && historyBuild == nil && chat.history.queue.isEmpty && workspace.placementChat.history.queue.isEmpty
     }
 
@@ -1622,7 +1626,8 @@ struct ReviewWindow: View {
         for project in projects {
             let id=LibraryEntry.design(project.id)
             let saved=histories[project.id]
-            let selected = saved?.previewRun.flatMap { options[$0] }
+            let selected = chat.livePreview(project.id).flatMap { options[$0] }
+                ?? saved?.previewRun.flatMap { options[$0] }
             let visible = project.id == chat.history.key && workspace.page == .design ? state.active : nil
             if let item=ProjectPreview.design(project.id,visible:visible,selected:selected,saved:project.item) {
                 result[id] = .model(item)
@@ -1900,7 +1905,7 @@ struct ReviewWindow: View {
         guard fileSnapshot.files.contains(where:{$0.id == entry.id}) else {return}
         let isActive = activeLibraryID == entry.id
         if !isActive {
-            guard canChangeDesign else {return}
+            guard canBrowseProjects else {return}
             if entry.kind == .step {
                 guard let board=workspace.recent.first(where:{LibraryEntry.board(workspace.placementKey($0.id)) == entry.id}) else {return}
                 workspace.request("resume",id:board.id)
@@ -2019,6 +2024,15 @@ struct ReviewWindow: View {
         return {versionsOpen=true}
     }
 
+    // Moving among projects is safe while their isolated chat workers run.
+    // Destructive edits, sync and account changes keep their stricter guards.
+    private var canBrowseProjects:Bool {
+        !purging && !syncingProject && !workspace.isOpening && !workspace.drawingMode &&
+            !workflow.busy && !placementWorkflow.busy && !stepBusy && state.operation == nil &&
+            historyBuild == nil && !state.delta.contains(where:{$0 != 0}) &&
+            chat.canLeave && workspace.placementChat.canLeave
+    }
+
     private var canSwitchProject:Bool {
         canChangeDesign && chat.history.queue.isEmpty && !workspace.drawingMode &&
             !state.delta.contains(where:{$0 != 0}) && !workspace.isOpening
@@ -2042,7 +2056,7 @@ struct ReviewWindow: View {
                         .foregroundStyle(OutpacePalette.surface)
                         .background(accent,in:RoundedRectangle(cornerRadius:7))
                         .contentShape(Rectangle())
-                }.buttonStyle(.plain).disabled(!canSwitchProject).help("New project (⌘N)").accessibilityIdentifier("new-design")
+                }.buttonStyle(.plain).disabled(!canBrowseProjects).help("New project (⌘N)").accessibilityIdentifier("new-design")
             }.padding(.horizontal,13).frame(height:58)
             if showingTrash {
                 trashList
@@ -2096,7 +2110,7 @@ struct ReviewWindow: View {
                     activity:workspace.page == .assembly ? workspace.placementUpdates(workspace.assemblyID ?? "") : conversationActivity, cadDates:cadDates,previews:railPreviews,
                     environment:hasElements,hasComponents:listRun != nil || (workspace.page == .assembly && hasAssemblyChat),
                     hasOptions:chatWorkspace && workflow.key == chat.history.key && workflow.document.review != nil,
-                    canChange:canSwitchProject,open:openThread,remove:{requestFiles("delete",$0)},
+                    canChange:canSwitchProject,canBrowse:canBrowseProjects,open:openThread,remove:{requestFiles("delete",$0)},
                     add:{addingDesign = .subsystem},expanded:$projectsExpanded)
             }
             if let progressText {

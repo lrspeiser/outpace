@@ -220,7 +220,7 @@ import CryptoKit
         let chat=CADChatState()
         // Catch an off-main restore even on a machine where the SwiftUI redraw
         // fits on the smaller cooperative thread stack.
-        let observer = chat.$progress.sink { _ in
+        let observer = chat.objectWillChange.sink { _ in
             precondition(Thread.isMainThread, "CAD Chat published progress off the main thread")
         }
         defer {observer.cancel()}
@@ -245,7 +245,7 @@ import CryptoKit
         win.isReleasedWhenClosed=false
         NotificationCenter.default.addObserver(forName:NSWindow.willCloseNotification,object:win,queue:.main) { _ in
             Task { @MainActor in
-                if currentChat?.running == true { return }
+                if currentChat?.hasWork == true { return }
                 _=currentChat?.saveDraft()
                 exit(0)
             }
@@ -358,8 +358,8 @@ import CryptoKit
                 } else { result["rejected"] = "No visible conversation" }
             }
             if input["new_design"] as? Bool == true {
-                if chat.running || !chat.draft.isEmpty || !chat.history.queue.isEmpty {
-                    result["rejected"]="Busy or draft present"
+                if !chat.canLeave {
+                    result["rejected"]="Finish the current edit or account action first"
                 } else {
                     let before=chat.history.key
                     // Same command path as File > New Project.
@@ -507,13 +507,12 @@ import CryptoKit
             } else if let open=input["open"] as? String {
                 let key=CADProjectKey(project:open,branch:input["branch"] as? String ?? "main")
                 chat.refreshLibrary()
-                if chat.running || !chat.draft.isEmpty || !chat.history.queue.isEmpty ||
-                   !chat.projects.contains(where:{$0.id == key}) {
+                if !chat.canLeave || !chat.projects.contains(where:{$0.id == key}) {
                     result["rejected"]="Missing project, busy or draft present"
                 } else {
                     workspace.page = .design
-                    chat.openProject(key)
-                    workspace.navigate(.parts)
+                    chat.openProject(key,navigating:true)
+                    if chat.history.key == key { workspace.navigate(.parts) }
                 }
             } else if let action=input["advance"] as? String,let task=IntakeTask(rawValue:action) {
                 if input["project"] as? String != chat.history.project ||
@@ -646,6 +645,11 @@ import CryptoKit
             result["visuals"]=chat.history.messages.filter{$0.visual != nil}.count
             result["project"]=chat.history.project
             result["running"]=chat.running
+            result["projectActivity"]=Dictionary(uniqueKeysWithValues:chat.projects.compactMap { item -> (String,String)? in
+                let id=LibraryEntry.design(item.id)
+                guard let update=chat.projectUpdate(id,identify:LibraryEntry.design) else {return nil}
+                return (id,update.status.rawValue)
+            })
             result["status"]=chat.status
             result["error"]=chat.error
             result["turn"]=chat.history.turn

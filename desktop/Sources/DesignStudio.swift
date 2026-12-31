@@ -47,6 +47,7 @@ class StudioWorkspace: ObservableObject {
     @Published var selectedID: String?
     // Standalone gesture tests only load this WebKit bridge. The native app supplies chat.
     var chatRunning: Bool { false }
+    var canLeaveChat: Bool { !chatRunning }
     func receiveSidebar(_ packet: [String: Any]) {}
     func openConversation(_ thread: String, title: String) {}
     func selectionChanged(_ thread: String, reference: [String: Any]) {}
@@ -120,7 +121,7 @@ class StudioWorkspace: ObservableObject {
 
     func request(_ op: String, id: String = "", file: URL? = nil, title: String? = nil) {
         if op == "resume", assemblyID == id, openingTitle == nil { page = .assembly; return }
-        guard !chatRunning else {
+        guard canLeaveChat else {
             problem = "Stop the current STEP chat or wait for it to finish before opening another STEP."
             return
         }

@@ -16,8 +16,8 @@ import SwiftUI
     func signOut() async throws {
         guard let current = session, !signingOut else { return }
         let placement = current.workspace.placementChat
-        guard !current.chat.running, current.chat.history.queue.isEmpty,
-              !placement.running, placement.history.queue.isEmpty else {
+        guard !current.chat.hasWork, current.chat.history.queue.isEmpty,
+              !placement.hasWork, placement.history.queue.isEmpty else {
             throw ReviewError.invalid("Wait for the current chat and queued messages to finish.")
         }
         guard current.chat.saveDraft(), placement.draft.isEmpty || placement.saveDraft() else {

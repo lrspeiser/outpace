@@ -1,8 +1,59 @@
 import Foundation
 import AppKit
+import CryptoKit
+import zlib
 
 @main
 enum ProjectChatsCheck {
+    static func stepPictures() throws {
+        // Two occurrences share one Z-up mesh. The saved offset belongs only to the second.
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {try? FileManager.default.removeItem(at:root)}
+        let board=root.appendingPathComponent("boards/test")
+        let folder=root.appendingPathComponent("assets/sample")
+        for path in [board,folder] {try FileManager.default.createDirectory(at:path,withIntermediateDirectories:true)}
+        func save(_ doc:JSONObject, _ path:URL) throws {
+            try JSONSerialization.data(withJSONObject:doc).write(to:path)
+        }
+        let points:[Float]=[0,0,0, 10,0,0, 0,4,0, 0,0,2]
+        let faces:[UInt32]=[0,1,2, 0,3,1, 0,2,3, 3,2,1]
+        var input=points.withUnsafeBytes{Data($0)}
+        input.append(faces.withUnsafeBytes{Data($0)})
+        var count=compressBound(uLong(input.count))
+        var compressed=Data(count:Int(count))
+        let result=compressed.withUnsafeMutableBytes { dest in
+            input.withUnsafeBytes { src in
+                compress(dest.bindMemory(to:Bytef.self).baseAddress,&count,
+                         src.bindMemory(to:Bytef.self).baseAddress,uLong(src.count))
+            }
+        }
+        precondition(result==Z_OK)
+        compressed=compressed.prefix(Int(count))
+        let binary=folder.appendingPathComponent("mesh-v1.bin")
+        try compressed.write(to:binary)
+        let sha=SHA256.hash(data:compressed).map{String(format:"%02x",$0)}.joined()
+        try save(["size":compressed.count,"definitions":["3":[0,4,12]],"sha":sha,"source":"geom"],
+                 folder.appendingPathComponent("mesh-v1.json"))
+        let parts:[JSONObject]=[0,15].map { x in
+            ["ref":3,"id":"p\(x)","matrix":[[1,0,0,x],[0,1,0,0],[0,0,1,0],[0,0,0,1]]]
+        }
+        try save(["items":parts,"sha256":"original","geometry_sha256":"geom"],folder.appendingPathComponent("index.json"))
+        let state=board.appendingPathComponent("state.json")
+        try save(["sha":"original","source":"sample","offsets":["p15":[5,0,1]]],state)
+        let view=ProjectPreview.step(root:root,board:"test",updated:1)
+        let model=try view.scene()
+        precondition(model.names.count==2 && abs(model.sizeMetres.x-0.030)<0.00001)
+        precondition(abs(model.sizeMetres.y-0.003)<0.00001 && abs(model.sizeMetres.z-0.004)<0.00001)
+        precondition(view.identity != ProjectPreview.step(root:root,board:"test",updated:2).identity)
+        precondition((try? ProjectPreview.step(root:root,board:"../test",updated:1).scene())==nil)
+        try save(["sha":"different","source":"sample","offsets":[:]],state)
+        precondition((try? view.scene())==nil)
+        try save(["sha":"original","source":"sample","offsets":[:]],state)
+        try Data([1,2,3]).write(to:binary)
+        precondition((try? view.scene())==nil)
+        print("Verified STEP thumbnail placement, revision refresh and invalid mesh handling.")
+    }
+
     static func savedWorkResults() throws {
         var history = CADChatHistory(project:"fixture",branch:"prototype",turn:"current")
         let report:JSONObject = ["tool":"motion_run","topic":"simulate","title":"Motion results",
@@ -145,6 +196,11 @@ enum ProjectChatsCheck {
         precondition(ProjectThreads(opener).topics.isEmpty && opener.projectName == "New Project")
         opener.messages=[CADChatMessage(role:"user",text:"I want to build a can opener.")]
         precondition(opener.projectName == "Can opener")
+        var compact=CADChatHistory(project:"example-first")
+        compact.messages=[CADChatMessage(role:"assistant",text:"Example",cadRun:"lamp")]
+        precondition(CADChatProject(compact).referenceRun=="lamp")
+        compact.revision="edit"
+        precondition(CADChatProject(compact).referenceRun==nil)
         var empty=ProjectThreads(opener)
         empty.include([.init(id:"panel-history/first",text:"Saved",kind:"update",section:nil,run:"v1",panel:"history")])
         precondition(empty.topics.isEmpty && !empty.hasFiles)
@@ -392,6 +448,7 @@ enum ProjectChatsCheck {
         precondition(DragAxis.message("ring",[0,4.5,0]).contains("XYZ offset in mm [0.0, 4.5, 0.0]"))
         try partsList()
         readingLayout()
+        try stepPictures()
         try projectTree()
         sceneRoles()
         try manufacturingChoices()
@@ -565,6 +622,9 @@ enum ProjectChatsCheck {
         precondition(card.text.contains("axle × plate · 5 mm³ → part removed · recheck"))
         let unrelated = try version("c",["project":"another"])
         let alternate = try version("d",["branch":"other"])
+        precondition(ProjectPreview.design(legacy.key,visible:unrelated,selected:alternate,saved:nil) == nil)
+        precondition(ProjectPreview.design(legacy.key,visible:nil,selected:prototype,saved:preview) == prototype)
+        precondition(ProjectPreview.design(legacy.key,visible:preview,selected:prototype,saved:nil) == preview)
         let versions = ChatWorkspace.versions([prototype,fit,unrelated,alternate,preview],key:legacy.key)
         precondition(versions.map(\.id) == [preview.id,prototype.id])
         precondition(versions.last?.versionLabel == "Local prototype")

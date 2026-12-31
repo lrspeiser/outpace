@@ -14,6 +14,8 @@ struct CADChatProject: Identifiable, Equatable {
     let id: CADProjectKey
     let title: String
     let revision: String?
+    let previewRun: String?
+    let referenceRun: String?
     let link: DesignLink?
     let threads: ProjectThreads
     let updated: TimeInterval
@@ -27,6 +29,13 @@ struct CADChatProject: Identifiable, Equatable {
         title = history.projectName
         threads = ProjectThreads(history)
         revision = history.revision
+        previewRun = history.pendingOption(viewing:history.viewedRun)?.id
+            ?? history.viewedRun
+            ?? history.flowStudies?.last?.checkpoint?.id
+        // A shared or compacted example can lose its machine-local folder.
+        // Resolve the original run against the example manifest and branch.
+        referenceRun = history.revision == nil
+            ? history.messages.first(where:{$0.role=="assistant" && $0.cadRun != nil})?.cadRun : nil
         link = history.designLink
     }
 }

@@ -118,7 +118,7 @@ final class ReviewScene {
         bounds[part].map { ($0.lo + $0.hi) / 2 }
     }
 
-    init(data: Data) throws {
+    convenience init(data: Data) throws {
         func invalid() -> ReviewError { .invalid("The bundle contains an unsupported or invalid GLB.") }
         func uint(_ offset: Int) -> Int {
             data.withUnsafeBytes { Int(UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self))) }
@@ -128,7 +128,16 @@ final class ReviewScene {
         let jsonEnd = 20 + uint(12)
         guard jsonEnd + 8 <= data.count, uint(16) == 0x4E4F534A,
               uint(jsonEnd + 4) == 0x004E4942, jsonEnd + 8 + uint(jsonEnd) == data.count,
-              let doc = try JSONSerialization.jsonObject(with: data.subdata(in: 20..<jsonEnd)) as? JSONObject,
+              let doc = try JSONSerialization.jsonObject(with: data.subdata(in: 20..<jsonEnd)) as? JSONObject
+        else { throw invalid() }
+        try self.init(document:doc, data:data, bin:jsonEnd + 8)
+    }
+
+    // The STEP viewer already stores float positions and UInt32 faces. Both paths
+    // share index validation, normal calculation, placement and camera framing.
+    init(document doc:JSONObject, data:Data, bin:Int) throws {
+        func invalid() -> ReviewError { .invalid("Invalid model geometry.") }
+        guard bin >= 0, bin <= data.count,
               let views = doc["bufferViews"] as? [JSONObject],
               let accessors = doc["accessors"] as? [JSONObject],
               let meshes = doc["meshes"] as? [JSONObject],
@@ -136,7 +145,6 @@ final class ReviewScene {
               let scenes = doc["scenes"] as? [JSONObject], let first = scenes.first,
               let roots = first["nodes"] as? [Int]
         else { throw invalid() }
-        let bin = jsonEnd + 8
         let materials = doc["materials"] as? [JSONObject] ?? []
 
         func accessor(_ id: Int, expected: Int, width: Int) throws -> (offset: Int, count: Int) {

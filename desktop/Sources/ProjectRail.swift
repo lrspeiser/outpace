@@ -163,6 +163,7 @@ struct WorkspaceRail: View {
     @State private var expandedCopies = Set<String>()
     let activity:[WorkflowActivityRow]
     var cadDates: [String:TimeInterval] = [:]
+    var previews: [String:ProjectPreview] = [:]
     let environment:Bool
     let hasComponents:Bool
     let hasOptions:Bool
@@ -200,7 +201,7 @@ struct WorkspaceRail: View {
         }.padding(.leading,23).padding(.trailing,9).padding(.vertical,4)
             .onAppear { DispatchQueue.main.async {nameFocused=true} }
     }
-    @State private var collapsed=Set<String>()
+    @State private var revealed=Set<String>()
 
     private var current:CADChatState { workspace.page == .assembly ? stepChat : chat }
 
@@ -255,31 +256,42 @@ struct WorkspaceRail: View {
     private func project(_ node:ProjectNode, saved:ProjectThreads?, duplicate:Bool, copyTitle:String? = nil) -> some View {
         let row=node.entry
         let active=row.id == snapshot.active
-        let shown = !collapsed.contains(row.id)
+        let shown = revealed.contains(row.id)
         let topics=sections(row,saved:saved)
         return VStack(alignment:.leading,spacing:1) {
-            HStack(spacing:1) {
-                if row.kind != .review {
+            HStack(spacing:7) {
+                let name=copyTitle ?? row.title
+                let icon=row.savedCopy != nil ? "doc.on.doc" :
+                    node.kind?.icon ?? (row.kind == .step ? "cube" : row.kind == .review ? "eye" : "folder")
+                let picture=ProjectPicture(input:previews[row.id],icon:icon,active:active)
+                if row.kind == .review {
+                    Button { open(row,.design,false,nil) } label: { picture }
+                        .buttonStyle(.plain).disabled(!active && !canChange).accessibilityLabel("Open "+name)
+                } else {
                     Button {
                         withAnimation(.easeInOut(duration:0.16)) {
-                            if shown {collapsed.insert(row.id)} else {collapsed.remove(row.id)}
+                            if shown {
+                                revealed.remove(row.id)
+                                if naming == row.id {naming=nil}
+                            } else {revealed.insert(row.id)}
                         }
                     } label:{
-                        Image(systemName:"chevron.right").font(.caption.bold()).rotationEffect(.degrees(shown ? 90 : 0))
-                            .foregroundStyle(.secondary).frame(width:22,height:31).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityLabel((shown ? "Collapse " : "Expand ")+row.title)
+                        HStack(spacing:3) {
+                            Image(systemName:"chevron.right").font(.caption.bold()).rotationEffect(.degrees(shown ? 90 : 0))
+                                .foregroundStyle(.secondary).frame(width:12)
+                            picture
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel((shown ? "Collapse " : "Expand ")+name)
+                        .accessibilityValue(shown ? "Expanded":"Collapsed")
                         .accessibilityIdentifier("expand/"+row.id)
+                        .help((shown ? "Hide chats in " : "Show chats in ")+name)
                 }
                 Button {
-                    collapsed.remove(row.id)
                     open(row,.design,false,nil)
                 } label:{
-                    HStack(spacing:6) {
-                        Image(systemName:row.savedCopy != nil ? "doc.on.doc" :
-                            node.kind?.icon ?? (row.kind == .step ? "cube" : row.kind == .review ? "eye" : "folder"))
-                            .foregroundStyle(active ? OutpacePalette.teal : .secondary)
+                    HStack(spacing:4) {
                         VStack(alignment:.leading,spacing:2) {
-                            Text(copyTitle ?? row.title).font(.system(size:13,weight:.semibold)).lineLimit(2)
+                            Text(name).font(.system(size:13,weight:.semibold)).foregroundStyle(active ? OutpacePalette.teal : Color.primary).lineLimit(2)
                                 .truncationMode(.middle).multilineTextAlignment(.leading)
                             Text(node.dateLabel).font(.caption).foregroundStyle(.secondary)
                                 .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal:false,vertical:true)
@@ -293,10 +305,14 @@ struct WorkspaceRail: View {
                     }.frame(maxWidth:.infinity,minHeight:32,alignment:.leading).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityIdentifier("file/"+row.id)
                     .help(row.title+"\n"+row.detail+(node.updated > 0 ? "\nUpdated " + Date(timeIntervalSince1970:node.updated).formatted() : "")).disabled(!active && !canChange)
-                if active && row.kind != .review {
+                if active && !shown && current.running {
+                    ProgressView().controlSize(.mini).accessibilityLabel("Working")
+                } else if active && !shown && workspace.unread.values.contains(where:{$0>0}) {
+                    Circle().fill(OutpacePalette.teal).frame(width:7,height:7)
+                        .accessibilityLabel("Unread updates").help("Expand to see updated chats")
+                } else if active && shown && row.kind != .review {
                     Button {
                         newTitle=""
-                        collapsed.remove(row.id)
                         naming=row.id
                     } label:{
                         Image(systemName:"plus.bubble").frame(width:26,height:28).contentShape(Rectangle())
@@ -304,7 +320,9 @@ struct WorkspaceRail: View {
                         .accessibilityLabel("New chat in "+row.title).help("New chat in this project")
                         .accessibilityIdentifier("add-project-chat")
                 }
-            }.padding(.trailing,8).contentShape(Rectangle())
+            }.padding(.horizontal,6).padding(.vertical,4)
+                .background(RoundedRectangle(cornerRadius:10).fill(active ? Self.chatBackground : Color.clear))
+                .contentShape(Rectangle())
                 .contextMenu {
                     if active && row.kind == .design {
                         Button("Add subsystem or version…",action:add).disabled(!canChange)
@@ -329,7 +347,7 @@ struct WorkspaceRail: View {
                 }.padding(.leading,26)
                     .overlay(alignment:.leading) { Rectangle().fill(.white.opacity(0.1)).frame(width:1).padding(.leading,14) }
             }
-        }.padding(.leading,8+CGFloat(min(3,node.ancestors.count))*12).padding(.bottom,5)
+        }.padding(.leading,4+CGFloat(min(3,node.ancestors.count))*10).padding(.trailing,4).padding(.bottom,3)
     }
 
     @ViewBuilder private func recovery(_ owner:ProjectNode, copies:[ProjectNode], saved:[String:ProjectThreads]) -> some View {
@@ -379,10 +397,10 @@ struct WorkspaceRail: View {
                     if expanded {
                         if nodes.isEmpty { Text("No projects yet").foregroundStyle(.secondary).padding(.horizontal,18) }
                         ForEach(groups.visible) { node in
-                            if collapsed.isDisjoint(with:node.ancestors) {
+                            if revealed.isSuperset(of:node.ancestors) {
                                 project(node,saved:saved[node.id],duplicate:(names[node.entry.title]?.count ?? 0)>1)
                                     .id(node.id)
-                                if !collapsed.contains(node.id) {
+                                if revealed.contains(node.id) {
                                     recovery(node,copies:groups.copies[node.id] ?? [],saved:saved)
                                 } else if conflicts[node.id] != nil {
                                     recovery(node,copies:[],saved:saved)
@@ -396,11 +414,12 @@ struct WorkspaceRail: View {
                 guard let item=nodes.first(where:{$0.id == id}) else {return}
                 naming=nil
                 expanded=true
-                collapsed.subtract(item.ancestors+[id])
+                // Reveal only the path to a selected child. Chat rows open on explicit disclosure.
+                revealed.formUnion(item.ancestors)
                 if let parent = item.entry.savedCopy?.owner,
                    let owner = groups.visible.first(where:{$0.id == parent}) {
                     expandedCopies.insert(parent)
-                    collapsed.subtract(owner.ancestors+[parent])
+                    revealed.formUnion(owner.ancestors+[parent])
                 }
                 DispatchQueue.main.async {proxy.scrollTo(id,anchor:.top)}
             }

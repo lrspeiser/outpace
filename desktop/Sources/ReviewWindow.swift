@@ -1194,9 +1194,12 @@ struct ReviewWindow: View {
             return (CADProjectKey(project: project, branch: item.branch), item)
         }
         let byProject = Dictionary(grouping: available, by: { $0.0 })
+        let examples=Dictionary(state.options.filter{$0.isExample && !$0.sample}.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
         let saved = chat.projects.map { project in
             let items = byProject[project.id]?.map(\.1) ?? []
+            let reference = project.referenceRun.flatMap { examples[$0] }
             let item = items.first(where: { $0.revision == project.revision }) ?? items.first
+                ?? ProjectPreview.design(project.id,visible:nil,selected:reference,saved:nil)
             return SidebarProject(id: project.id, title: project.title, item: item)
         }
         var seen = Set(saved.map(\.id))
@@ -1610,6 +1613,27 @@ struct ReviewWindow: View {
     private var libraryReady: Bool {
         canChangeDesign && !workspace.chatRunning && !workspace.isOpening && !workspace.initialising
             && historyBuild == nil && chat.history.queue.isEmpty && workspace.placementChat.history.queue.isEmpty
+    }
+
+    private var railPreviews: [String:ProjectPreview] {
+        var result=[String:ProjectPreview]()
+        let options=Dictionary(state.options.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
+        let histories=Dictionary(chat.projects.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
+        for project in projects {
+            let id=LibraryEntry.design(project.id)
+            let saved=histories[project.id]
+            let selected = saved?.previewRun.flatMap { options[$0] }
+            let visible = project.id == chat.history.key && workspace.page == .design ? state.active : nil
+            if let item=ProjectPreview.design(project.id,visible:visible,selected:selected,saved:project.item) {
+                result[id] = .model(item)
+            }
+        }
+        for row in state.options { result[LibraryEntry.review(row.id)] = .model(row) }
+        for board in workspace.recent {
+            let key=LibraryEntry.board(workspace.placementKey(board.id))
+            result[key] = .step(root:DesignStudio.Bridge.storageLocation,board:board.id,updated:board.updated)
+        }
+        return result
     }
 
     private var cadDates: [String:TimeInterval] {
@@ -2069,7 +2093,7 @@ struct ReviewWindow: View {
                         openSyncReview=true
                         workspace.showSharing = true
                     },
-                    activity:workspace.page == .assembly ? workspace.placementUpdates(workspace.assemblyID ?? "") : conversationActivity, cadDates:cadDates,
+                    activity:workspace.page == .assembly ? workspace.placementUpdates(workspace.assemblyID ?? "") : conversationActivity, cadDates:cadDates,previews:railPreviews,
                     environment:hasElements,hasComponents:listRun != nil || (workspace.page == .assembly && hasAssemblyChat),
                     hasOptions:chatWorkspace && workflow.key == chat.history.key && workflow.document.review != nil,
                     canChange:canSwitchProject,open:openThread,remove:{requestFiles("delete",$0)},

@@ -4,9 +4,9 @@
 
 **Describe a design, change it on the model, and get a file you can make.** Outpace is a Mac app for working on mechanical parts and assemblies in conversation. The chat and the 3D view share a project, so you can point to a feature, ask for a change and inspect the next version.
 
-**[Download Outpace for Mac ↓](https://github.com/lrspeiser/outpace/releases/download/mac-v0.19.117/Outpace.zip)** · **0.19.117** · Apple silicon · macOS 14 or later
+**[Download Outpace for Mac ↓](https://github.com/lrspeiser/outpace/releases/download/mac-v0.19.118/Outpace.zip)** · **0.19.118** · Apple silicon · macOS 14 or later
 
-[Release notes](https://github.com/lrspeiser/outpace/releases/tag/mac-v0.19.117) · [SHA-256](https://github.com/lrspeiser/outpace/releases/download/mac-v0.19.117/Outpace.zip.sha256) · Apple notarized · 164 MiB
+[Release notes](https://github.com/lrspeiser/outpace/releases/tag/mac-v0.19.118) · [SHA-256](https://github.com/lrspeiser/outpace/releases/download/mac-v0.19.118/Outpace.zip.sha256) · Apple notarized · 164 MiB
 
 [Watch the tutorial](#watch-the-tutorial) · [Connect your agent](docs/connect-agent.md) · [Try a sample design](examples/sensor-fixture.mccad) · [Browse the examples](EXAMPLES.md) · [Build from source](#run-the-engine-from-source)
 

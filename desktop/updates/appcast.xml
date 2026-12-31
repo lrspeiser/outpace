@@ -6,16 +6,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <link>https://github.com/lrspeiser/outpace/releases</link>
     <sparkle:bundleIdentifier>com.mccad.desktop</sparkle:bundleIdentifier>
     <item>
-      <title>Outpace 0.19.117</title>
-      <link>https://github.com/lrspeiser/outpace/releases/tag/mac-v0.19.117</link>
-      <pubDate>Thu, 31 Dec 2026 01:36:47 GMT</pubDate>
-      <sparkle:version>138</sparkle:version>
-      <sparkle:shortVersionString>0.19.117</sparkle:shortVersionString>
+      <title>Outpace 0.19.118</title>
+      <link>https://github.com/lrspeiser/outpace/releases/tag/mac-v0.19.118</link>
+      <pubDate>Thu, 31 Dec 2026 16:34:02 GMT</pubDate>
+      <sparkle:version>139</sparkle:version>
+      <sparkle:shortVersionString>0.19.118</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/lrspeiser/outpace/releases/download/mac-v0.19.117/Outpace.zip" length="171482300" type="application/octet-stream" sparkle:edSignature="+SPxjmlkkA1157KlmTVu/8DABKndQZw70RKq0ZOEXStvMQ6+GVa99zZfb7gMaThTsP8LEawxeZbVOHju1ngiAQ=="></enclosure>
+      <enclosure url="https://github.com/lrspeiser/outpace/releases/download/mac-v0.19.118/Outpace.zip" length="171500769" type="application/octet-stream" sparkle:edSignature="z0GZV+UWapw1bR01krO3BKrrCGoNgxaf1ULrcE9eWGThuCxLCLM+XUxCDC5MuLg7t9Ra2kbjmE9jhezEcWcqCg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: dvDLl5261/20+eNFWoub60Lu8nC16pNBl2laSt33rHBTKbK8wc3wsVOnbNV+3CXypca+D6/yIaZGNQiiMFN7Aw==
+edSignature: jKWtIaMech+hRR9IXE7gtuvE70Kq+Tgm8bRbvhL/6kEiIeQPkMu3jkj4gG5HCFfnb4Nnr48JmsnIklAy0ElTAw==
 length: 1250
 -->

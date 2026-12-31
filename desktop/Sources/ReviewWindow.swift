@@ -1496,6 +1496,15 @@ struct ReviewWindow: View {
         // A closed project can sync while another project, the library or an assembly
         // is visible. Do not replace the frontmost editor or its unsent draft.
         githubProjects.check(key:chat.noSelection ? nil : key) {
+            let folder = DesignStudio.Bridge.storageLocation.appendingPathComponent("boards")
+            for dir in (try? FileManager.default.contentsOfDirectory(at:folder, includingPropertiesForKeys:nil)) ?? [] {
+                let id = dir.lastPathComponent
+                guard !workspace.recent.contains(where:{$0.id==id}),
+                      let data = try? Data(contentsOf:dir.appendingPathComponent("state.json")),
+                      let info = try? JSONSerialization.jsonObject(with:data) as? JSONObject,
+                      let title = info["title"] as? String else {continue}
+                workspace.recent.append(AssemblyLink(id:id,title:title,updated:info["updated_at"] as? Double ?? 0))
+            }
             state.refresh(followResults:false)
             chat.refreshLibrary()
         }

@@ -40,11 +40,24 @@ def save(path, data):
 def remember(doc):
     doc["updated"] = time.time()
     key = ProjectChatLocation(project=doc["project"], branch=doc.get("branch", "main"))
-    save(conversation_folder() / key.project / f"{key.branch}.json", doc)
+    import fcntl
+
+    path = conversation_folder() / key.project / f"{key.branch}.json"
+    desktop = conversation_folder().parent
+    desktop.mkdir(parents=True, exist_ok=True)
+    with (desktop / ".conversation.lock").open("ab") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if path.exists() and json.loads(path.read_bytes()).get("sharedGeneration") != doc.get(
+            "sharedGeneration"
+        ):
+            raise ValueError("A newer version arrived. Reopen this project before saving.")
+        save(path, doc)
 
 
 def message(doc, text, role="assistant", topic="design", **kw):
-    doc["messages"].append(dict(role=role, text=text, topic=topic, recorded_at=time.time(), **kw))
+    doc["messages"].append(
+        dict(role=role, text=text, topic=topic, recorded_at=time.time(), chatID=uuid4().hex, **kw)
+    )
 
 
 # Only recognize authentication failures reported by the provider itself. In
@@ -630,6 +643,17 @@ def handle(args, notify=chunk):
         return asyncio.run(tools(args))
     if op == "signIn":
         return sign_in(notify)
+    if op == "librarySettings":
+        from .sharing.library import configure, settings
+
+        uid = args["account_id"]
+        if type(uid) is not int or uid <= 0:
+            raise ValueError("Choose a connected account")
+        if "enabled" in args:
+            if args.get("confirm") is not True or type(args["enabled"]) is not bool:
+                raise ValueError("Confirm library settings")
+            return configure(uid, args["enabled"])
+        return {"enabled": settings(uid).get("enabled", False)}
     if op == "subscriptions":
         from .sharing.service import listed
 
@@ -997,6 +1021,10 @@ def handle(args, notify=chunk):
         _, manifest = bundle(item["id"])
         if manifest.get("branch", "main") != key.branch or manifest.get("project") != p:
             raise ValueError("This preview belongs to a different project or branch.")
+        if item.get("desktopPreview"):
+            from .design_review import local_handle
+
+            item["preview"] = local_handle(item["id"])
         if "turn" in item or (doc.get("optionsTurn") and not item.get("preview")):
             conversation(
                 doc,
@@ -1330,6 +1358,33 @@ class DesktopSession:
 
         self.preference = outputs() / "desktop" / "agent-choice.json"
         self.provider = None
+        self.sync_task = None
+        self.next_sync = 0
+
+    def background_sync(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        from .sharing.library import settings, tick
+        from .sharing.network import GrottoRequest, grotto_project
+        from .windows_workbench import sync_saved
+
+        if self.sync_task is not None:
+            if not self.sync_task.done():
+                return []
+            prior, self.sync_task = self.sync_task, None
+            return prior.result()
+        if time.monotonic() < self.next_sync:
+            return []
+        account = grotto_project(GrottoRequest(action="account"))
+        if account["state"] != "signed_in":
+            return []
+        uid = account["id"]
+        auto = settings(uid).get("enabled")
+        self.next_sync = time.monotonic() + (15 if auto else 90)
+        worker = ThreadPoolExecutor(max_workers=1)
+        self.sync_task = worker.submit(tick, uid) if auto else worker.submit(sync_saved)
+        worker.shutdown(wait=False)
+        return []
 
     def connect(self, name, login, notify):
         from .desktop_connection import verify
@@ -1425,6 +1480,10 @@ class DesktopSession:
             action == "chat" and args.get("provider") not in (self.provider, "demo")
         ):
             raise ConnectionRequired("Check your AI connection before continuing.")
+        if action == "syncSaved":
+            return self.background_sync()
+        if action == "librarySettings" and "enabled" in args:
+            self.next_sync = 0
         result = handle(args, notify)
         if (
             action == "chat"

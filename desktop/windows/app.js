@@ -87,17 +87,19 @@ function table(p, rows) {
 function rpc(action, args = {}) {
   if (
     request &&
-    ['selection', 'handoff', 'commands', 'ack', 'subscriptions'].includes(request.action)
+    ['selection', 'handoff', 'commands', 'ack', 'subscriptions', 'syncSaved'].includes(
+      request.action,
+    )
   ) {
     return wait(40).then(() => rpc(action, args));
   }
   if (request) throw Error('Wait for the current operation to finish.');
-  if (!['handoff', 'selection', 'commands', 'ack', 'subscriptions'].includes(action)) {
+  if (!['handoff', 'selection', 'commands', 'ack', 'subscriptions', 'syncSaved'].includes(action)) {
     document.body.classList.add('busy');
     $('stop').hidden = false;
     if (!locked()) working(action);
   }
-  if (!['handoff', 'selection', 'commands', 'ack', 'subscriptions'].includes(action))
+  if (!['handoff', 'selection', 'commands', 'ack', 'subscriptions', 'syncSaved'].includes(action))
     status(
       action === 'signIn'
         ? 'Opening ChatGPT sign-in…'
@@ -180,8 +182,13 @@ bridge.addEventListener('message', ({ data }) => {
   request = null;
   document.body.classList.remove('busy');
   $('stop').hidden = true;
-  if (!['handoff', 'selection', 'commands', 'ack', 'subscriptions'].includes(job.action)) finish();
-  if (!['handoff', 'selection', 'commands', 'ack', 'subscriptions'].includes(job.action))
+  if (
+    !['handoff', 'selection', 'commands', 'ack', 'subscriptions', 'syncSaved'].includes(job.action)
+  )
+    finish();
+  if (
+    !['handoff', 'selection', 'commands', 'ack', 'subscriptions', 'syncSaved'].includes(job.action)
+  )
     status(data.cancelled ? 'Cancelled' : 'Ready');
   if (job.action === 'chat' && data.error) messages();
   if (data.error)
@@ -427,6 +434,26 @@ async function sharePanel() {
   el(r, 'b', 'GitHub · ' + state.login);
   btn(r, 'Disconnect GitHub', async () => {
     await github('sign_out', true);
+    await sharePanel();
+  });
+  const config = await rpc('librarySettings', { account_id: state.id });
+  const setting = row(p);
+  const allProjects = el(setting, 'input');
+  allProjects.type = 'checkbox';
+  allProjects.id = 'library-sync';
+  allProjects.checked = config.enabled;
+  el(setting, 'label', 'Sync all my projects across Mac and Windows').htmlFor = allProjects.id;
+  el(
+    p,
+    'p',
+    'Include existing and new designs, sent chats, previews, CAD and imported STEP assemblies. Automatically approve your other devices signed in to this GitHub account. Trash, unsent drafts and reference uploads stay local. Turning this off keeps existing links.',
+  );
+  allProjects.onchange = run(async () => {
+    await rpc('librarySettings', {
+      account_id: state.id,
+      enabled: allProjects.checked,
+      confirm: true,
+    });
     await sharePanel();
   });
   const local = (await sharing('list')).projects;
@@ -2278,13 +2305,10 @@ async function syncSaved() {
     request ||
     locked() ||
     ($('modal').open && $('caption').textContent !== 'Projects') ||
-    (doc && page !== 'Model') ||
     $('prompt').value ||
     strokes.length
   )
     return;
-  const links = await rpc('subscriptions');
-  if (!links.some((item) => item.auto_sync && item.state === 'synced') || request) return;
   const changes = await rpc('syncSaved');
   if (
     $('modal').open &&
@@ -2297,9 +2321,13 @@ async function syncSaved() {
       (item) =>
         item.state === 'received' && item.project === doc?.project && item.branch === doc.branch,
     )
-  )
-    await open('open', { project: doc.project });
-  if (changes.length) status(changes.map((item) => item.project + ' · ' + item.state).join('   '));
+  ) {
+    const previous = page;
+    await open('open', { project: doc.project, branch: doc.branch });
+    if (previous !== 'Model') await show(previous);
+  }
+  if (changes.length)
+    status(changes.map((item) => item.project + ' · ' + (item.message || item.state)).join('   '));
 }
 async function handoff() {
   if (
@@ -2574,7 +2602,9 @@ function bind() {
     if (
       e.key === 'Escape' &&
       request &&
-      !['handoff', 'selection', 'commands', 'ack', 'subscriptions'].includes(request.action)
+      !['handoff', 'selection', 'commands', 'ack', 'subscriptions', 'syncSaved'].includes(
+        request.action,
+      )
     ) {
       e.preventDefault();
       cancel();
@@ -2948,7 +2978,7 @@ async function smoke() {
 bind();
 if (window.OUTPACE_TEST) smoke();
 else {
-  setInterval(() => syncSaved().catch((e) => status(e.message)), 90000);
+  setInterval(() => syncSaved().catch((e) => status(e.message)), 5000);
   setInterval(() => handoff().catch((e) => status(e.message)), 3500);
   setInterval(() => publishSelection().catch((e) => status(e.message)), 10000);
   run(start)();

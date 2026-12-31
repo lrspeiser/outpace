@@ -66,6 +66,7 @@ struct ProjectSharing: View {
     @State private var session = JSONObject()
     @State private var live = JSONObject()
     @State private var available = [JSONObject]()
+    @State private var syncAll = false
     @State private var ownSync = true
     @State private var trustOwn = false
     @State private var comparison = JSONObject()
@@ -201,6 +202,18 @@ struct ProjectSharing: View {
 
     @ViewBuilder private var joinPanel: some View {
         if let id = session["id"] as? Int {
+            Toggle("Sync all my projects across Mac and Windows",isOn:Binding(get:{syncAll},set:{ value in
+                busy = "Updating project sync…"
+                Task {
+                    defer { busy = "" }
+                    do {
+                        _ = try await ShareCommand.call(["action":"library_configure","account_id":id,"enabled":value,"confirm":true])
+                        syncAll = value
+                    } catch { failed = true; message = error.localizedDescription }
+                }
+            })).toggleStyle(.switch)
+            Text("Include existing and new designs, saved chats, CAD, previews and imported STEP assemblies. Automatically approve your other devices signed in to this GitHub account. Excludes Trash, unsent drafts and reference uploads. Turning this off keeps existing links.").font(.caption).foregroundStyle(.secondary)
+            if !syncAll {
             Toggle("Sync new projects privately",isOn:Binding(get:{ownSync},set:{ value in
                 ownSync = value
                 GitHubProjects.configure(id,enabled:value)
@@ -209,6 +222,7 @@ struct ProjectSharing: View {
             Text(ownSync ? "Your first message starts a private GitHub project. Sent chats, previews and CAD sync while Outpace is running, even after you close the project." : "New designs stay here. Open Share project to connect one later.")
                 .font(.callout).foregroundStyle(.secondary)
             Text("Existing links keep their settings. Unsent drafts, sign-ins and original uploads stay local by default.").font(.caption).foregroundStyle(.secondary)
+            }
         }
         if !invites.isEmpty { Text("Invitations").font(.headline) }
         ForEach(invites.indices,id:\.self) { idx in
@@ -241,12 +255,12 @@ struct ProjectSharing: View {
             }
         }
         DisclosureGroup("Advanced") {
-            if let id = session["id"] as? Int, ownSync {
-                Toggle("Trust my other Macs automatically",isOn:Binding(get:{trustOwn},set:{ value in
+            if let id = session["id"] as? Int, ownSync, !syncAll {
+                Toggle("Trust my other devices automatically",isOn:Binding(get:{trustOwn},set:{ value in
                     trustOwn = value
                     UserDefaults.standard.set(value,forKey:GitHubProjects.preference(id) + ".trustOwnDevices")
                 }))
-                Text("Skip device review for requests from your GitHub account, including pending ones. Anyone who signs in as you could receive your projects. Leave off to approve each Mac yourself.").font(.caption)
+                Text("Skip device review for requests from your GitHub account, including pending ones. Anyone who signs in as you could receive your projects. Leave off to approve each device yourself.").font(.caption)
             }
             Text("If a project is missing, enter its private repository name or refresh the list.").font(.caption)
             HStack {
@@ -304,7 +318,7 @@ struct ProjectSharing: View {
         } else if !details.isEmpty {
             Text("Waiting for approval").font(.headline)
             Text(details["owner_login"] as? String == details["login"] as? String
-                ? "Open Outpace on the original Mac. In Share project, compare the fingerprints and choose Approve Mac."
+                ? "Open Outpace on the original Mac. In Share project, compare the fingerprints and choose Approve device."
                 : "Ask the project owner to approve this Mac in Share project.")
             Text(match?["auto_sync"] as? Bool == true ? "The design will download after approval. You can close this window." : "After approval, choose Sync now.")
             DisclosureGroup("Verify device fingerprints") {
@@ -438,7 +452,7 @@ struct ProjectSharing: View {
             if let login = requests[idx]["login"] as? String, let fp = requests[idx]["device"] as? String {
                 Text("Request from @\(login)").bold()
                 Text(fp).font(.system(.caption,design:.monospaced))
-                Button("Approve Mac") { ask("Did you verify this fingerprint with @\(login)?\n\(fp)","approve",["device":fp]) }
+                Button("Approve device") { ask("Did you verify this fingerprint with @\(login)?\n\(fp)","approve",["device":fp]) }
             }
         }
     }
@@ -616,6 +630,7 @@ extension ProjectSharing {
                 account=(info["login"] as? String).map { "@" + $0 } ?? ""
                 if signedIn {
                     launchBrowser=false
+                    syncAll = (info["id"] as? Int).map { GitHubProjects.wholeLibrary($0) } ?? false
                     ownSync = (info["id"] as? Int).map { GitHubProjects.enabled($0) } ?? false
                     trustOwn = (info["id"] as? Int).map { GitHubProjects.trusted($0) } ?? false
                     perform("list")

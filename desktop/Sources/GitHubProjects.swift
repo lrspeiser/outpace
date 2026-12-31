@@ -70,6 +70,13 @@ import SwiftUI
     private var awaiting = Set<String>()
 
     static func preference(_ id: Int) -> String { "Outpace.github.projects.\(id)" }
+    static func wholeLibrary(_ id: Int) -> Bool {
+        let url = AppPaths.workspace.appendingPathComponent("desktop/library-sync-\(id).json")
+        guard let data = try? Data(contentsOf:url),
+              let prefs = try? JSONSerialization.jsonObject(with:data) as? JSONObject else { return false }
+        return prefs["enabled"] as? Bool == true
+    }
+
     static func enabled(_ id: Int) -> Bool {
         (UserDefaults.standard.object(forKey:preference(id)) as? Bool) ?? true
     }
@@ -189,6 +196,22 @@ import SwiftUI
                 let names = Set(saved.compactMap { $0["repo"] as? String })
                 awaiting.formIntersection(names)
                 errors = errors.filter { !$0.key.contains("/") || names.contains($0.key) }
+                if Self.wholeLibrary(id) {
+                    var request: JSONObject = ["action":"library_sync","account_id":id]
+                    if let key {request["active"]=key.project}
+                    let result = try await ShareCommand.call(request)
+                    guard Self.sessionID()==id else {return}
+                    let changes = result["changes"] as? [JSONObject] ?? []
+                    if changes.contains(where:{ ["received","conflict"].contains($0["state"] as? String ?? "") }) {
+                        changed()
+                    }
+                    problem = changes.compactMap { $0["message"] as? String }.first ?? ""
+                    if !problem.isEmpty { label = "Review sync" }
+                    else if saved.contains(where:{$0["state"] as? String == "conflict"}) {label = "Review competing edits"}
+                    else if saved.contains(where:{$0["state"] as? String == "pending"}) {label = "Waiting for approval"}
+                    else { label = "GitHub projects" }
+                    return
+                }
                 if Self.enabled(id), let project = candidate(id,saved:all) {
                     label = "Saving privately…"; saving = true
                     do {

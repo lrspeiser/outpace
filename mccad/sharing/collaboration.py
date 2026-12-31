@@ -24,6 +24,7 @@ from ..design_workflow import (
 from ..project_archive import read_archive, write_archive
 from ..project_chat import conversation_folder
 from ..revisions import Read, checked, ledger, set_head, write_record
+from . import placements as boards
 from .github import LOGIN, Changed
 from .snapshot import Diverged, tip_or_none
 
@@ -73,7 +74,7 @@ PERSONAL = {
     "parallelDesign",
     "lastTopic",
 }
-FLOW = set(empty(WorkflowProject(project="example"))) | {"steps"}
+FLOW = set(empty(WorkflowProject(project="example"))) | {"steps", "make_guides", "material_reviews"}
 MAX_PROJECTS = 100
 
 
@@ -123,6 +124,27 @@ def chat_document(data):
             row["sketch"] = drawing[:33] + "0" * 64
         if "chatID" in row and not RUN.fullmatch(row["chatID"]):
             raise ValueError("Invalid message ID")
+    # Windows used to store the generating turn on each option, while Mac
+    # expects a single optionsTurn. Keep local preview capabilities off the wire.
+    turns = set()
+    for option in doc["options"]:
+        if originating := option.pop("turn", None):
+            if not RUN.fullmatch(originating):
+                raise ValueError("Invalid saved option turn")
+            turns.add(originating)
+        if option.pop("preview", None):
+            option["desktopPreview"] = True
+            option.setdefault("issues", [])
+            turns.add(option["id"])
+    if turns:
+        if len(turns) == 1:
+            doc["optionsTurn"] = next(iter(turns))
+        else:
+            doc["optionsTurn"] = sha(
+                encode([doc["project"], sorted(turns), [o["id"] for o in doc["options"]]])
+            )[:32]
+    if data.get("run") and not doc.get("viewedRun"):
+        doc["viewedRun"] = data["run"]
     for t in ("turn", "optionsTurn", "viewedRun"):
         if t in doc and not RUN.fullmatch(doc[t]):
             raise ValueError("Invalid shared preview identifier")
@@ -220,6 +242,8 @@ def restore_receipts(project, branch, records, undo):
 
 
 def capture(project, branch, include):
+    if branch == "main" and boards.available(project):
+        return boards.capture(project)
     ids = tree(project, branch)
     if len(ids) > MAX_PROJECTS:
         raise ValueError("Too many linked designs in this project")
@@ -285,6 +309,11 @@ def capture(project, branch, include):
         if manifest["run"] != run:
             raise ValueError("Preview ID changed")
         doc["runs"][run] = sha(raw)
+        for option in (doc["chat"] or {}).get("options", []):
+            if option["id"] == run and option.get("desktopPreview"):
+                option["mass_g"] = manifest["mass_g"]
+                option["issues"] = manifest.get("issues", [])
+
     return {
         "format": FORMAT,
         "project": project,
@@ -503,6 +532,10 @@ def export(project, branch, include, *, author=None):
 
         add("project.json", encode(bundle))
         for key, doc in bundle["designs"].items():
+            if placement := doc.get("placement"):
+                asset(
+                    boards.studio_file("imports/" + placement["source"] + ".step"), placement["sha"]
+                )
             for ident, (ink, view) in doc["sketches"].items():
                 folder = Path("desktop/sketches") / ident
                 asset(local(folder / "ink.json"), ink)
@@ -544,7 +577,7 @@ def inspect(data, expected_marker):
     branch = bundle["branch"]
     docs = bundle["designs"]
     if (
-        bundle["format"] != FORMAT
+        bundle["format"] not in (FORMAT, boards.FORMAT)
         or type(bundle["include"]) is not bool
         or root not in docs
         or len(docs) > MAX_PROJECTS
@@ -553,6 +586,19 @@ def inspect(data, expected_marker):
         raise ValueError("Project contents do not match the signed snapshot")
     for key, doc in docs.items():
         WorkflowProject(project=key, branch=branch)
+        if bundle["format"] == boards.FORMAT:
+            if (
+                len(docs) != 1
+                or branch != "main"
+                or bundle["include"]
+                or doc["revision"]
+                or doc["runs"]
+                or not doc["chat"]
+            ):
+                raise ValueError("Invalid STEP project scope")
+            boards.check(doc["placement"])
+        elif "placement" in doc:
+            raise ValueError("Unexpected placement in a CAD project")
         flow = doc["workflow"]
         if (
             set(flow) - FLOW
@@ -809,6 +855,13 @@ def apply(
         raise Changed("This design is already linked")
     if any(hidden(key, branch) for key in bundle["designs"]):
         raise Changed("Restore the local project from Trash before syncing")
+    if bundle["format"] == boards.FORMAT:
+        if fork:
+            return keep_copy(data, bundle, expected_marker, "incoming")
+        if preserve_local or merged_messages:
+            raise Changed("Review simultaneous STEP edits on both devices")
+        boards.apply(data, bundle, expected_marker, expected, destination, reader)
+        return root, branch, None, expected_marker, include
     with TemporaryDirectory(dir=outputs()) as tmp, ExitStack() as undo:
         temp = Path(tmp)
         placements, rows = stage(data, bundle, temp)

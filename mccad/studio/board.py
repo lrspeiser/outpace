@@ -233,6 +233,9 @@ def snapshot(s):
 
 def load_view(s):
     directory = source_cache(s["source"])
+    # A synced placement arrives with the original STEP, without machine-specific caches.
+    if not (directory / "geometry.bin").is_file() or not (directory / "index.json").is_file():
+        prepare(s["source"])
     idx = index_at(str(directory), s["sha"])
     return snapshot(s) | {"items": idx["items"], "mesh": meshes(s["source"], idx)}
 
@@ -249,10 +252,16 @@ def handle(thread, cmd):
                 state = load(path)
                 key = state["source"], state["sha"]
                 directory = source_cache(state["source"])
-                if not (directory / "geometry.bin").is_file():
-                    continue
                 if key not in counts:
-                    counts[key] = len(index_at(str(directory), state["sha"])["items"])
+                    if (directory / "geometry.bin").is_file() and (
+                        directory / "index.json"
+                    ).is_file():
+                        counts[key] = len(index_at(str(directory), state["sha"])["items"])
+                    elif state["source"] not in {"kitbot", "sample"}:
+                        # Defer loading the source until the user opens this project.
+                        counts[key] = 0
+                    else:
+                        continue
                 boards.append([path.parent.name, state["title"]])
                 stamps[path.parent.name] = state.get("updated_at", path.stat().st_mtime)
                 if counts[key] > 1:

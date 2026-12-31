@@ -1,0 +1,154 @@
+"""The desktop library must be portable without publishing drafts or joining strangers."""
+
+import json
+
+import pytest
+
+from grotto_sdk.crypto import save, sha
+from mccad.sharing import collaboration, library, network, placements
+from mccad.sharing.github import Changed
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    def select(name):
+        path = tmp_path / name
+        path.mkdir(exist_ok=True)
+        monkeypatch.setenv("MCCAD_OUT", str(path))
+        monkeypatch.setenv("MCCAD_STUDIO_DIR", str(path / "studio"))
+        return path
+
+    select("first")
+    return select
+
+
+def test_backfill_and_new_projects(home):
+    def chat(name, **extra):
+        save(
+            library.conversation_folder() / name / "main.json",
+            {"project": name, "messages": [{"role": "user", "text": "Design a stand"}], **extra},
+        )
+
+    chat("older")
+    chat("draft", messages=[])
+    chat("child", designLink={"parent": "older"})
+    chat("busy", pending=True)
+    chat("hidden")
+    save(library.outputs() / "desktop/file-trash.json", {"entries": [{"id": "design/hidden/main"}]})
+    assert library.candidates([], {}) == ["older"]
+    chat("newer")
+    assert library.candidates([{"project": "older"}], {}) == ["newer"]
+    library.exclude({"uid": 7, "project": "newer", "repo": "me/outpace-0000000000000000"})
+    assert library.candidates([], library.settings(7)) == ["older"]
+    assert library.auto_name(7, "older") != library.auto_name(8, "older")
+
+
+def test_library_is_account_scoped_and_approves_only_same_user(home, monkeypatch):
+    calls = []
+
+    def account(req):
+        if req.action == "account":
+            return {"state": "signed_in", "id": 7}
+        return {
+            "projects": [
+                {"repo": "me/outpace-0000000000000000", "owner_id": 7},
+                {"repo": "other/outpace-1111111111111111", "owner_id": 9},
+            ]
+        }
+
+    def share(req):
+        calls.append((req.action, req.repo, req.device))
+        if req.action == "status":
+            return {
+                "administrator": True,
+                "requests": [
+                    {"github_id": 9, "device": "a" * 64},
+                    {"github_id": 7, "device": "b" * 64},
+                ],
+            }
+        return {"state": "current"}
+
+    monkeypatch.setattr(network, "grotto_project", account)
+    monkeypatch.setattr(library, "project_share", share)
+    owner = "me/outpace-2222222222222222"
+    monkeypatch.setattr(
+        library,
+        "bindings",
+        lambda: [
+            {
+                "uid": 7,
+                "state": "synced",
+                "repo": owner,
+                "device": "here",
+                "owner_device": "here",
+                "auto_sync": True,
+                "project": "stand",
+            }
+        ],
+    )
+    assert library.tick(7) == [] and not calls
+    with pytest.raises(ValueError):
+        library.configure(8, True)
+    library.configure(7, True)
+    assert library.tick(7) == []
+    assert [r for a, r, d in calls if a == "join"] == ["me/outpace-0000000000000000"]
+    assert [d for a, r, d in calls if a == "approve"] == ["b" * 64]
+    assert ("sync", owner, None) in calls
+
+
+def test_legacy_windows_preview_turn():
+    doc = collaboration.chat_document(
+        {
+            "project": "stand",
+            "messages": [],
+            "run": "d" * 32,
+            "options": [{"id": "a" * 32, "revision": "f" * 64, "turn": "c" * 32}],
+        }
+    )
+    assert doc["optionsTurn"] == "c" * 32 and doc["viewedRun"] == "d" * 32
+    assert "turn" not in doc["options"][0]
+
+
+def test_placement_roundtrip_and_local_divergence(home):
+    key = "board_123"
+    raw = b"STEP data"
+    src = "a" * 32
+    save(
+        placements.studio_file(f"boards/{key}/state.json"),
+        {
+            "source": src,
+            "sha": sha(raw),
+            "title": "Cart",
+            "revision": 3,
+            "offsets": {"1": [1, 2, 3]},
+            "history": [],
+            "updated_at": 42,
+            "job": {"status": "done"},
+            "wires": [{"id": "wire"}],
+        },
+    )
+    source = placements.studio_file(f"imports/{src}.step")
+    source.parent.mkdir(parents=True)
+    source.write_bytes(raw)
+    save(
+        placements.chat_file(key),
+        {
+            "project": placements.chat_id(key),
+            "messages": [{"role": "user", "text": "Fit the wheel"}],
+        },
+    )
+    data, _, stamp = collaboration.export(key, "main", False)
+    home("second")
+    collaboration.apply(data, None, None, expected_marker=stamp)
+    assert placements.studio_file(f"imports/{src}.step").read_bytes() == raw
+    path = placements.studio_file(f"boards/{key}/state.json")
+    state = json.loads(path.read_bytes())
+    assert state["job"] is None and state["wires"] == [{"id": "wire"}]
+    assert (
+        json.loads(placements.chat_file(key).read_bytes())["messages"][0]["text"] == "Fit the wheel"
+    )
+    assert collaboration.current(key, "main", False)[1] == stamp
+    save(path, state | {"revision": 4})
+    with pytest.raises(Changed):
+        collaboration.apply(data, (key, "main", False), stamp, expected_marker=stamp)
+    assert json.loads(path.read_bytes())["revision"] == 4

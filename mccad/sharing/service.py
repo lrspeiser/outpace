@@ -58,6 +58,7 @@ class SharingRequest(Strict):
     remote_marker: Sha | None = None
     enabled: bool | None = None
     auto_sync: bool = False
+    library_create: bool = False
     include_attachments: bool = False
     confirm: bool = False
     transport: Literal["auto", "github", "wireguard"] = "auto"
@@ -168,9 +169,12 @@ def listed():
 
 
 def hidden(project, branch):
+    from .placements import chat_id
+
     file = outputs() / "desktop/file-trash.json"
     return file.exists() and any(
-        i["id"] == f"design/{project}/{branch}" for i in json.loads(file.read_bytes())["entries"]
+        i["id"] in (f"design/{project}/{branch}", f"step/{chat_id(project)}")
+        for i in json.loads(file.read_bytes())["entries"]
     )
 
 
@@ -638,7 +642,7 @@ class ProjectSync:
         if self.codec is collaboration:
             incoming = collaboration.inspect(plain, self.header["marker"])
             fingerprints = collaboration.design_markers(incoming)
-            if fork:
+            if fork and incoming["format"] == collaboration.FORMAT:
                 base = self.local.get("design_markers")
                 ours = collaboration.capture(*destination)
                 if collaboration.marker(ours) != expected:
@@ -792,6 +796,9 @@ def disconnect(repo):
     folder = workspace()
     path = folder / (filename + ".json")
     if path.exists():
+        from .library import exclude
+
+        exclude(json.loads(path.read_bytes()))
         path.unlink()
     path.with_suffix(".snapshot").unlink(missing_ok=True)
     return {"state": "disconnected", "repo": repo}
@@ -834,7 +841,15 @@ def execute(request, git):
             1
         ] != request.revision:
             raise Changed("The active revision changed. Review it before sharing.")
-        repo = git.create("outpace-" + secrets.token_hex(8))
+        if request.library_create:
+            from .library import auto_name
+
+            if not request.account_id or request.scope != "workspace" or request.branch != "main":
+                raise ValueError("Choose a saved project on the signed-in account")
+            name = auto_name(user["id"], request.project)
+        else:
+            name = "outpace-" + secrets.token_hex(8)
+        repo = git.create(name)
         return ProjectSync(git, user, repo).create(request, exported)
     if request.action == "join" and request.invitation:
         git.repo = request.repo

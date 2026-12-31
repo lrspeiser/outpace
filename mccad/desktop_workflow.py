@@ -61,6 +61,22 @@ def main():
         from .sharing.network import GrottoRequest, grotto_project
 
         result = grotto_project(GrottoRequest.model_validate(request["grotto"]))
+    elif action == "sharing" and request["sharing"]["action"] in (
+        "library_configure",
+        "library_sync",
+    ):
+        from .sharing.library import configure, tick
+
+        operation = request["sharing"]
+        uid = operation["account_id"]
+        if type(uid) is not int or uid <= 0:
+            raise ValueError("Choose a connected GitHub account")
+        if operation["action"] == "library_configure":
+            if operation.get("confirm") is not True or type(operation.get("enabled")) is not bool:
+                raise ValueError("Confirm library settings")
+            result = configure(uid, operation["enabled"])
+        else:
+            result = {"changes": tick(uid, operation.get("active"))}
     elif action == "sharing":
         from .sharing.service import SharingRequest, project_share
 

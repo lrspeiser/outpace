@@ -754,3 +754,65 @@ iframe {
   height: 48px;
   border-radius: 5px;
 }
+.feature {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+.feature b {
+  background: #b8390e;
+  color: white;
+  border-radius: 50%;
+  width: 1.7em;
+  line-height: 1.7;
+  text-align: center;
+}
+#version {
+  padding: 2px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--accent);
+}
+.comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  gap: 14px;
+}
+.workflow {
+  background: #1b2934;
+  border: 1px solid #304451;
+  border-radius: 10px;
+  min-width: 0;
+  overflow: auto;
+  padding: 16px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.workflow h3 {
+  margin-top: 0;
+}
+.workflow h4 {
+  margin: 14px 0 6px;
+}
+.workflow ul {
+  padding-left: 20px;
+  margin: 6px 0;
+}
+.workflow small {
+  display: block;
+  margin-top: 6px;
+  color: #bbccd6;
+}
+.optionDrawing {
+  display: block;
+  width: 100%;
+  border-radius: 7px;
+}
+#panel details {
+  max-width: 100%;
+  overflow: auto;
+}
+#panel select {
+  max-width: 100%;
+}

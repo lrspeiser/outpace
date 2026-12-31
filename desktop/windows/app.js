@@ -1,3 +1,4 @@
+import { workflows } from './workflows.js';
 import { guideDrawings } from './guide.js';
 import { viewer } from './view.js';
 const $ = (id) => document.getElementById(id),
@@ -648,6 +649,9 @@ function handoffPanel() {
     'accent',
   );
 }
+$('version').textContent =
+  window.OUTPACE_VERSION?.replace(/^.*-preview\./, 'Preview ') || 'Updates';
+$('version').onclick = run(() => updatePanel('check'));
 async function updatePanel(mode = 'state') {
   const q = modal('Outpace updates');
   el(
@@ -682,6 +686,7 @@ async function updatePanel(mode = 'state') {
       'p',
       'Version ' + info.pending + ' is ready. Save your work and close Outpace to install it.',
     );
+    btn(row(q), 'Install and restart', () => rpc('restart'), 'accent');
     btn(row(q), 'Cancel installation and notify me instead', () => updatePanel('cancel'));
   } else if (info.sha256) {
     el(q, 'p', 'Version ' + info.latest + ' · ' + Math.ceil(info.size / 1048576) + ' MiB');
@@ -865,6 +870,11 @@ function messages() {
     const legacy = m.role === 'assistant' ? m.text.indexOf('\nError executing tool ') : -1;
     el(p, 'div', legacy > 0 ? m.text.slice(0, legacy) : m.text, 'message ' + m.role);
     if (legacy > 0) details(p, 'Some tool attempts failed · View details', m.text.slice(legacy));
+    if (m.fabricationRun)
+      btn(p, 'Open prepared files', async () => {
+        await open('view', { run: m.fabricationRun });
+        await show('Files');
+      });
     if (m.guideRun)
       btn(p, 'Open build guide', async () => {
         await open('view', { run: m.guideRun });
@@ -1043,6 +1053,7 @@ function model() {
   else if (doc.view?.source?.kind === 'example')
     btn(p, 'Edit assembly', () => open('assembly', { run: doc.run }), 'accent');
   else btn(p, doc.revision ? 'Edit design' : 'Create solid', () => show('Edit'), 'accent');
+  if (doc.run && !doc.board) btn(p, 'Assembly guide', () => show('Make'));
   if (doc.view) btn(p, 'Export…', () => show('Files'));
 }
 async function placement() {
@@ -1514,24 +1525,43 @@ async function inventory(p) {
     });
   }
 }
-async function purchasing(p, refresh = false) {
-  const result = await rpc('parts', { run: doc.run, refresh });
-  p.replaceChildren();
-  btn(row(p), 'Refresh supplier prices', () => purchasing(p, true));
-  btn(row(p), 'Export parts CSV…', () => rpc('partsCsv', { run: doc.run }));
-  el(p, 'p', result.scope);
-  table(
-    p,
-    result.items.map((i) => ({
-      part: i.item,
-      quantity: i.quantity,
-      route: i.method,
-      supplier: i.vendor || '—',
-      sku: i.sku || '—',
-      total: i.total_minor == null ? '—' : (i.total_minor / 100).toFixed(2) + ' ' + i.currency,
-    })),
-  );
-  if (result.production) details(p, 'Production plan', result.production);
+function projectTools() {
+  return workflows({
+    doc,
+    btn,
+    el,
+    field,
+    table,
+    chooser,
+    row,
+    show,
+    rpc,
+    open,
+    preview: () => gpu.guideParts(),
+    draft: (text) => {
+      const input = $('prompt');
+      input.value = (input.value.trim() ? input.value + '\n' : '') + text;
+      input.focus();
+    },
+    status,
+    focus: async (ids) => {
+      await show('Model');
+      gpu.highlight(ids);
+    },
+    ask: async (conceptTask, text, concept) => {
+      if ($('provider').value === 'demo') throw Error('Choose a connected AI client first.');
+      await open('chat', {
+        text,
+        conceptTask,
+        concept,
+        topic: 'options',
+        provider: connection.provider,
+        quality: $('quality').value,
+        version: doc.version,
+      });
+      if (doc.sendError) throw Error(doc.sendError);
+    },
+  });
 }
 function manual(parent, data) {
   const { guide, illustrations: pages } = data,
@@ -1612,12 +1642,17 @@ function manual(parent, data) {
       if (fresh.length)
         el(label, 'small', (spec.specified ? 'Add ' : 'New in view · ') + fresh.length);
     }
-    let flipped = spec.insert_from === '-Z';
+    let flipped = step.underside_up ?? spec.insert_from === '-Z';
     function illustrate(separate) {
       drawing.replaceChildren();
       const image = picture(
         drawing,
-        { ...spec, underside: flipped, insert_from: separate ? spec.insert_from : null },
+        {
+          ...spec,
+          callouts: step.callouts,
+          underside: flipped,
+          insert_from: separate ? spec.insert_from : null,
+        },
         step.title,
         'stepDrawing',
         1120,
@@ -1639,6 +1674,14 @@ function manual(parent, data) {
         btn(drawing, separate ? 'Show fitted' : 'Show placement', () => illustrate(!separate));
     }
     illustrate(true);
+    if (step.callouts?.length) {
+      const legend = row(content);
+      for (const [index, mark] of step.callouts.entries()) {
+        const key = el(legend, 'span', null, 'feature');
+        el(key, 'b', String(index + 1));
+        key.append(mark.label);
+      }
+    }
     el(content, 'p', step.action, 'instruction');
     const check = el(content, 'p', null, 'stepCheck');
     el(check, 'strong', 'Check  ');
@@ -1852,7 +1895,7 @@ function showPaths(node, result) {
   );
   el(node, 'p', result.parts.length + ' pieces · ' + width + ' × ' + depth + ' mm · Unsliced');
 }
-async function platePanel(p) {
+async function platePanel(p, selectedCopies = []) {
   if (!doc.run && !doc.board) {
     el(p, 'p', 'Choose a saved design or STEP assembly.');
     return;
@@ -1913,6 +1956,7 @@ async function platePanel(p) {
       const box = el(label, 'input');
       box.type = 'checkbox';
       box.value = id;
+      box.checked = selectedCopies.includes(id);
       el(label, 'span', part.item + ' · ' + id);
     }
   const get = () => ({
@@ -1941,6 +1985,18 @@ async function platePanel(p) {
         },
         'accent',
       );
+      if (!doc.board && args.machine.id === 'studio') {
+        btn(save, 'Prepare Bambu 3MF', async () => {
+          if (json(args) !== json(get())) throw Error('Arrange the updated plate first.');
+          const data = await rpc('guide', { run: doc.run });
+          if (!data.printer_profile) throw Error('Save compatible presets in Bambu Studio first.');
+          await projectTools().prepare(data, {
+            plate: true,
+            items: args.items,
+            profile: data.printer_profile,
+          });
+        });
+      }
       if (!doc.board && args.machine.id === 'studio')
         btn(
           save,
@@ -2287,7 +2343,10 @@ async function show(name, data) {
   if (name === 'Drawings') return drawingPanel(p, v);
   if (name === 'Motion') return motionPanel(p, v);
   if (name === 'Electrical') return electricalPanel(p, v);
-  if (name === 'Plate') return platePanel(p);
+  if (name === 'Options') return projectTools().options(p);
+  if (name === 'Purchasing') return projectTools().purchasing(p, data);
+  if (name === 'Manufacturing') return projectTools().manufacturing(p, data);
+  if (name === 'Plate') return platePanel(p, data);
   if (name === 'Make') return makePanel(p);
   if (name === 'Brief') {
     const text = el(p, 'textarea');
@@ -2344,7 +2403,7 @@ async function show(name, data) {
       info = el(p, 'div');
     btn(r, 'Bill of materials', () => show('Parts'));
     btn(r, 'Inventory', () => inventory(info));
-    if (!doc.board && doc.run) btn(r, 'Buy or make', () => purchasing(info));
+    if (!doc.board && doc.run) btn(r, 'Buy or make', () => show('Purchasing'));
     btn(r, 'Build guide', () => show('Make'));
     btn(r, 'Electrical', () => show('Tools', 'electrical'));
     if (doc.board)
@@ -2390,6 +2449,7 @@ async function show(name, data) {
     } else table(info, v.bom);
   }
   if (name === 'Files') {
+    projectTools().receipts(p);
     el(
       p,
       'p',
@@ -2424,7 +2484,7 @@ async function show(name, data) {
   }
 }
 function bind() {
-  for (const t of 'Model Brief Edit Parts Make Plate Simulate Checks Drawings Motion Electrical Files History Tools'.split(
+  for (const t of 'Model Brief Options Edit Parts Make Purchasing Manufacturing Plate Simulate Checks Drawings Motion Electrical Files History Tools'.split(
     ' ',
   ))
     btn($('tabs'), t, () => show(t));
@@ -2564,7 +2624,9 @@ async function checkPictures(g, checks, click) {
       throw Error('Missing illustration ' + (i + 1));
     checks.pictures++;
     const side = image.dataset.side;
-    if ((spec.insert_from === '-Z') !== (side === 'underside'))
+    if (+image.dataset.callouts !== (step.callouts?.length || 0))
+      throw Error('Missing feature arrows');
+    if ((step.underside_up ?? spec.insert_from === '-Z') !== (side === 'underside'))
       throw Error('Incorrect approach view');
     if (!i) {
       await click('panel', side === 'top' ? 'Show underside' : 'Show upright');
@@ -2687,6 +2749,71 @@ async function smoke() {
       await wait(50);
     checks.partsPictures = document.querySelectorAll('.componentThumb[data-parts]').length;
     if (!checks.partsPictures) throw Error('Missing parts pictures');
+    await show('Purchasing');
+    const volume = $('panel').querySelector('select option[value="100"]')?.parentElement;
+    if (!volume) throw Error('Missing quantity comparison');
+    volume.value = '100';
+    volume.onchange();
+    checks.purchasing =
+      $('panel').textContent.includes('per build') ||
+      $('panel').textContent.includes('No priced parts');
+    if (!checks.purchasing) throw Error('Missing cost summary');
+    async function pushControl(name) {
+      const button = [...$('panel').querySelectorAll('button')].find((b) => b.textContent === name);
+      if (!button || button.disabled) throw Error('Missing action ' + name);
+      await button.onclick();
+      if ($('modal').open) throw Error($('content').textContent);
+    }
+    const amount = $('panel').querySelector('input[type=number]');
+    amount.value = '121.45';
+    await pushControl('Use quote');
+    if (!$('panel').textContent.includes('$121.45')) throw Error('Quote missing');
+    await pushControl('Export selection…');
+    await pushControl('Export all comparisons…');
+    await pushControl('Reset this quantity');
+    checks.quotes = !$('panel').textContent.includes('$121.45');
+    if (!checks.quotes) throw Error('Quote persisted after reset');
+    await pushControl('Add to plate');
+    if (!$('panel').querySelector('input:checked')) throw Error('Missing selection on plate');
+    checks.plateFromParts = true;
+    await show('Manufacturing');
+    const guide = await rpc('guide', { run: doc.run });
+    const part = guide.items.find((i) => i.id.startsWith('part:')).id;
+    checks.prepared = [];
+    for (const process of [
+      'bom',
+      'print',
+      'mill',
+      'router',
+      'laser',
+      'waterjet',
+      'lathe',
+      'mold',
+      'sheet',
+      'supplier',
+    ]) {
+      const receipt = await rpc('manufacture', {
+        run: doc.run,
+        revision: guide.revision,
+        choice: process === 'bom' ? { process } : { process, part },
+      });
+      for (const f of receipt.files) {
+        const saved = await rpc('savePrepared', {
+          run: doc.run,
+          folder: receipt.folder,
+          name: f.filename,
+        });
+        if (saved.bytes !== f.bytes) throw Error('Incorrect file size');
+      }
+      checks.prepared.push([process, receipt.files.length]);
+    }
+    await pushControl('Prepare files');
+    if (page !== 'Files' || !$('panel').textContent.includes('.3mf'))
+      throw Error('Receipt not shown');
+    await open('open', { project: doc.project });
+    await show('Files');
+    checks.reopenedFiles = $('panel').textContent.includes('.3mf');
+    if (!checks.reopenedFiles) throw Error('Receipt not persisted');
     await show('Drawings');
     await open('drawing', { revision: doc.revision, sheets: [{ target: 'assembly' }] });
     await show('Drawings');
@@ -2776,6 +2903,9 @@ async function smoke() {
     $('prompt').value = 'Design an 80 x 45 x 8 mm plate with a 6 mm hole';
     await send();
     checks.options = doc.options.length;
+    await show('Options');
+    checks.comparison = $('panel').querySelectorAll('.optionDrawing[data-parts]').length;
+    if (checks.comparison !== checks.options) throw Error('Missing CAD options');
     await open('apply', { id: doc.options[1].id });
     checks.applied = !!doc.revision;
     await open('assembly', { run: doc.run });

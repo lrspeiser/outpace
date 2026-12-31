@@ -498,7 +498,7 @@ def route_guide(request):
 
 def guide_turn(request: Prompt) -> Prompt:
     """Run the Make action with its own scoped tools, independent of regular chat mode."""
-    from .make_guide import snapshot, target
+    from .make_guide import ASSEMBLY_DIRECTION, snapshot, target
 
     if request.provider not in {"codex", "claude", "gemini"}:
         raise ValueError("Connect Codex, Claude Code or Gemini to generate a build guide.")
@@ -524,7 +524,8 @@ def guide_turn(request: Prompt) -> Prompt:
                 "For each step show the exact CAD occurrences needed for the picture, including "
                 "receiving parts. Specify add_occurrences (empty for checks) and insert_from in "
                 "assembled CAD axes only for a known straight approach. Explain any change of "
-                "workpiece orientation. Correct validation errors and finish the saved guide."
+                "workpiece orientation. Correct validation errors and finish the saved guide. "
+                + ASSEMBLY_DIRECTION
             ),
         }
     )

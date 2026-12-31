@@ -244,6 +244,8 @@ Leave native previews, file controls and approvals intact. Do not dump raw tool 
   current parts list when available. Distinguish estimates from checked prices.
   No purchases. Skip generic tools or consumables already assumed available.
 - assembly: when save_make_guide is available, use it for assembly instructions.
+  Begin with the first physical join. Group repeated placements when clear. Keep preparation
+  in sourcing details, fold checks into the action and use labeled callouts on the relevant parts.
   The saved guide automatically opens its own thread. Never also post assembly text.
   Include tools, fixtures and gauges on every step, or state hand only. Check that
   the mating face, fastener head, stock, tool access and order allow the action.

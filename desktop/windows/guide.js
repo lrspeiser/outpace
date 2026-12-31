@@ -128,6 +128,67 @@ function arrow(ctx, camera, { start, target, marks }) {
   ctx.restore();
 }
 
+// CAD XYZ maps to viewer X,Z,-Y. Use the displayed bounds after separation,
+// so the pointer follows the named copy in both the fitted and exploded views.
+function labelFeatures(ctx, camera, boxes, marks, underside) {
+  const { width, height } = ctx.canvas,
+    r = height * 0.036;
+  const points = [];
+  for (const [index, mark] of marks.entries()) {
+    const box = boxes.get(mark.occurrence);
+    if (!box) continue;
+    const [x, y, z] = mark.anchor ?? [0.5, 0.5, 0.5];
+    const local = new T.Vector3(x, underside ? 1 - z : z, underside ? y : 1 - y);
+    const pos = local.multiply(size(box)).add(box.min).project(camera);
+    points.push({ x: ((1 + pos.x) * width) / 2, y: ((1 - pos.y) * height) / 2, n: index + 1 });
+  }
+  points.sort((a, b) => a.y - b.y);
+  ctx.save();
+  for (const [index, p] of points.entries()) {
+    const startX = p.x < width / 2 ? 1.6 * r : width - 1.6 * r;
+    const startY = ((index + 1) * height) / (points.length + 1);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    const dx = startX - p.x,
+      dy = startY - p.y;
+    ctx.rotate(Math.atan2(dy, dx));
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#fff';
+    ctx.fillStyle = '#b8390e';
+    ctx.lineWidth = 5;
+    const len = Math.hypot(dx, dy);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    for (const [x, y] of [
+      [r, -0.5 * r],
+      [r, -4],
+      [len, -4],
+      [len, 4],
+      [r, 4],
+      [r, 0.5 * r],
+    ])
+      ctx.lineTo(x, y);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = '#b8390e';
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(startX, startY, r, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = 'bold ' + Math.round(1.3 * r) + 'px Segoe UI';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(String(p.n), startX, startY);
+  }
+  ctx.restore();
+  ctx.canvas.dataset.callouts = points.length;
+}
+
 export function guideDrawings(parts, underside = false) {
   // Half-turn about CAD X. Transform approach vectors with the parts.
   const turn = new T.Matrix4().makeScale(1, -1, -1);
@@ -172,6 +233,7 @@ export function guideDrawings(parts, underside = false) {
         scene.add(mesh);
       }
     }
+    for (const point of page.motion || []) frame.expandByPoint(new T.Vector3(...point));
     const radius = size(frame).length() || 1;
     const camera = new T.OrthographicCamera(-1, 1, 1, -1, radius * 0.01, radius * 6);
     const direction = new T.Vector3(0.58, 0.56, 1);
@@ -180,7 +242,8 @@ export function guideDrawings(parts, underside = false) {
     camera.lookAt(center(frame));
     camera.updateMatrixWorld();
     const fit = size(frame.applyMatrix4(camera.matrixWorldInverse));
-    const scale = Math.max(fit.x / width, fit.y / height) * 0.57;
+    const scale =
+      Math.max(fit.x / (page.callouts?.length ? width * 0.81 : width), fit.y / height) * 0.57;
     camera.right = width * scale;
     camera.left = -camera.right;
     camera.top = height * scale;
@@ -194,8 +257,79 @@ export function guideDrawings(parts, underside = false) {
     const ctx = canvas.getContext('2d');
     ctx.drawImage(renderer.domElement, 0, 0);
     for (const move of moves.values()) arrow(ctx, camera, move);
+    if (page.motion)
+      arrow(ctx, camera, {
+        start: new T.Vector3(...page.motion[0]),
+        target: new T.Vector3(...page.motion[1]),
+        marks: [],
+      });
+    labelFeatures(ctx, camera, boxes, page.callouts ?? [], underside);
     canvas.dataset.parts = JSON.stringify([...boxes.keys()]);
     canvas.dataset.arrows = moves.size;
     return true;
   };
+}
+
+// Concept sketches use the same unitless scene supplied to the native reader.
+// Never expose a sketch to CAD selection, measurements or export.
+export function conceptDrawing(canvas, view) {
+  const parts = view.parts.map((part, id) => {
+    let geometry;
+    switch (part.shape) {
+      case 'sphere':
+        geometry = new T.SphereGeometry(0.5, 24, 12);
+        break;
+      case 'ring':
+        geometry = new T.TorusGeometry(0.39, 0.11, 12, 32)
+          .rotateX(Math.PI / 2)
+          .scale(1, 1 / 0.22, 1);
+        break;
+      case 'capsule':
+        geometry = new T.CapsuleGeometry(0.25, 0.5, 6, 20).scale(2, 1, 2);
+        break;
+      case 'wheel':
+      case 'cylinder':
+        geometry = new T.CylinderGeometry(0.5, 0.5, 1, 32);
+        break;
+      default:
+        geometry = new T.BoxGeometry(1, 1, 1);
+    }
+    const rotation = new T.Euler(...(part.rotation || [0, 0, 0]).map(T.MathUtils.degToRad));
+    const home = new T.Matrix4().compose(
+      new T.Vector3(...part.center),
+      new T.Quaternion().setFromEuler(rotation),
+      new T.Vector3(...part.size),
+    );
+    return { id, geometry, home, matrix: home.clone() };
+  });
+  const draw = guideDrawings(parts);
+  const visible = parts.map((p) => p.id),
+    added = visible.filter((i) => ['contact', 'moving'].includes(view.parts[i].finish));
+  function pose(percent) {
+    for (const part of parts) part.matrix.copy(part.home);
+    for (const m of view.sequence?.moves || []) {
+      const t = Math.min(1, Math.max(0, (percent - m.start) / (m.end - m.start)));
+      for (const i of m.parts) {
+        const part = parts[i];
+        const pivot = m.pivot
+          ? new T.Vector3(...m.pivot)
+          : new T.Vector3().setFromMatrixPosition(part.matrix);
+        if (m.axis) {
+          part.matrix.premultiply(new T.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
+          const axis = new T.Vector3();
+          axis[m.axis] = 1;
+          part.matrix.premultiply(
+            new T.Matrix4().makeRotationAxis(axis, T.MathUtils.degToRad(m.degrees) * t),
+          );
+          part.matrix.premultiply(new T.Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z));
+        }
+        if (m.travel)
+          part.matrix.premultiply(new T.Matrix4().makeTranslation(...m.travel.map((v) => v * t)));
+      }
+    }
+    draw(canvas, { visible, added, motion: view.motion }, 540, 310);
+    for (const part of parts) part.geometry.dispose();
+  }
+  pose(0);
+  return pose;
 }

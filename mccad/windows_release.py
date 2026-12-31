@@ -296,6 +296,7 @@ def apply():
         (folder() / "pending.json").unlink(missing_ok=True)
         with contextlib.suppress(OSError):
             cleanup()
+        return data["version"]
 
 
 @contextmanager
@@ -312,8 +313,11 @@ def hold(path):
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1] == "apply":
-            apply()
+        if sys.argv[1] in ("apply", "restart"):
+            version = apply()
+            if version and sys.argv[1] == "restart":
+                app = VERSION.parent.parent / ("App-" + version) / "Outpace.exe"
+                subprocess.Popen([str(app)], cwd=app.parent)
         elif sys.argv[1] == "poll":
             check("poll")
     except BlockingIOError:

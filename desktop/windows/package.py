@@ -183,7 +183,7 @@ def stage(folder, out):
     copy(HERE / "update.pub", out / "windows-update.pub")
     copy(HERE / "Outpace-MCP.cmd", out / "Outpace-MCP.cmd")
     ui = out / "ui"
-    for name in ["icon.ico", "index.html", "style.css", "app.js", "view.js", "guide.js"]:
+    for name in ["icon.ico", "index.html", "style.css", "app.js", "view.js", "guide.js", "workflows.js"]:
         copy(HERE / name, ui / name)
     for name in ["study.css", "study.js"]:
         copy(HERE.parent / "Simulation" / name, ui / name)
@@ -215,7 +215,7 @@ def main():
     parser.add_argument("folder", type=Path)
     parser.add_argument("--runtime", action="store_true")
     parser.add_argument("--exe", type=Path)
-    parser.add_argument("--version", default="0.19.116-preview.12")
+    parser.add_argument("--version", default="0.19.116-preview.13")
     args = parser.parse_args()
     import re
 

@@ -284,6 +284,16 @@ def snapshot(doc):
         **doc,
         **ledger,
         "brief": wf["notes"],
+        "conceptReview": wf.get("review"),
+        "reviewVersion": wf.get("review_version"),
+        "reviewStale": bool(
+            wf.get("review") and wf.get("review_brief_version") != wf.get("brief_version")
+        ),
+        "evidence": {
+            k: v.get("run")
+            for k, v in wf.get("evidence", {}).items()
+            if v.get("review_version") == wf.get("review_version")
+        },
         "version": wf["version"],
         "references": wf.get("sources", []),
     }
@@ -799,6 +809,38 @@ def handle(args, notify=chunk):
             )
     elif op == "resetThread":
         doc.get("windowsAgentLinks", {}).pop(args["provider"] + "/" + args["topic"], None)
+    elif op == "optionInfo":
+        candidate = args["run"]
+        from .design_workflow import WorkflowProject, workflow_read
+
+        wf = workflow_read(WorkflowProject(**scope))
+        linked = any(
+            row.get("run") == candidate and row.get("review_version") == wf.get("review_version")
+            for row in wf.get("evidence", {}).values()
+        )
+        if not linked and not any(item["id"] == candidate for item in doc["options"]):
+            raise ValueError("This option is no longer available.")
+        _, manifest = bundle(candidate)
+        if manifest.get("project") != p or manifest.get("branch", "main") != key.branch:
+            raise ValueError("This option belongs to another project.")
+        if args.get("open"):
+            set_run(doc, candidate)
+            remember(doc)
+            return snapshot(doc)
+        data = review(candidate)
+        return {
+            k: data[k]
+            for k in (
+                "glb",
+                "mass_g",
+                "solids",
+                "interference_count",
+                "issues",
+                "brief_checks",
+                "status",
+            )
+            if k in data
+        }
     elif op == "chat":
         provider = args["provider"]
         ctx = {**scope, "discussion_topic": args.get("topic", "design")}
@@ -807,6 +849,31 @@ def handle(args, notify=chunk):
             ctx["placement"] = {"thread": p, "sha": state["sha"], "revision": state["revision"]}
         else:
             ctx.update(base=base, viewed_run=doc.get("run"), selection=args.get("selection"))
+        if task := args.get("conceptTask"):
+            from .design_workflow import WorkflowProject, workflow_read
+
+            wf = workflow_read(WorkflowProject(**scope))
+            if (
+                doc.get("board")
+                or args.get("version") != wf["version"]
+                or task not in ("concepts", "draft")
+            ):
+                raise ValueError("Reopen Options to use the current brief.")
+            ctx["discussion_topic"] = "options"
+            if task == "draft":
+                concept = args.get("concept")
+                if not any(
+                    c["id"] == concept for c in (wf.get("review") or {}).get("concepts", [])
+                ) or wf.get("review_brief_version") != wf.get("brief_version"):
+                    raise ValueError("Refresh the concepts for this brief.")
+                ctx["chosen_concept"] = concept
+            if (
+                not base
+                and not doc.get("run")
+                and not wf.get("evidence")
+                and (task == "draft" or not wf.get("review"))
+            ):
+                ctx.update(goal_task=task, intake_version=wf["version"])
         guide = bool(args.get("guide"))
         if guide:
             if args["run"] != doc.get("run"):
@@ -930,9 +997,15 @@ def handle(args, notify=chunk):
         _, manifest = bundle(item["id"])
         if manifest.get("branch", "main") != key.branch or manifest.get("project") != p:
             raise ValueError("This preview belongs to a different project or branch.")
-        if "turn" in item:
+        if "turn" in item or (doc.get("optionsTurn") and not item.get("preview")):
             conversation(
-                doc, {"action": "apply", "turn": item["turn"], "option": item["id"]}, notify
+                doc,
+                {
+                    "action": "apply",
+                    "turn": item.get("turn") or doc["optionsTurn"],
+                    "option": item["id"],
+                },
+                notify,
             )
         else:
             from .change import Accept, accept
@@ -1097,12 +1170,30 @@ def handle(args, notify=chunk):
         from .make_guide import GuideTarget, make_guide_read
 
         return make_guide_read(GuideTarget(**scope, run=checked_run(doc, args["run"])))
-    elif op in ("parts", "partsCsv"):
+    elif op in ("manufacture", "savePrepared"):
+        run = checked_run(doc, args["run"])
+        if op == "savePrepared":
+            return workbench.save_prepared(doc, run, args)
+        if run != doc.get("run"):
+            raise ValueError("Reopen Manufacturing for the current model.")
+        receipt = workbench.prepare_files(doc, run, args)
+        message(
+            doc,
+            receipt.get("label", "Plate") + " · " + str(len(receipt["files"])) + " files prepared.",
+            topic="make",
+            fabricationRun=run,
+        )
+        remember(doc)
+        return receipt
+    elif op in ("parts", "partsCsv", "purchasing"):
         from .project_parts import LocalPartsRequest, desktop_parts
 
         bill = desktop_parts(
             LocalPartsRequest(run=checked_run(doc, args["run"]), refresh=args.get("refresh", False))
         )
+        if op == "purchasing":
+            settings = workbench.purchasing_settings(bill, args.get("settings"))
+            return {**bill, "settings": settings}
         if op == "parts":
             return bill
         fields = [
@@ -1119,6 +1210,27 @@ def handle(args, notify=chunk):
             "product_url",
             "note",
         ]
+        if rows := args.get("comparison"):
+            if len(rows) > 50000 or not all(isinstance(r, dict) for r in rows):
+                raise ValueError("Choose fewer options to export.")
+            bill["items"] = rows
+            fields = [
+                "item",
+                "quantity",
+                "volume",
+                "required",
+                "method",
+                "selected",
+                "ordered_units",
+                "unit_usd",
+                "batch_usd",
+                "days",
+                "basis",
+                "vendor",
+                "sku",
+                "product_url",
+                "note",
+            ]
         dst = Path(args["_path"])
         if dst.suffix.lower() != ".csv":
             raise ValueError("Choose a CSV file.")

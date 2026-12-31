@@ -128,9 +128,9 @@ def test_recheck_at_exit_and_downgrade_protection(feed, monkeypatch):
         u.apply()
     path.write_bytes(original)
     installed.append("1.0.0")
-    u.apply()
+    assert u.apply() is None
     assert path.exists() and installed.pop() == "1.0.0"
-    u.apply()
+    assert u.apply() == state["latest"]
     assert installed[-1] == state["latest"] and not path.exists() and not u.read("pending.json")
 
 

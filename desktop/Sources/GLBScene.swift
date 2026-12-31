@@ -397,7 +397,7 @@ final class ReviewScene {
     }
 
     /// A second scene, sharing only immutable mesh data. Never feeds back into placement, picks or export.
-    init?(guide source: ReviewScene, parts: Set<String>, separated: Bool, accent: Set<String> = [], entry: GuideLayout.Face? = nil, spread:Float=0) {
+    init?(guide source: ReviewScene, parts: Set<String>, separated: Bool, accent: Set<String> = [], entry: GuideLayout.Face? = nil, spread:Float=0, callouts:[BuildGuideReport.Callout]=[]) {
         let keys = parts.sorted()
         guard !keys.isEmpty, keys.allSatisfy({source.indexed[$0] != nil}) else {return nil}
         var frames = [String:Bounds]()
@@ -438,6 +438,14 @@ final class ReviewScene {
             for p in frame.corners {total.include(p+offset)}
         }
         scene.background.contents = NSColor(srgbRed:0.09,green:0.145,blue:0.17,alpha:1)
+        for (index,mark) in callouts.prefix(3).enumerated() {
+            guard let box=bounds[mark.occurrence] else {continue}
+            let point=mark.anchor ?? [0.5,0.5,0.5]
+            guard point.count == 3, point.allSatisfy({(0...1).contains($0)}) else {continue}
+            let local=SIMD3<Float>(point[0],point[2],1-point[1])
+            let target=box.lo+(box.hi-box.lo)*local
+            pointer(index,at:target)
+        }
         for mark in additions.values {
             alignmentArrow(from:mark.edge,to:mark.rim)
         }
@@ -474,6 +482,53 @@ final class ReviewScene {
         scene.rootNode.addChildNode(aim)
         resetCamera(projection:.parallel)
         camera.camera?.orthographicScale = Double(max(simd_length(sizeMetres),0.001))*0.61
+    }
+
+    // The billboard's origin stays on the feature as the reader rotates the scene.
+    private func pointer(_ index:Int, at target:SIMD3<Float>) {
+        let angle:[Float]=[2.62,0.52,-0.78]
+        let image=NSImage(size:NSSize(width:200,height:200),flipped:false) { _ in
+            let path=NSBezierPath()
+            path.move(to:NSPoint(x:3,y:100))
+            for (x,y) in [(53,122),(53,107),(155,107),(155,93),(53,93),(53,78)] {
+                path.line(to:NSPoint(x:x,y:y))
+            }
+            path.close()
+            let disk=NSBezierPath(ovalIn:NSRect(x:123,y:64,width:72,height:72))
+            NSColor.white.setStroke()
+            NSColor(calibratedRed:0.74,green:0.20,blue:0.04,alpha:1).setFill()
+            for shape in [path,disk] {shape.lineWidth=6; shape.stroke(); shape.fill()}
+            let number=NSString(string:String(index+1))
+            let style:[NSAttributedString.Key:Any]=[.font:NSFont.boldSystemFont(ofSize:46),.foregroundColor:NSColor.white]
+            let size=number.size(withAttributes:style)
+            NSGraphicsContext.saveGraphicsState()
+            let upright=NSAffineTransform()
+            upright.translateX(by:159,yBy:100)
+            upright.rotate(byRadians:-CGFloat(angle[index]))
+            upright.concat()
+            number.draw(at:NSPoint(x:-size.width/2,y:-size.height/2),withAttributes:style)
+            NSGraphicsContext.restoreGraphicsState()
+            return true
+        }
+        let span=CGFloat(max(simd_length(sizeMetres),0.001)*0.16)
+        let plane=SCNPlane(width:span,height:span)
+        let ink=SCNMaterial()
+        ink.lightingModel = .constant
+        ink.diffuse.contents=image
+        ink.readsFromDepthBuffer=false
+        ink.writesToDepthBuffer=false
+        plane.materials=[ink]
+        let pin=SCNNode()
+        pin.simdPosition=target
+        pin.constraints=[SCNBillboardConstraint()]
+        let card=SCNNode(geometry:plane)
+        card.simdEulerAngles.z=angle[index]
+        card.simdPivot=matrix_identity_float4x4
+        card.simdPivot.columns.3.x = -Float(span)/2
+        card.renderingOrder=100+index
+        card.categoryBitMask=2
+        pin.addChildNode(card)
+        scene.rootNode.addChildNode(pin)
     }
 
     /// The arrow spans the added gap only. Both ends are derived from the
@@ -553,11 +608,12 @@ final class ReviewScene {
 
     /// Fit the projected bounds instead of the longest diagonal. Long tools
     /// can use the width of the page without clipping in narrow thumbnails.
-    func frameIllustration(focus:Set<String>,aspect:Float,eye:SIMD3<Float>? = nil,margin:Double = 1, sweep:[Bounds] = []) {
+    func frameIllustration(focus:Set<String>,aspect:Float,eye:SIMD3<Float>? = nil,margin:Double = 1, sweep:[Bounds] = [],inverted:Bool=false) {
         let boxes = sweep.isEmpty ? focus.compactMap {bounds[$0]} : sweep
         let targets = boxes.isEmpty ? Array(bounds.values) : boxes
-        let forward=eye ?? simd_normalize(CameraPreset.isometric.direction)
-        let right=simd_normalize(simd_cross(SIMD3<Float>(0,1,0),forward))
+        let turn=SIMD3<Float>(1,inverted ? -1 : 1,inverted ? -1 : 1)
+        let forward=eye ?? simd_normalize(CameraPreset.isometric.direction*turn)
+        let right=simd_normalize(simd_cross(SIMD3<Float>(0,turn.y,0),forward))
         let up=simd_cross(forward,right)
         var frame=Bounds()
         for box in targets {
@@ -569,7 +625,7 @@ final class ReviewScene {
         let radius=max(simd_length(sizeMetres),0.001)
         aim.simdPosition=center
         camera.simdPosition=center+forward*(2*radius)
-        if sweep.isEmpty && eye == nil {camera.simdLook(at:center)}
+        if sweep.isEmpty && eye == nil && !inverted {camera.simdLook(at:center)}
         else {camera.simdLook(at:center,up:up,localFront:SIMD3(0,0,-1))}
         camera.camera?.zNear=Double(radius)*0.001
         camera.camera?.zFar=Double(radius)*6

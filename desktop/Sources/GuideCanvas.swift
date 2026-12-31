@@ -9,6 +9,8 @@ struct GuideStepView {
     var added: Set<String> = []
     var specified = false
     var entry:GuideLayout.Face? = nil
+    var callouts: [BuildGuideReport.Callout] = []
+    var underside: Bool? = nil
     var keys: Set<String> { Set(items.flatMap(\.occurrences)) }
 }
 
@@ -117,10 +119,11 @@ extension BuildGuideReport {
             let page = pages[index]
             return GuideStepView(run:run, index:index, title:row.title,
                                  items:stepItems(row, visible:page.visible), added:Set(page.added),
-                                 specified:page.specified, entry:page.insert_from.flatMap(GuideLayout.Face.init(rawValue:)))
+                                 specified:page.specified, entry:page.insert_from.flatMap(GuideLayout.Face.init(rawValue:)),
+                                 callouts:row.callouts ?? [], underside:row.underside_up)
         }
         // Older engines returned steps without resolved illustration data.
-        var view=GuideStepView(run:run,index:index,title:row.title,items:stepItems(row))
+        var view=GuideStepView(run:run,index:index,title:row.title,items:stepItems(row),callouts:row.callouts ?? [],underside:row.underside_up)
         if row.print_step == true { return view }
         if let additions=row.add_occurrences {
             view.specified=true
@@ -209,12 +212,14 @@ struct GuideCanvas: View {
         !step.added.isEmpty && step.added.count < step.keys.count && selected == nil
     }
 
+    private var inverted: Bool { step.underside ?? (step.entry == .below) }
+    private var margin: Double { step.callouts.isEmpty || selected != nil ? 1 : 1.32 }
     private func render(_ size:CGSize) {
         let keys=selected.map {Set([$0])} ?? step.keys
         let view=ReviewScene(guide:model,parts:keys,separated:selected == nil && separate,
-                             accent:selected == nil ? step.added : keys,entry:step.entry)
+                             accent:selected == nil ? step.added : keys,entry:step.entry,callouts:selected == nil ? step.callouts : [])
         view?.frameIllustration(focus:closeUp && canFocus ? step.added : [],
-                                aspect:Float(size.width/max(size.height,1)))
+                                aspect:Float(size.width/max(size.height,1)),margin:margin,inverted:inverted)
         illustration=view
     }
     private var hint:String {
@@ -224,13 +229,15 @@ struct GuideCanvas: View {
     }
     private struct DrawingState: Equatable {
         let step:Int
+        let marks: [BuildGuideReport.Callout]
+        let inverted: Bool
         let face:GuideLayout.Face?
         let selection:String?
         let exploded, detail:Bool
         let reset:Int
     }
     private var drawingState:DrawingState {
-        DrawingState(step:step.index,face:step.entry,selection:selected,exploded:separate,detail:closeUp,reset:reset)
+        DrawingState(step:step.index,marks:step.callouts,inverted:inverted,face:step.entry,selection:selected,exploded:separate,detail:closeUp,reset:reset)
     }
     private var drawing:some View {
             GeometryReader { proxy in
@@ -248,7 +255,7 @@ struct GuideCanvas: View {
                     .onAppear {render(proxy.size)}
                     .onChange(of:proxy.size) { _,size in
                         illustration?.frameIllustration(focus:closeUp && canFocus ? step.added : [],
-                            aspect:Float(size.width/max(1,size.height)))
+                            aspect:Float(size.width/max(1,size.height)),margin:margin,inverted:inverted)
                     }
                     .onChange(of:drawingState) { previous, next in
                         if previous.step != next.step || previous.selection != next.selection {closeUp=false}

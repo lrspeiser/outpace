@@ -141,12 +141,7 @@ export function viewer(node, onSelect) {
     render();
     if (doc.assembly) next = await step(doc.assembly);
     else if (doc.view?.glb) {
-      const manager = new T.LoadingManager();
-      manager.setURLModifier((url) => {
-        if (!/^(data:|blob:)/i.test(url)) throw Error('External CAD resource blocked');
-        return url;
-      });
-      next = (await new GLTFLoader(manager).parseAsync(decode(doc.view.glb).buffer, '')).scene;
+      next = await loadModel(doc.view.glb);
       next.scale.multiplyScalar(1000);
     } else return;
     if (generation !== version) return;
@@ -275,4 +270,31 @@ export function viewer(node, onSelect) {
       return n;
     },
   };
+}
+
+async function loadModel(glb) {
+  const manager = new T.LoadingManager();
+  manager.setURLModifier((url) => {
+    if (!/^(data:|blob:)/i.test(url)) throw Error('External CAD resource blocked');
+    return url;
+  });
+  return (await new GLTFLoader(manager).parseAsync(decode(glb).buffer, '')).scene;
+}
+
+export async function previewModel(glb, draw) {
+  const model = await loadModel(glb);
+  model.updateMatrixWorld(true);
+  const parts = [];
+  model.traverse((m) => {
+    if (m.isMesh) parts.push({ id: 'model', geometry: m.geometry, matrix: m.matrixWorld });
+  });
+  try {
+    return draw(parts);
+  } finally {
+    model.traverse((m) => {
+      if (!m.isMesh) return;
+      m.geometry.dispose();
+      for (const material of [m.material].flat()) material.dispose();
+    });
+  }
 }

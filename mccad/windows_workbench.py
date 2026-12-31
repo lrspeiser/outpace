@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import tempfile
 import time
 from pathlib import Path
@@ -203,3 +204,95 @@ def sync_saved():
                 {"project": item["project"], "branch": item.get("branch", "main"), "state": state}
             )
     return changes
+
+
+def purchasing_settings(bill, change=None):
+    """Use the native Mac price preferences and per-version supplier links."""
+    from .store_prices import SUPPORTED, preferences
+
+    directory = outputs() / "desktop"
+    path = directory / "supplier-links" / (bill["run"] + ".json")
+    links = json.loads(path.read_bytes()) if path.is_file() else {}
+    if change is not None:
+        if "enabled" in change:
+            enabled = set(change["enabled"])
+            if not enabled <= SUPPORTED:
+                raise ValueError("Choose supported suppliers.")
+            dest = directory / "supplier-preferences.json"
+            payload = {"enabled": sorted(enabled)}
+        else:
+            key = change["item"]
+            if not any(row["id"] == key for row in bill["items"]):
+                raise ValueError("Reopen Purchasing for the current part.")
+            sku = change["sku"].strip()
+            if sku:
+                if change["vendor"] not in SUPPORTED or not re.fullmatch("[A-Za-z0-9-]{1,48}", sku):
+                    raise ValueError("Choose a supported supplier and enter a valid SKU.")
+                links[key] = {"vendor": change["vendor"], "sku": sku}
+            else:
+                links.pop(key, None)
+            dest, payload = path, links
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+            new = Path(tmp) / "settings.json"
+            new.write_text(json.dumps(payload), encoding="utf8")
+            os.replace(new, dest)
+    return {"stores": sorted(SUPPORTED), "enabled": sorted(preferences()), "links": links}
+
+
+def prepare_files(doc, run, args):
+    from .make_guide import GuideTarget, make_guide_read
+    from .manufacture import Export, export_manufacturing_files
+
+    scope = {"project": doc["project"], "branch": doc.get("branch", "main"), "run": run}
+    report = make_guide_read(GuideTarget(**scope))
+    if args.get("revision") != report["revision"]:
+        raise ValueError("The CAD version changed. Reopen Manufacturing.")
+    if args.get("plate"):
+        from .guide_plate import MakePlate, prepare_make_plate
+
+        result = prepare_make_plate(
+            MakePlate(
+                **scope,
+                revision=report["revision"],
+                profile=args["profile"],
+                occurrences=args["items"],
+            )
+        )
+    else:
+        result = export_manufacturing_files(Export(**scope, choice=args["choice"]))
+    doc.setdefault("fabrication", []).append({k: v for k, v in result.items() if k != "paths"})
+    return result
+
+
+def save_prepared(doc, run, args):
+    from .packages import sha
+
+    folder, name = args["folder"], args["name"]
+    receipt = next(
+        (r for r in doc.get("fabrication", []) if r["run"] == run and r["folder"] == folder), None
+    )
+    entry = next((e for e in (receipt or {}).get("files", []) if e["filename"] == name), None)
+    root = outputs() / "desktop" / "manufacturing"
+    src = root / folder / name
+    dst = Path(args["_path"])
+    if (
+        not entry
+        or not re.fullmatch("[0-9a-f]{32}", folder)
+        or Path(name).name != name
+        or src.parent.parent != root
+        or src.resolve() != src
+        or src.suffix.lower()
+        not in {".3mf", ".stl", ".step", ".pdf", ".csv", ".dxf", ".zip", ".svg"}
+        or dst.suffix.lower() != src.suffix.lower()
+    ):
+        raise ValueError("Choose an original manufacturing file and keep its extension.")
+    with tempfile.TemporaryDirectory(dir=dst.parent) as tmp:
+        import shutil
+
+        file = Path(tmp) / name
+        shutil.copyfile(src, file)
+        if sha(file) != entry["sha256"]:
+            raise ValueError("Manufacturing file changed. Prepare it again.")
+        os.replace(file, dst)
+    return {"saved": dst.name, "bytes": entry["bytes"]}

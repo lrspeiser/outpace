@@ -377,3 +377,23 @@ def test_guide_questions_and_mixed_edits_keep_the_design_tools(text):
         text=text,
     )
     assert route_guide(req) is req
+
+
+def test_feature_targets_are_pinned_to_visible_copies(guide):
+    from mccad.make_guide import Guide, validate
+
+    target, ctx, path, call, data = guide
+    items = call("read_make_parts")["items"]
+    mark = {"occurrence": "left", "label": "Left pin", "anchor": [0, 0.5, 1]}
+    data["steps"][0]["callouts"] = [mark]
+    data["steps"][0]["underside_up"] = True
+    call("save_make_guide", data)
+    publish(ctx, path)
+    assert make_guide_read(target)["guide"] == data
+    mark["occurrence"] = "other"
+    with pytest.raises(ValueError, match="visible occurrence"):
+        validate(Guide.model_validate(data), items)
+    for value in ([1, 1], [0, 1, 1.2], [float("nan"), 0, 0]):
+        mark["anchor"] = value
+        with pytest.raises(ValueError):
+            Guide.model_validate(data)

@@ -27,7 +27,7 @@ class Outpace : Form
     readonly string workspace, check;
     string initialFile;
     Process engine;
-    bool pending, connected;
+    bool pending, connected, restart;
     string trouble = "";
     int generation;
     [DllImport("user32.dll")]
@@ -68,7 +68,7 @@ class Outpace : Form
         initialFile = file;
         workspace = Path.Combine(check ?? Data, "Workspace");
         Directory.CreateDirectory(workspace);
-        Text = "Outpace";
+        Text = "Outpace " + File.ReadAllText(Path.Combine(Home,"windows-version.txt")).Trim();
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
         using (var graphics = CreateGraphics())
@@ -93,7 +93,7 @@ class Outpace : Form
             {
                 updateTimer.Dispose();
                 if (File.Exists(Path.Combine(Data, "Updates", "pending.json")))
-                    UpdateWorker("apply");
+                    UpdateWorker(restart ? "restart" : "apply");
             };
         }
         FormClosing += (s, e) =>
@@ -154,6 +154,8 @@ class Outpace : Form
             { e.Handled = true; };
             core.PermissionRequested += (s, e) =>
             { e.State = CoreWebView2PermissionState.Deny; };
+            await core.AddScriptToExecuteOnDocumentCreatedAsync("window.OUTPACE_VERSION=" +
+                Json.Serialize(File.ReadAllText(Path.Combine(Home, "windows-version.txt")).Trim()) + ";");
             core.WebMessageReceived += Receive;
             if (check != null)
             {
@@ -280,6 +282,20 @@ class Outpace : Form
                 Close();
                 return;
             }
+            if (op == "restart" && check == null)
+            {
+                if (!File.Exists(Path.Combine(Data, "Updates", "pending.json")))
+                    throw new Exception("No update is ready. Check again.");
+                pending = false;
+                if (MessageBox.Show(this, "Save any drafts first. Close this window and install the update?",
+                    "Install and restart", MessageBoxButtons.OKCancel) == DialogResult.OK)
+                {
+                    restart = true;
+                    Close();
+                }
+                else Send(new { cancelled = true });
+                return;
+            }
             bool checking = op == "account" || op == "signIn";
             if (checking || op == "startup" || op == "disconnect")
                 connected = false;
@@ -349,13 +365,29 @@ class Outpace : Form
                         req["action"] = "new";
                 }
             }
-            if (op == "save" || op == "export" || op == "partsCsv" || op == "mesh" || op == "exportPlate")
+            if (op == "copyOptions" || op == "supplierPage")
+            {
+                if (op == "copyOptions") Clipboard.SetText((string)req["text"]);
+                else
+                {
+                    Uri link;
+                    if (!Uri.TryCreate((string)req["url"], UriKind.Absolute, out link) ||
+                        link.Scheme != Uri.UriSchemeHttps || !String.IsNullOrEmpty(link.UserInfo))
+                        throw new Exception("Choose an HTTPS product link.");
+                    if (check == null && MessageBox.Show(this, "Visit " + link.Host + " in your browser?",
+                        "Supplier", MessageBoxButtons.OKCancel) == DialogResult.OK)
+                        Process.Start(new ProcessStartInfo(link.AbsoluteUri) { UseShellExecute = true });
+                }
+                Send(new { result = true });
+                return;
+            }
+            if (op == "savePrepared" || op == "save" || op == "export" || op == "partsCsv" || op == "mesh" || op == "exportPlate")
             {
                 using (var dialog = new SaveFileDialog())
                 {
                     string name = op == "save" ? "Project.mccad" : op == "mesh" ? "Model.stl" :
                                   op == "exportPlate" ? "Outpace-plate.3mf" : op == "partsCsv" ? "Parts.csv" : Path.GetFileName((string)req["name"]);
-                    if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                    if ((op == "savePrepared" && name != (string)req["name"]) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
                         throw new Exception("Invalid filename");
                     dialog.FileName = name;
                     dialog.DefaultExt = Path.GetExtension(name).TrimStart('.');

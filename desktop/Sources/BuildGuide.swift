@@ -27,7 +27,13 @@ struct BuildGuideReport: Decodable {
             String(format:"%.2f mm layers",layer_mm) + " · \(walls) walls · \(infill) infill · supports " + (supports ? "on" : "off")
         }
     }
+    struct Callout: Decodable, Equatable {
+        let occurrence, label: String
+        let anchor: [Float]?
+    }
     struct Step: Decodable {
+        var callouts: [Callout]? = nil
+        var underside_up: Bool? = nil
         let title, action, check: String
         let occurrences: [String]?
         let add_occurrences: [String]?
@@ -436,6 +442,12 @@ struct BuildGuidePane: View {
                     .id(ObjectIdentifier(model))
             } else {
                 Label("No modeled parts for this step",systemImage:"list.bullet").foregroundStyle(.secondary)
+            }
+            if let marks = row.callouts, isolated == nil {
+                ForEach(marks.indices, id: \.self) { index in
+                    Label(marks[index].label, systemImage:"\(index+1).circle.fill")
+                        .font(.callout.bold()).textSelection(.enabled)
+                }
             }
             if row.print_step == true {printButton(report)}
             Label(row.equipment,systemImage:row.tools?.isEmpty == true ? "hand.raised" : "wrench.and.screwdriver")

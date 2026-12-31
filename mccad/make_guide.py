@@ -32,7 +32,36 @@ class Instruction(Strict):
     detail: Line
 
 
+ASSEMBLY_DIRECTION = (
+    "Start step 1 with the first physical join, including positioning the base in that step. "
+    "Keep measuring, planning, cutting, fabrication and shopping in instructions[].detail before "
+    "assembly. Put safety prerequisites in limits or supplies. Fold each check into its action. "
+    "Use the fewest clear illustrated steps. Group identical placements with the same approach. "
+    "A simple four-piece assembly may need only a few steps. Only number preparation when explicitly "
+    "requested or when there is no assembly. Preserve required printing steps. "
+    "Use one or two labeled callouts per picture to point at the actual mating features or parts. "
+    "Use exact occurrence IDs. Set anchor only for a known feature position in the occurrence's "
+    "assembled axis-aligned bounds. Otherwise label the part as a whole. "
+    "Keep underside_up true while the workpiece is inverted. Include the base in occurrences "
+    "on the first join, but exclude it from add_occurrences and later requires. For a known "
+    "straight approach give insert_from so the picture shows how the parts come together."
+)
+
+
+class Callout(Strict):
+    occurrence: Line
+    label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=48)]
+    anchor: list[Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]] | None = Field(
+        default=None,
+        min_length=3,
+        max_length=3,
+        description="XYZ fractions of assembled CAD bounds, from minimum to maximum on each axis. Omit for whole part.",
+    )
+
+
 class AssemblyMethod(Strict):
+    callouts: list[Callout] = Field(default_factory=list, max_length=3)
+    underside_up: bool | None = None
     # Optional on disk to keep older guides distinct from confirmed hand-only steps.
     tools: list[Line] | None = Field(
         default=None,
@@ -141,6 +170,8 @@ def expand(section, items, plan, prior=None):
                 tools=op.tools,
                 insert_from=op.insert_from,
                 requires=op.requires,
+                callouts=op.callouts,
+                underside_up=op.underside_up,
                 action=op.action,
                 check=op.check,
             )
@@ -379,6 +410,8 @@ def validate(guide, items, *, partial=False):
                 raise ValueError(
                     f"Include at least one occurrence of each listed part in {step.title}"
                 )
+        if any(mark.occurrence not in selection for mark in step.callouts):
+            raise ValueError(f"Each callout must point to a visible occurrence in {step.title}")
         if missing := set(step.requires) - added:
             raise ValueError(f"Fit prerequisite parts before {step.title}: {sorted(missing)[:12]}")
         if step.insert_from is not None:
@@ -455,7 +488,7 @@ def register(server, context, path):
         more: bool = False,
         append: bool = False,
     ) -> dict[str, object]:
-        """Max 100 steps total. For large assemblies use section instead of guide. Supply sourcing instructions in the first section. Each operation specifies batches from sizing or install IDs and optional previously fitted context IDs. Set more=true to show validated pages immediately. Set append=true on subsequent sections. End with append=true, more=false for full coverage checks. Stage the draft for Make. Each items array uses exact BOM id strings. Cover every ID once in instructions. Group identical sourcing. Explain stock/material, process or purchase spec, and checks. Reference means gauge, tooling or context, not a purchase. Supplies are unmodeled consumables or tools only. Order steps by physical access and cover every non-reference ID. Include tools on EVERY step (including fixtures, counter-holds and gauges, [] only for hands alone). Give verified sizes or specify what must be measured. For a straight insertion specify insert_from as the starting CAD face, e.g. -Z from below, +Z from above. Derive this from the mating geometry, head/stop, bore and tool access, never exploded spacing. Name the same face in the action. For a turn, curved path or unknown approach omit insert_from and give a manual check. Specify requires for already fitted supports or prerequisites. Split opposite approaches into separate steps. Check the sequence in reverse for trapped parts and obstructed tools. Never claim a clear path solely from the assembled pose. One illustrated page per operation. Use a brief verb-led title, a concrete action with an orientation landmark and destination, and a visible or tactile check. Distinguish temporary fit tests from final placement. Use only relevant context and hardware in each illustration. For each step give exact occurrences from read_make_parts for the parts used in that step, including the specific copies of repeated hardware. Set add_occurrences to only the copies being fitted now, excluding supports and hardware already in position. Use [] when inspecting, preparing, printing, tightening or testing. Separate repeated operations on different sides. Set print_step=true for each 3D printing step. Use machine-independent part files. Do not require a printer or invent presets. Describe needed orientation and fit checks. List unresolved dimensions, unsupported motion and safety limitations. Never invent tolerances, supplier numbers or verified results."""
+        """Max 100 steps total. For large assemblies use section instead of guide. Supply sourcing instructions in the first section. Each operation specifies batches from sizing or install IDs and optional previously fitted context IDs. Set more=true to show validated pages immediately. Set append=true on subsequent sections. End with append=true, more=false for full coverage checks. Stage the draft for Make. Each items array uses exact BOM id strings. Cover every ID once in instructions. Group identical sourcing. Explain stock/material, process or purchase spec, and checks. Reference means gauge, tooling or context, not a purchase. Supplies are unmodeled consumables or tools only. Order steps by physical access and cover every non-reference ID. Include tools on EVERY step (including fixtures, counter-holds and gauges, [] only for hands alone). Give verified sizes or specify what must be measured. For a straight insertion specify insert_from as the starting CAD face, e.g. -Z from below, +Z from above. Derive this from the mating geometry, head/stop, bore and tool access, never exploded spacing. Name the same face in the action. For a turn, curved path or unknown approach omit insert_from and give a manual check. Specify requires for already fitted supports or prerequisites. Split opposite approaches into separate steps. Check the sequence in reverse for trapped parts and obstructed tools. Never claim a clear path solely from the assembled pose. Begin with a physical join. Keep preparation and fabrication in sourcing details unless requested separately. Use labeled callouts for the visible parts or features mentioned. Use a brief verb-led title, a concrete action with an orientation landmark and destination, and a visible or tactile check. Distinguish temporary fit tests from final placement. Use only relevant context and hardware in each illustration. For each step give exact occurrences from read_make_parts for the parts used in that step, including the specific copies of repeated hardware. Set add_occurrences to only the copies being fitted now, excluding supports and hardware already in position. Use [] when inspecting, preparing, printing, tightening or testing. Group repeated placements with the same approach when clear. Set print_step=true for each 3D printing step. Use machine-independent part files. Do not require a printer or invent presets. Describe needed orientation and fit checks. List unresolved dimensions, unsupported motion and safety limitations. Never invent tolerances, supplier numbers or verified results."""
         if not (path / "make-pin.json").is_file():
             raise ValueError("Read the current parts first")
         data = snapshot(request)

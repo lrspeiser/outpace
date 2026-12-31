@@ -121,6 +121,18 @@ def check_feed(path, info, archive):
     return enc.get(NS + "edSignature")
 
 
+def check_engine_files(app):
+    """Keep simulator profiles and other bundled data in lockstep with their readers."""
+    engine = app / "Contents/Resources/Engine"
+    files = git("ls-files", "mccad/*", "grotto_sdk/*.py", "contracts/*")
+    for file in files.splitlines():
+        target = engine / file
+        require(
+            target.is_file() and target.read_bytes() == (ROOT / file).read_bytes(),
+            f"Engine source mismatch in {file}",
+        )
+
+
 def preflight(archive, tmp):
     info = plistlib.loads((ROOT / "desktop/Info.plist").read_bytes())
     require(
@@ -153,19 +165,7 @@ def preflight(archive, tmp):
     )
     run("xcrun", "stapler", "validate", app)
     run("spctl", "--assess", "--type", "execute", app)
-    for file in git(
-        "ls-files",
-        "mccad/*.py",
-        "grotto_sdk/*.py",
-        "contracts/*",
-        "mccad/studio/*.html",
-        "mccad/studio/*.js",
-        "mccad/studio/*.css",
-    ).splitlines():
-        require(
-            (app / "Contents/Resources/Engine" / file).read_bytes() == (ROOT / file).read_bytes(),
-            f"Engine source mismatch in {file}",
-        )
+    check_engine_files(app)
     cast = tmp / "appcast.xml"
     shutil.copyfile(ROOT / FEED, cast)
     old = ET.parse(cast).findtext("./channel/item/" + NS + "version")
@@ -400,6 +400,7 @@ def publish(args, tmp):
         "Start at current origin/main",
     )
     if args.app:
+        check_engine_files(args.app.resolve())
         run(
             "bash",
             "desktop/notarize-mac.sh",

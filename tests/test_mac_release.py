@@ -95,3 +95,26 @@ def test_public_check_waits_for_compressed_mac_feed(monkeypatch, tmp_path, repo)
     assert calls.count((stale, False)) == 1
     assert calls.count((stale, True)) == 2
     assert calls[-1] == (stale, True)
+
+
+def test_simulator_data_must_match_engine(tmp_path, monkeypatch):
+    source = tmp_path / "src"
+    engine = tmp_path / "Outpace.app/Contents/Resources/Engine"
+    profile = "mccad/simulators/studies/arm.json"
+
+    def tracked(command, *patterns):
+        assert command == "ls-files" and "mccad/*" in patterns
+        return profile
+
+    monkeypatch.setattr(release, "ROOT", source)
+    monkeypatch.setattr(release, "git", tracked)
+    for root in (source, engine):
+        (root / profile).parent.mkdir(parents=True)
+    (source / profile).write_text('{"qualification":{}}')
+    for contents in (None, "{}"):
+        if contents:
+            (engine / profile).write_text(contents)
+        with pytest.raises(ValueError, match="Engine source mismatch"):
+            release.check_engine_files(tmp_path / "Outpace.app")
+    (engine / profile).write_bytes((source / profile).read_bytes())
+    release.check_engine_files(tmp_path / "Outpace.app")

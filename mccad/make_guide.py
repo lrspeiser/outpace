@@ -42,6 +42,9 @@ ASSEMBLY_DIRECTION = (
     "Use one or two labeled callouts per picture to point at the actual mating features or parts. "
     "Use exact occurrence IDs. Set anchor only for a known feature position in the occurrence's "
     "assembled axis-aligned bounds. Otherwise label the part as a whole. "
+    "Use seats from read_make_parts for matched joints. Group parallel inserts on the same receiver, "
+    "show that receiver stationary and include each moving insert in add_occurrences. "
+    "The app places the seat arrows from CAD. Give explicit callouts on every other step. "
     "Keep underside_up true while the workpiece is inverted. Include the base in occurrences "
     "on the first join, but exclude it from add_occurrences and later requires. For a known "
     "straight approach give insert_from so the picture shows how the parts come together."
@@ -370,6 +373,88 @@ def viewer_make_guide(request: GuideStart) -> dict[str, object]:
     return enqueue("make_guide", **request.model_dump(exclude={"confirm"}))
 
 
+def visible_keys(step, groups):
+    if len(set(step.items)) != len(step.items) or set(step.items) - groups.keys():
+        raise ValueError(f"Use unique parts-list IDs in step {step.title}")
+    allowed = [groups[key] for key in step.items if groups[key]]
+    if step.occurrences is None:
+        if any(len(group) > 1 for group in allowed):
+            raise ValueError(f"Specify exact occurrences for repeated parts in {step.title}")
+        selection = set().union(*allowed)
+    else:
+        selection = set(step.occurrences)
+        if len(selection) != len(step.occurrences) or selection - set().union(*allowed):
+            raise ValueError(f"Duplicate or unrelated occurrence in {step.title}")
+        if any(group.isdisjoint(selection) for group in allowed):
+            raise ValueError(f"Include at least one occurrence of each listed part in {step.title}")
+    return selection
+
+
+def review_illustrations(guide, items, plan):
+    """Repair only drawing metadata. Scope, completeness and order still pass validate()."""
+    from .guide_illustrations import seats, targets
+
+    if not plan.get("placements"):
+        return []
+    joints = seats(plan, items)
+    names = {key: row["item"] for row in items for key in row["occurrences"]}
+    groups = {row["id"]: set(row["occurrences"]) for row in items}
+    fitted = set()
+    stationary = set()
+    changes = []
+    for i, step in enumerate(guide.steps, 1):
+        visible = visible_keys(step, groups)
+        if step.print_step or not visible:
+            continue
+        before = step.model_dump()
+        moving = set(step.add_occurrences or [])
+        if moving - visible or len(moving) != len(step.add_occurrences or []):
+            raise ValueError(f"Use unique additions from this step's occurrences in {step.title}")
+        # An explicit empty list is an inspection, clamping or other static view.
+        candidates = [
+            j
+            for j in joints
+            if j.moving in visible - fitted
+            and (j.moving in moving or step.add_occurrences is None or j.receiver in moving)
+        ]
+        if candidates:
+            fixed = {j.receiver for j in candidates}
+            parts = {j.moving for j in candidates}
+            if fixed - visible:
+                raise ValueError(f"Show the receiving parts {sorted(fixed)} in {step.title}")
+            if len({j.face for j in candidates}) > 1 or moving - fixed - parts:
+                raise ValueError(f"Separate placements by approach and joint in {step.title}")
+            if len(candidates) > 3 or len(fixed) > 1:
+                raise ValueError(
+                    f"Show up to three seats on one receiver per picture in {step.title}"
+                )
+            stationary.update(fixed - fitted)
+            step.add_occurrences = sorted(parts)
+            step.insert_from = candidates[0].face
+            if step.insert_from.endswith("Z"):
+                step.underside_up = step.insert_from == "-Z"
+            step.callouts = [Callout(**t) for t in targets(candidates)]
+        elif moving & stationary:
+            step.add_occurrences = sorted(moving - stationary)
+        step.requires = [k for k in step.requires if k not in stationary]
+        if not step.add_occurrences and step.add_occurrences is not None:
+            step.insert_from = None
+        if not step.callouts or any(c.occurrence not in visible for c in step.callouts):
+            keys = sorted(step.add_occurrences or visible)
+            step.callouts = [Callout(occurrence=k, label=names[k][:48]) for k in keys[:2]]
+        fitted.update(step.add_occurrences or [])
+        after = step.model_dump()
+        diff = {k: {"before": v, "after": after[k]} for k, v in before.items() if v != after[k]}
+        if diff:
+            changes.append({"step": i, "changes": diff})
+    return changes
+
+
+def guide_plan(run):
+    root, manifest = stored_result(run)
+    return json_file(root, manifest, "plan.json", {})
+
+
 def validate(guide, items, *, partial=False):
     required = {row["id"]: row["method"] for row in items}
     seen = set()
@@ -395,21 +480,7 @@ def validate(guide, items, *, partial=False):
     shown = set()
     added = set()
     for step in guide.steps:
-        if len(set(step.items)) != len(step.items) or set(step.items) - seen:
-            raise ValueError(f"Use unique parts-list IDs in step {step.title}")
-        allowed = [groups[key] for key in step.items if groups[key]]
-        if step.occurrences is None:
-            if any(len(group) > 1 for group in allowed):
-                raise ValueError(f"Specify exact occurrences for repeated parts in {step.title}")
-            selection = set().union(*allowed)
-        else:
-            selection = set(step.occurrences)
-            if len(selection) != len(step.occurrences) or selection - set().union(*allowed):
-                raise ValueError(f"Duplicate or unrelated occurrence in {step.title}")
-            if any(group.isdisjoint(selection) for group in allowed):
-                raise ValueError(
-                    f"Include at least one occurrence of each listed part in {step.title}"
-                )
+        selection = visible_keys(step, groups)
         if any(mark.occurrence not in selection for mark in step.callouts):
             raise ValueError(f"Each callout must point to a visible occurrence in {step.title}")
         if missing := set(step.requires) - added:
@@ -466,8 +537,25 @@ def register(server, context, path):
     def read_make_parts() -> dict[str, object]:
         """Read exact BOM IDs, quantities, occurrences, fixed sourcing choices, matched concept and review limits for the visible model. Read before save_make_guide."""
         data = snapshot(request)
-        root, manifest = stored_result(request.run)
-        model = json_file(root, manifest, "plan.json", {}).get("model", {})
+        from .guide_illustrations import seats
+
+        plan = guide_plan(request.run)
+        model = plan.get("model", {})
+        data["seats"] = [
+            {"receiver": j.receiver, "insert": j.moving, "insert_from": j.face}
+            for j in seats(plan, data["items"])
+        ]
+        if data["guide"] and not data["partial"]:
+            # Keep earlier text available for edits, but reconstruct the drawings from CAD.
+            for step in data["guide"]["steps"]:
+                for key in (
+                    "callouts",
+                    "insert_from",
+                    "underside_up",
+                    "add_occurrences",
+                    "requires",
+                ):
+                    step.pop(key, None)
         data["sizing"] = sizing(model, data["items"])
         save(path, "make-sizing.json", data["sizing"])
         data["placements"] = {
@@ -508,7 +596,13 @@ def register(server, context, path):
                 json.loads((path / "make-sizing.json").read_bytes()),
                 previous,
             )
+        changes = review_illustrations(guide, data["items"], guide_plan(request.run))
         validate(guide, data["items"], partial=more)
+        save(
+            path,
+            "illustration-review.json",
+            {"run": request.run, "steps": len(guide.steps), "corrections": changes},
+        )
         if more:
             with store(request, write=True) as state:
                 drafts = state.setdefault("guide_drafts", {})
@@ -561,6 +655,7 @@ def publish(context, path):
     request = target(context)
     data = snapshot(request)
     guide = Guide.model_validate(payload["guide"])
+    review_illustrations(guide, data["items"], guide_plan(request.run))
     validate(guide, data["items"])
     with store(request, write=True) as state:
         guides = state.setdefault("make_guides", {})

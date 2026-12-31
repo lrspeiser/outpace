@@ -39,13 +39,22 @@ async def check(app, root, generate, guided=False):
             assert not result.isError, result.content[0].text[:250]
             return result.structuredContent or json.loads(result.content[0].text)
 
+        async def read_chat():
+            page = await call("project_chat_read", **key)
+            offset = page.get("next_offset")
+            while offset is not None:
+                more = await call("project_chat_read", **key, offset=offset)
+                page["messages"].extend(more["messages"])
+                offset = more.get("next_offset")
+            return page
+
         first = await call("user_view")
         if guided:
             await call("user_mode", mode="guided")
             first = await call("user_view")
             assert first["mode"] == "guided"
         key = {"project": first["project"], "branch": "main"}
-        chat = await call("project_chat_read", **key)
+        chat = await read_chat()
         assert (
             not first["running"] and first.get("draftBytes", 0) == 0 and len(chat["options"]) == 1
         )
@@ -65,7 +74,6 @@ async def check(app, root, generate, guided=False):
                 await asyncio.sleep(0.5)
             else:
                 raise ValueError("Open the saved preview in the test project")
-            assert before["guide"] is None
             packet = await call("viewer_make_guide", **target, confirm=True)
         else:
             packet = await call("workflow_focus", **key, panel="assembly")
@@ -86,13 +94,15 @@ async def check(app, root, generate, guided=False):
         assert state["panel"] == "assembly", state
         assert state["mode"] == first["mode"]
         data = await call("make_guide_read", **target)
-        result = await call("project_chat_read", **key)
+        result = await read_chat()
         assert chat["options"] == result["options"] and chat.get("revision") == result.get(
             "revision"
         )
         assert sum(m["role"] == "user" for m in result["messages"]) == sum(
             m["role"] == "user" for m in chat["messages"]
         ) + int(generate)
+        if generate:
+            assert data["saved_at"] != before["saved_at"]
         guide = data["guide"]
         assert guide and not data["stale"] and not data["partial"]
         assert sorted(k for line in guide["instructions"] for k in line["items"]) == sorted(

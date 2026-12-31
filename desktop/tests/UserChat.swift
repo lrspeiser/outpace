@@ -227,7 +227,15 @@ import CryptoKit
         let workspace=OutpaceWorkspace()
         workspace.page = .design
         let win=NSWindow(contentRect:NSRect(x:-4000,y:-4000,width:1420,height:925),styleMask:[.borderless],backing:.buffered,defer:false)
+        var chooser=EnvironmentValues().chooseCADStep
+        if CommandLine.arguments.contains("--cad-fixture") {
+            // Automate only the system picker. The review, consent and grant run in the app.
+            let fixture=URL(fileURLWithPath:FileManager.default.currentDirectoryPath)
+                .appendingPathComponent("website/assets/fixture-clear.step")
+            chooser={fixture}
+        }
         let host=NSHostingView(rootView: ReviewWindow(chat:chat,workspace:workspace)
+            .environment(\.chooseCADStep,chooser)
             .frame(width:1420,height:925).environment(\.colorScheme,.dark).tint(OutpacePalette.teal))
         win.appearance=NSAppearance(named:.darkAqua)
         win.contentView=host
@@ -416,6 +424,7 @@ import CryptoKit
                     win.styleMask=[.titled,.closable,.miniaturizable,.resizable]
                     win.title="Outpace — Live MCP test · Isolated workspace"
                     host.rootView=ReviewWindow(chat:chat,workspace:workspace)
+                        .environment(\.chooseCADStep,chooser)
                         .frame(width:nil,height:nil).environment(\.colorScheme,.dark).tint(OutpacePalette.teal)
                     let frame=NSScreen.main?.visibleFrame ?? NSRect(x:0,y:0,width:1420,height:925)
                     win.setContentSize(NSSize(width:min(frame.width-24,1420),height:min(frame.height-60,925)))

@@ -299,6 +299,7 @@ struct FirstRunScreen: View {
                     Spacer()
                     if let dismiss { Button("Done",action:dismiss).keyboardShortcut(.cancelAction) }
                 }
+                CADAccountRow()
                 if dismiss == nil {
                     HStack {
                         Label("Examples",systemImage:"square.grid.2x2").font(.headline)

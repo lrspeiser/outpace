@@ -18,6 +18,7 @@ import SceneKit
 
     static func exercise() async throws {
         let dest=URL(fileURLWithPath:CommandLine.arguments[2],isDirectory:true)
+        try await cadChecks(dest)
         try await sourceAndThreadChecks(dest)
         let file=dest.appendingPathComponent("Reference.md")
         try "Test fixture".write(to:file,atomically:true,encoding:.utf8)
@@ -43,6 +44,35 @@ import SceneKit
         }
         let disconnected=try await ProjectConnections.run("disconnect",for:key,args:["source":result.sources[0].id])
         precondition(disconnected.sources.isEmpty && FileManager.default.fileExists(atPath:file.path))
+    }
+    static func cadChecks(_ dest:URL) async throws {
+        let url="https://cad.onshape.com/documents/fixture/w/main/e/assembly?secret=private"
+        let request=CADExchangeRequest.route("Can you check the fit? "+url)
+        precondition(request?.site == .onshape && request?.kind == .receive)
+        precondition(request?.question.contains("private") == false)
+        precondition(CADExchangeRequest.route("Bring this from Onshape into my project")?.kind == .receive)
+        precondition(CADExchangeRequest.route("Send this back to Onshape")?.kind == .give)
+        precondition(CADExchangeRequest.route("Connect my CAD account")?.kind == .account)
+        precondition(CADExchangeRequest.route("Import from Fusion 360")?.site.access == .browser)
+        precondition(CADExchangeRequest.route("How do I export a STEP to Onshape?") == nil)
+        precondition(CADExchangeRequest.route(url+" https://example.org") == nil)
+        precondition(CADExchangeRequest.route("https://cad.onshape.com.example.org/documents/one") == nil)
+        precondition(CADExchangeRequest.route("https://github.com/example/cad") == nil)
+        let file=dest.appendingPathComponent("Example.stp")
+        try Data("<html>sign in</html>".utf8).write(to:file)
+        precondition((try? CADTransfer.pin(file)) == nil)
+        try Data("ISO-10303-21;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n".utf8).write(to:file)
+        let approved=try CADTransfer.pin(file)
+        let key=CADProjectKey(project:"fixture")
+        let args:JSONObject=["provider":"Other CAD","expected_sha256":approved.digest]
+        let grant=try await ProjectConnections.run("cad_snapshot",for:key,args:args,file:file)
+        precondition(grant.connected?.revision == approved.digest)
+        let branch=try await ProjectConnections.run("list",for:.init(project:"fixture",branch:"other"))
+        precondition(branch.sources.isEmpty)
+        let saved=try CADExportSource(label:"Fixture"){file}.prepare(in:dest)
+        precondition(saved.digest == approved.digest && saved.url != file)
+        let removed=try await ProjectConnections.run("disconnect",for:key,args:["source":grant.sources[0].id])
+        precondition(removed.sources.isEmpty && FileManager.default.fileExists(atPath:file.path))
     }
     static func sourceAndThreadChecks(_ dest:URL) async throws {
         let userURL="https://github.com/example/project/tree/main/design"

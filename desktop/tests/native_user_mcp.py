@@ -30,6 +30,7 @@ async def packet(**args):
                 str(root / "test"),
                 "--test-user",
                 str(root),
+                *(["--cad-fixture"] if "--cad-fixture" in sys.argv[3:] else []),
                 *(["--attachments-only"] if "--attachments-only" in sys.argv[3:] else []),
                 *(["-outpaceAutomaticSimulators","YES"] if "--allow-verified-simulators" in sys.argv[3:] else []),
                 env=env,

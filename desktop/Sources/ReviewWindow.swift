@@ -863,7 +863,7 @@ struct ReviewWindow: View {
             WorkspaceSplit(.assemblyChat, hideLeft:!hasAssemblyChat, hideRight:chatOnly) {
                 if let id = workspace.assemblyID, workspace.openingTitle == nil,
                    workspace.placementChat.history.key == workspace.placementKey(id) {
-                    CADChatPane(chat: workspace.placementChat, active: nil, part: workspace.selectedPart,
+                    CADChatPane(chat: workspace.placementChat, cadWorkspace:workspace, active: nil, part: workspace.selectedPart,
                                 edge: nil, visibleRun: nil, select: { _, _ in },
                                 engineering: engineering, openProjectSection: { _ in }, activity:workspace.placementUpdates(id) + placementReplies(id),
                                 workflow: placementWorkflow, reviewingHistory: false, arrivals:workspace.arrivals, openCustom:{ workspace.navigate(.design,customID:$0) }, placementMode: true,showResult:{ link in
@@ -974,7 +974,7 @@ struct ReviewWindow: View {
                         description: Text("This result has no editable project. Open a project or start a new one to chat."))
                         .frame(maxWidth:.infinity)
                 } else {
-                    CADChatPane(chat: chat, active: state.active, part: state.part,
+                    CADChatPane(chat: chat, cadWorkspace:workspace, active: state.active, part: state.part,
                                 edge: state.topology,
                                 visibleRun: state.active?.id,
                                 select: { run, iteration in

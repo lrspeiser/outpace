@@ -274,7 +274,10 @@ def test_source_help_and_purpose_are_reported():
     assert events[-1][1]["purpose"] == "Check if the two parts fit."
 
 
-def test_measurements_require_connected_import_in_same_session(setup, tmp_path):
+@pytest.mark.parametrize("browser", [False, True])
+def test_measurements_require_connected_import_in_same_session(setup, tmp_path, browser):
+    import hashlib
+
     from mcp.server.fastmcp.exceptions import ToolError
 
     from mccad.chat_results import receipts
@@ -282,7 +285,16 @@ def test_measurements_require_connected_import_in_same_session(setup, tmp_path):
     scope, root = setup
     file = root / "fixture.step"
     file.write_bytes(Path("website/assets/fixture-clear.step").read_bytes())
-    key = connect(scope, file)
+    if browser:
+        request = {
+            "scope": scope.model_dump(),
+            "operation": "cad_snapshot",
+            "provider": "Onshape",
+            "expected_sha256": hashlib.sha256(file.read_bytes()).hexdigest(),
+        }
+        key = ps.configure(request, file)["connected"]["source"]
+    else:
+        key = connect(scope, file)
     (tmp_path / "context.json").write_text(scope.model_dump_json())
 
     async def exercise():
@@ -359,3 +371,32 @@ def test_app_sign_out_preserves_workspace_and_pauses_live_connections(setup, tmp
         assert auth.status(auth_folder())["state"] == "signed_out"
 
     asyncio.run(check())
+
+
+def test_cad_snapshot_is_scoped_immutable_and_private(setup):
+    import hashlib
+
+    scope, root = setup
+    f = root / "Arm.step"
+    original = Path("website/assets/fixture-clear.step").read_bytes()
+    f.write_bytes(original)
+    request = {"scope": scope.model_dump(), "operation": "cad_snapshot", "provider": "Onshape"}
+    with pytest.raises(ValueError, match="changed since review"):
+        ps.configure(request, f)
+    request["expected_sha256"] = hashlib.sha256(original).hexdigest()
+    grant = ps.configure(request, f)["connected"]
+    assert ps.configure(request, f)["sources"] == [grant]
+    key = grant["source"]
+    assert grant["revision"] == hashlib.sha256(original).hexdigest()
+    assert str(root) not in json.dumps(grant)
+    f.write_bytes(b"replaced export")
+    with pytest.raises(ValueError, match="complete STEP"):
+        ps.configure(request, f)
+    other = scope.model_copy(update={"branch": "other"})
+    assert ps.connections(other) == []
+    assert Path(ps.grant_for(scope, key).root).read_bytes() == original
+    with pytest.raises(ValueError):
+        ps.SourceQuery.model_validate({"action": "cad_snapshot", "source": key})
+    old = Path(ps.grant_for(scope, key).root)
+    ps.configure({**request, "operation": "disconnect", "source": key})
+    assert not old.exists() and f.read_bytes() == b"replaced export"

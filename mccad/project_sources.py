@@ -251,14 +251,62 @@ def local_grant(provider, selected):
     )
 
 
+def cad_snapshot(root, selected, origin, expected):
+    """Pin a user-approved STEP. Never grant the browser profile or downloads directory."""
+    if origin not in ("Onshape", "Autodesk Fusion", "Other CAD"):
+        raise ValueError("Select a CAD provider.")
+    path = Path(selected)
+    if not path.is_absolute() or path.is_symlink() or not path.is_file():
+        raise ValueError("Choose a STEP file.")
+    name = path.name
+    if not supported(name) or not name.lower().endswith((".step", ".stp", ".step.zip", ".stp.zip")):
+        raise ValueError("Export one STEP or STP file from the CAD application.")
+    with path.open("rb") as f:
+        data = f.read(LIMIT + 1)
+    if len(data) > LIMIT:
+        raise ValueError("For files over 32 MiB use Open as assembly.")
+    if name.lower().endswith(".zip"):
+        data, name = zipped_step(data)
+    if not data.lstrip().startswith(b"ISO-10303-21;") or not data.rstrip().endswith(
+        b"END-ISO-10303-21;"
+    ):
+        raise ValueError(
+            "This is not a complete STEP exchange file. Download the STEP export again."
+        )
+    revision = hashlib.sha256(data).hexdigest()
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if revision != expected:
+        raise ValueError("The STEP changed since review. Choose it again.")
+    # Distinct filenames with the same content can be disconnected independently.
+    token = hashlib.sha256(f"{origin}/{name}/{revision}".encode()).hexdigest()
+    stored = root / (token + ".step")
+    if not stored.is_file() or stored.is_symlink() or stored.read_bytes() != data:
+        with tempfile.NamedTemporaryFile(dir=root, delete=False) as out:
+            out.write(data)
+        os.replace(out.name, stored)
+    info = stored.stat()
+    return Grant(
+        provider="CAD exports",
+        label=f"{origin} · {name}",
+        root=str(stored),
+        identity=f"{info.st_dev}:{info.st_ino}",
+        single=True,
+        revision=revision,
+    )
+
+
 def configure(request, path=None):
     """Not exposed as a model tool. Local roots must come from the native picker."""
     scope = WorkflowProject.model_validate(request["scope"])
     op = request["operation"]
     root = folder(scope)
-    if op == "connect":
-        provider = request["provider"]
-        if provider == "GitHub":
+    if op in ("connect", "cad_snapshot"):
+        provider = request.get("provider")
+        if op == "cad_snapshot" and path:
+            grant = cad_snapshot(root, path, provider, request.get("expected_sha256"))
+        elif op == "cad_snapshot":
+            raise ValueError("Select the exported STEP first.")
+        elif provider == "GitHub":
             grant = github_grant(request["url"])
         elif path:
             grant = local_grant(provider, path)
@@ -272,6 +320,8 @@ def configure(request, path=None):
     if op == "disconnect":
         old = grant_for(scope, request["source"])
         (root / (old.key + ".json")).unlink(missing_ok=True)
+        if old.provider == "CAD exports" and old.revision and Path(old.root).parent == root:
+            Path(old.root).unlink(missing_ok=True)
     elif op != "list":
         raise ValueError("Unknown connection action.")
     return {"sources": connections(scope)}
@@ -432,9 +482,7 @@ def access(scope, query: SourceQuery):
             grant, segments, query
         )
     except OSError:
-        raise ValueError(
-            "Check that the selected file is downloaded and accessible."
-        ) from None
+        raise ValueError("Check that the selected file is downloaded and accessible.") from None
     # Recheck after slow I/O, including revocation or a change in pinned commit.
     if grant_for(scope, query.source) != grant:
         raise ValueError("The connection changed. Review it before retrying.")
@@ -444,6 +492,8 @@ def access(scope, query: SourceQuery):
     if not value or len(value) > LIMIT:
         raise ValueError("Choose a nonempty file no larger than 32 MiB.")
     digest = hashlib.sha256(value).hexdigest()
+    if grant.provider == "CAD exports" and grant.revision and digest != grant.revision:
+        raise ValueError("This copy has changed. Import a fresh STEP.")
     if query.expected_sha256 and digest != query.expected_sha256:
         raise ValueError("File contents changed. Review the new version first.")
     source.update(sha256=digest, bytes=len(value))

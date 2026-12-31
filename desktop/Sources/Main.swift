@@ -25,6 +25,7 @@ import SwiftUI
         }
         signingOut = true
         defer { signingOut = false }
+        for site in CADSite.allCases { try await site.forget() }
         let data = try await DesktopWorkflowCommand.run(["action":"desktop_sign_out","confirm":true])
         guard let result = try JSONSerialization.jsonObject(with:data) as? JSONObject,
               result["signed_out"] as? Bool == true, ChatDestination.signedOut else {

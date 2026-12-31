@@ -1153,10 +1153,19 @@ final class CADChatState: ObservableObject {
         return running
     }
 
-    func resumeSourceReview(_ review: SourceReview, provider: CADChatProvider, model: String, viewing:String?) {
+    func recordCADTransfer(_ text:String, key:CADProjectKey, in thread:String, consuming input:String?) throws {
+        guard history.key == key, !running, !noSelection else {
+            throw ReviewError.invalid("The project changed. Check Connections before retrying.")
+        }
+        history.messages.append(CADChatMessage(role:"assistant",text:text,topic:thread,progressUpdate:true))
+        if input == draft, topic == thread { draft="" }
+        guard persist() else { throw ReviewError.invalid("Couldn’t save the chat receipt. Check Connections.") }
+    }
+
+    func resumeSourceReview(_ review: SourceReview, provider: CADChatProvider, model: String, viewing:String?, cadSource:String?=nil) {
         guard review.current(history,topic:topic,draft:draft), !running, history.queue.isEmpty else {return}
         send(review.prompt,provider:provider,model:model,clearDraft:review.fromComposer,viewing:viewing,
-             answering:review.question != nil,sourceReview:true)
+             answering:review.question != nil,sourceReview:true,cadSource:cadSource)
     }
 
     func submitDesignAnswers(provider: CADChatProvider, model: String) {
@@ -1243,7 +1252,7 @@ final class CADChatState: ObservableObject {
 
     private func send(_ message: String, provider: CADChatProvider, model: String, clearDraft: Bool,
                       viewing: String? = nil, selected: String? = nil, edge: CADTopologyReference? = nil,
-                      answering: Bool = false, sourceReview:Bool = false, newSketch: String? = nil, pinSketch: Bool = false, goalTask: GoalTask? = nil,
+                      answering: Bool = false, sourceReview:Bool = false, cadSource:String? = nil, newSketch: String? = nil, pinSketch: Bool = false, goalTask: GoalTask? = nil,
                       advance: IntakeTask? = nil, review: WorkflowDocument? = nil, queuedTopic: String? = nil, queuedQuality: String? = nil) {
         let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !running, !text.isEmpty, CADChatProvider.available.contains(provider) else { return }
@@ -1314,6 +1323,10 @@ final class CADChatState: ObservableObject {
         let quality = queuedQuality.flatMap(ChatQuality.init(rawValue:)) ?? ChatQuality.current
         var packet: JSONObject = ["action": "prompt", "turn": turn, "text": text, "context": context,
                                    "provider": provider.rawValue, "history": recent]
+        if let cadSource,sourceReview {
+            // Route to the approved copy without putting internal IDs in the user's message.
+            packet["text"] = "Inspect the connected STEP with source ID \(cadSource). Import it and describe the parts. " + text
+        }
         if agent {
             packet["agent_mode"]=true
             packet["research"] = !sourceReview && UserDefaults.standard.object(forKey:"outpaceResearch") as? Bool != false

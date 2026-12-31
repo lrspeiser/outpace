@@ -8,7 +8,7 @@
 
 [Release notes](https://github.com/lrspeiser/outpace/releases/tag/mac-v0.19.119) · [SHA-256](https://github.com/lrspeiser/outpace/releases/download/mac-v0.19.119/Outpace.zip.sha256) · Apple notarized · 164 MiB
 
-[Watch the tutorial](#watch-the-tutorial) · [Connect your agent](docs/connect-agent.md) · [Try a sample design](examples/sensor-fixture.mccad) · [Browse the examples](EXAMPLES.md) · [Build from source](#run-the-engine-from-source)
+[Watch the tutorial](#watch-the-tutorial) · [Connect your agent](docs/connect-agent.md) · [Connect CAD](docs/cad-connections.md) · [Try a sample design](examples/sensor-fixture.mccad) · [Browse the examples](EXAMPLES.md) · [Build from source](#run-the-engine-from-source)
 
 ## Watch the tutorial
 

@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 
 struct CADChatPane: View {
     @ObservedObject var chat: CADChatState
+    var cadWorkspace: OutpaceWorkspace? = nil
     let active: ReviewItem?
     let part: String?
     let edge: CADTopologyReference?
@@ -147,6 +148,7 @@ struct CADChatPane: View {
         return "V\(i+1)"
     }
     @State private var goalArea:GoalArea?
+    @State private var cadExchange: CADExchangeRequest?
     @State private var projectSources = false
     @State private var sourceSheet: SourceReview?
     @State private var alternateReview: SourceReview?
@@ -505,8 +507,69 @@ struct CADChatPane: View {
         !reviewingHistory && (!placementMode || chat.placement != nil) && (canStartTurn || chat.running || exampleRequest != nil) && !workflow.busy && chat.draft.utf8.count <= ChatComposer.maxBytes && !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    @ViewBuilder private var cadActions:some View {
+        Group {
+            Button("Import STEP from CAD…"){cadExchange = .init(kind:.receive)}
+            Button("Export STEP to CAD…"){cadExchange = .init(kind:.give)}
+        }.disabled(reviewingHistory || chat.running || workflow.busy || pendingTask != nil)
+    }
+
+    private var cadSource:CADExportSource? {
+        if placementMode,let workspace=cadWorkspace,
+           let board=chat.placement?["thread"] as? String,
+           let revision=chat.placement?["revision"] as? Int, let sha=chat.placement?["sha"] as? String {
+            return CADExportSource(label:"\(workspace.assemblyName) · Revision \(revision)") {
+                guard !workspace.busy, !workspace.preview,workspace.assemblyID==board else {
+                    throw ReviewError.invalid("Finish or discard the preview before exporting.")
+                }
+                return try CADTransfer.savedSTEP(DesignStudio.Bridge.storageLocation,board:board,revision:revision,sha:sha)
+            }
+        }
+        guard sameProjectSelection,let active else {return nil}
+        return CADExportSource(label:chat.history.projectName+" · "+active.folder.lastPathComponent.prefix(10)) {
+            let file=active.folder.appendingPathComponent("assembly.step")
+            _ = try active.checkedFile(file)
+            return file
+        }
+    }
+
+    private func exchangeView(_ request:CADExchangeRequest)->some View {
+        let key=chat.history.key, thread=chat.topic
+        var view=CADExchangeView(request:request,source:cadSource)
+        if let workspace=cadWorkspace {
+            view.separate={workspace.request("import",file:$0)}
+        }
+        if !placementMode && !reviewingHistory && !chat.noSelection {
+            view.project=chat.history.projectName+" · "+key.branch
+            view.add={file,site,ask in
+                guard chat.history.key==key, thread==chat.topic,!chat.running,!workflow.busy,
+                      request.draft==nil || request.draft==chat.draft else {
+                    throw ReviewError.invalid("Return to the original chat and try again.")
+                }
+                let result=try await ProjectConnections.run("cad_snapshot",for:key,
+                    args:["provider":site.rawValue,"expected_sha256":file.digest],file:file.url)
+                guard let item=result.connected else {throw ReviewError.invalid("Check Connections for this STEP.")}
+                try chat.recordCADTransfer("Added \(item.label) · \(file.details). Ask me to inspect the parts or check the fit.",
+                    key:key,in:thread,consuming:ask ? nil:request.draft)
+                if ask,let draft=request.draft {
+                    let review=SourceReview(key:key,topic:thread,prompt:request.question,draft:draft,link:"",question:nil,fromComposer:true)
+                    chat.resumeSourceReview(review,provider:provider,model:selectedModel,viewing:sameProjectSelection ? visibleRun:nil,cadSource:item.source)
+                }
+            }
+        }
+        view.receipt={text in
+            try chat.recordCADTransfer(text,key:key,in:thread,consuming:request.draft)
+        }
+        return view
+    }
+
     private func send() {
         guard canSend else { return }
+        if let exchange=CADExchangeRequest.route(chat.draft) {
+            guard !queueing,pendingTask==nil else {return}
+            cadExchange=exchange
+            return
+        }
         if let query = exampleRequest {
             chat.exampleQuery = query
             return
@@ -596,6 +659,7 @@ struct CADChatPane: View {
                 conversation.frame(maxWidth:wide ? 740 : .infinity).frame(maxWidth:.infinity)
             }
         }
+        .sheet(item:$cadExchange) { exchangeView($0) }
         .sheet(isPresented:$projectSources) {
             ConnectionSettings(chat:chat,close:{projectSources=false})
         }
@@ -1163,14 +1227,16 @@ struct CADChatPane: View {
                 }
             }
             handoffControls
-            if !reviewingHistory, !ChatHandoff.webHosts(chat.draft).isEmpty {
+            if !reviewingHistory, (queueing || pendingTask != nil), CADExchangeRequest.route(chat.draft) != nil {
+                Text("Wait for the current task to finish before starting a CAD transfer.").font(.callout)
+            } else if !reviewingHistory, !ChatHandoff.webHosts(chat.draft).isEmpty {
                 if pendingTask != nil || chat.running {
                     HStack {
                         Text("Wait for the current task to finish before opening a link.")
                         Button("Send as text", action: sendInChat).disabled(!canSend)
                     }.font(.callout)
                 } else {
-                    Label(!placementMode && ProjectConnections.directGitHubSource(chat.draft) != nil ? "Send to check project access to GitHub" : "Send to review the links in Codex or Claude Code",systemImage:"link")
+                    Label(CADExchangeRequest.route(chat.draft) != nil ? "Send to choose a STEP copy. Your AI won’t receive this link." : !placementMode && ProjectConnections.directGitHubSource(chat.draft) != nil ? "Send to check project access to GitHub" : "Send to review the links in Codex or Claude Code",systemImage:"link")
                         .font(.callout).foregroundStyle(OutpacePalette.teal)
                 }
             }
@@ -1211,12 +1277,14 @@ struct CADChatPane: View {
             HStack {
                 if placementMode {
                     Menu {
+                        cadActions
                         handoffButton
                     } label: {
                         Label("Chat tools", systemImage:"plus.circle").labelStyle(.iconOnly)
                     }.fixedSize().help("Chat tools").disabled(chat.running)
                 } else {
                     Menu {
+                        cadActions
                         handoffButton
                         Button("Connect project files…") { projectSources=true }
                         Button("Attach document or image…") { pickingReference = true }

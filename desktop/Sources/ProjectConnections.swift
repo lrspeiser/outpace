@@ -63,6 +63,7 @@ struct ConnectionSettings: View {
     var body: some View {
         if chat.noSelection {
             VStack {
+                CADAccountRow().frame(width:500)
                 Text("Open a project to connect files.")
                 if let close { Button("Done",action:close) }
             }.padding(30)
@@ -121,7 +122,7 @@ struct ProjectSourcesView: View {
                                 Image(systemName:item.file ? "doc" : "folder")
                                 VStack(alignment:.leading) {
                                     Text(item.label).font(.body.weight(.medium)).textSelection(.enabled)
-                                    Text(item.provider + (item.revision.isEmpty ? " · Live on this Mac" : " · Commit " + item.revision.prefix(10)))
+                                    Text(item.provider + (item.revision.isEmpty ? " · Live on this Mac" : (item.provider == "CAD exports" ? " · STEP copy " : " · Commit ") + item.revision.prefix(10)))
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
@@ -132,6 +133,7 @@ struct ProjectSourcesView: View {
                             .font(.caption).foregroundStyle(.secondary)
                         Divider()
                     }
+                    if !resumeAfterGrant { CADAccountRow(); Divider() }
                     github
                     Divider()
                     local

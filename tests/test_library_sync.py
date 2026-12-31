@@ -217,9 +217,12 @@ def test_github_throttle_survives_process_restart(home, monkeypatch):
             },
         )
 
-    with httpx.Client(
-        base_url="https://api.github.com", transport=httpx.MockTransport(limited)
-    ) as git.http, pytest.raises(github.Offline, match="automatically"):
+    with (
+        httpx.Client(
+            base_url="https://api.github.com", transport=httpx.MockTransport(limited)
+        ) as git.http,
+        pytest.raises(github.Offline, match="automatically"),
+    ):
         git.identity()
     with pytest.raises(github.Offline, match="automatically"):
         github.GitHub()
@@ -246,3 +249,114 @@ def test_browser_login_rate_limit_preserves_secure_account(home, monkeypatch):
     with pytest.raises(auth.VerificationDelayed):
         auth.account(folder, "fixture")
     assert hosts.exists()
+
+
+def test_saved_conversation_beats_large_queue_and_refreshes_after_merge(home, monkeypatch):
+    from types import SimpleNamespace
+
+    now = [1000]
+    monkeypatch.setattr(library, "time", SimpleNamespace(time=lambda: now[0]))
+    rows = [
+        {
+            "uid": 7,
+            "project": f"p{i}",
+            "repo": f"me/outpace-{i:016x}",
+            "state": "synced",
+            "scope": "workspace",
+            "auto_sync": True,
+            "base": "original",
+            "branch": "main",
+            "include": False,
+        }
+        for i in range(40)
+    ]
+    path = library.conversation_folder() / "p39/main.json"
+    save(path, {"project": "p39", "messages": []})
+    monkeypatch.setattr(library, "bindings", lambda: rows)
+    monkeypatch.setattr(
+        network, "grotto_project", lambda req: {"state": "signed_in", "id": 7, "projects": []}
+    )
+    calls = []
+
+    def share(req):
+        calls.append(req.repo)
+        if req.repo == rows[-1]["repo"]:
+            return {"state": "published", "received_changes": True}
+        return {"state": "current"}
+
+    monkeypatch.setattr(library, "project_share", share)
+    monkeypatch.setattr(
+        collaboration, "current", lambda p, *_: (None, "edited" if p == "p39" else "original")
+    )
+    save(library.preferences(7), {"enabled": True})
+    assert library.tick(7) == []
+    save(path, {"project": "p39", "title": "Renamed", "messages": []})
+    now[0] += 15
+    assert library.tick(7, busy=["p39"]) == []
+    now[0] += 15
+    assert library.tick(7) == [{"project": "p39", "branch": "main", "state": "received"}]
+    assert calls == [rows[0]["repo"], rows[-1]["repo"]]
+
+
+@pytest.mark.parametrize("guard", [{"active": "child"}, {"busy": ["child", "other"]}])
+def test_active_child_prevents_replacing_parent_snapshot(home, monkeypatch, guard):
+    rows = [
+        {
+            "uid": 7,
+            "project": key,
+            "repo": "me/outpace-" + key[0] * 16,
+            "state": "synced",
+            "scope": "workspace",
+            "auto_sync": True,
+            "branch": "main",
+            "design_markers": {"child": "last"} if key == "assembly" else {},
+        }
+        for key in ("assembly", "child", "frame")
+    ]
+    monkeypatch.setattr(library, "bindings", lambda: rows)
+    monkeypatch.setattr(
+        network, "grotto_project", lambda req: {"state": "signed_in", "id": 7, "projects": []}
+    )
+    calls = []
+
+    def share(req):
+        calls.append(req.repo)
+        return {"state": "current"}
+
+    monkeypatch.setattr(library, "project_share", share)
+    save(library.preferences(7), {"enabled": True})
+    assert library.tick(7, **guard) == []
+    assert calls == [rows[-1]["repo"]]
+
+
+def test_background_workers_do_not_block_other_projects(home, monkeypatch, capsys):
+    import io
+    import sys
+
+    from mccad import desktop_workflow
+
+    for key in ("a", "b", "c"):
+        save(
+            library.conversation_folder() / key / "main.json",
+            {"project": key, "messages": [{"role": "user", "text": "Make a stand"}]},
+        )
+    monkeypatch.setattr(
+        network, "grotto_project", lambda req: {"state": "signed_in", "id": 7, "projects": []}
+    )
+    created = []
+
+    def share(req):
+        assert req.action == "create"
+        created.append(req.project)
+        return {"state": "published"}
+
+    monkeypatch.setattr(library, "project_share", share)
+    save(library.preferences(7), {"enabled": True})
+    request = {
+        "action": "sharing",
+        "sharing": {"action": "library_sync", "account_id": 7, "active": "a", "busy": ["a", "b"]},
+    }
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(request)))
+    desktop_workflow.main()
+    assert json.loads(capsys.readouterr().out)["changes"][0]["project"] == "c"
+    assert created == ["c"]

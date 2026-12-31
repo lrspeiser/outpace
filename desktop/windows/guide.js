@@ -229,7 +229,7 @@ export function guideDrawings(parts, underside = false) {
         const mesh = new T.Mesh(geometry, added.has(id) ? accent : neutral);
         mesh.applyMatrix4(matrix);
         if (move) mesh.position.add(move.offset);
-        mesh.add(new T.LineSegments(outline(geometry), ink));
+        if (!page.thumbnail) mesh.add(new T.LineSegments(outline(geometry), ink));
         scene.add(mesh);
       }
     }
@@ -237,6 +237,9 @@ export function guideDrawings(parts, underside = false) {
     const radius = size(frame).length() || 1;
     const camera = new T.OrthographicCamera(-1, 1, 1, -1, radius * 0.01, radius * 6);
     const direction = new T.Vector3(0.58, 0.56, 1);
+    const extent = size(frame);
+    if (page.thumbnail && extent.y < Math.max(extent.x, extent.z) * 0.25)
+      direction.set(0.43, 1.45, 0.8);
     if (faces[page.insert_from]?.[0] === 'z') direction.x = 1.4;
     camera.position.copy(center(frame)).addScaledVector(direction.normalize(), radius * 3);
     camera.lookAt(center(frame));

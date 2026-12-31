@@ -906,7 +906,11 @@ def project_share(request: SharingRequest) -> dict[str, object]:
             ) from error
         finally:
             git.close()
-        if result.get("state") in ("current", "received", "conflict"):
+        if result.get("received_changes") or result.get("state") in (
+            "current",
+            "received",
+            "conflict",
+        ):
             record = json.loads(lock.with_suffix(".json").read_bytes())
             if record.get("scope") == "workspace":
                 result["scope"] = "workspace"

@@ -139,6 +139,140 @@ def sign_in(notify, name="codex"):
     return {"status": "Sign-in complete."}
 
 
+def project_threads(row):
+    """Return titles and counts only. Opening the library never opens a project."""
+    from collections import Counter
+
+    names = {c["id"]: c["name"] for c in row.get("customChats") or []}
+    counts = Counter()
+    for message in row.get("messages", []):
+        topic = message.get("topic") or "design"
+        counts[topic] += 1
+        if label := message.get("threadTitle"):
+            names.setdefault(topic, label)
+    return [
+        {"id": topic, "title": names.get(topic) or topic.capitalize(), "count": counts[topic]}
+        for topic in dict.fromkeys(["design", *counts, *names, *(row.get("codexDrafts") or {})])
+    ]
+
+
+def project_pictures(names):
+    """Index local CAD once per catalog, keeping geometry out of the list response."""
+    from .api import outputs
+    from .sharing.collaboration import result_owner
+    from .studio.session import root
+
+    for (project, _), item in names.items():
+        if item.get("board"):
+            state = root() / "boards" / project / "state.json"
+            if state.is_file() and not state.is_symlink():
+                item["picture"] = f"step-{state.stat().st_mtime_ns}"
+    best = {}
+    for path in (outputs() / "v2").glob("*/manifest.json"):
+        run = path.parent.name
+        if (
+            not TOKEN.fullmatch(run)
+            or path.is_symlink()
+            or path.parent.is_symlink()
+            or (path.parent / "provenance.json").is_symlink()
+        ):
+            continue
+        try:
+            manifest = json.loads(path.read_bytes())
+            if not any(name in manifest["sha256"] for name in VIEW_FILES):
+                continue
+            owner = result_owner(
+                manifest, lambda _, path=path: (path.parent / "provenance.json").read_bytes()
+            )
+            key = owner, manifest.get("branch", "main")
+            item = names.get(key)
+            if not item or item.get("board") or manifest.get("expires_at_unix") is not None:
+                continue
+            selected = run == item.get("selectedRun")
+            if (
+                not selected
+                and item.get("revision")
+                and manifest.get("revision") != item["revision"]
+            ):
+                continue
+            score = selected, path.stat().st_mtime_ns
+            if key not in best or score > best[key]:
+                best[key] = score
+                item["picture"] = run
+        except (KeyError, OSError, ValueError, TypeError):
+            continue
+
+
+def cached_step_picture(state):
+    """Read the editor cache only. Never prepare or tessellate a STEP on a list visit."""
+    from hashlib import sha256
+
+    from .studio.board import source_cache
+
+    def read(path, limit=16):
+        if (
+            path.is_symlink()
+            or path.parent.is_symlink()
+            or not path.is_file()
+            or path.stat().st_size > limit * 1024**2
+        ):
+            raise ValueError("Open the STEP assembly to refresh its preview.")
+        return path.read_bytes()
+
+    try:
+        placement = json.loads(read(state))
+        cache = source_cache(placement["source"])
+        mesh = json.loads(read(cache / "mesh-v1.json"))
+        index = json.loads(read(cache / "index.json"))
+        if (
+            index["sha256"] != placement["sha"]
+            or index["geometry_sha256"] != mesh["source"]
+            or not 0 < len(index["items"]) <= 20000
+        ):
+            return {}
+        data = read(cache / "mesh-v1.bin", 64)
+        if mesh["size"] != len(data) or mesh["sha"] != sha256(data).hexdigest():
+            return {}
+        return {
+            "assembly": {
+                "mesh": mesh,
+                "geometry": base64.b64encode(data).decode(),
+                "items": index["items"],
+                "offsets": placement["offsets"],
+            }
+        }
+    except (ValueError, KeyError, OSError, TypeError):
+        return {}
+
+
+def project_picture(key, picture):
+    from .sharing.collaboration import result_owner
+
+    if picture.startswith("step-"):
+        from .studio.session import root
+
+        doc = saved_project_chat(key)
+        state = root() / "boards" / key.project / "state.json"
+        if (
+            not doc
+            or not doc.get("board")
+            or key.branch != "main"
+            or picture != f"step-{state.stat().st_mtime_ns}"
+        ):
+            return {}
+        return cached_step_picture(state)
+    _, manifest = bundle(picture)
+    if (
+        manifest.get("branch", "main") != key.branch
+        or result_owner(manifest, lambda _: payload(picture, "provenance.json")) != key.project
+    ):
+        return {}
+    filename = next((name for name in VIEW_FILES if name in manifest["sha256"]), None)
+    if not filename:
+        return {}
+    return {"glb": base64.b64encode(payload(picture, filename)).decode()}
+
+
 def catalog():
     from .example_gallery import load_index
     from .project_history import ProjectList, projects
@@ -152,11 +286,17 @@ def catalog():
                 names[row["project"], path.stem] = {
                     "branch": path.stem,
                     "savedRequest": bool(row.get("codexDrafts")),
+                    "threads": project_threads(row),
+                    "board": bool(row.get("board")),
+                    "revision": row.get("revision"),
+                    "selectedRun": row.get("viewedRun")
+                    or row.get("run")
+                    or next((option["id"] for option in row.get("options") or []), None),
                     "project": row["project"],
                     "title": row.get("title") or row["project"],
                     "updated": row.get("updated", path.stat().st_mtime),
                 }
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             continue
     after = None
     while True:
@@ -171,6 +311,7 @@ def catalog():
     removed = trash()
     for item in removed:
         names.pop(tuple(item["id"].split("/")[1:]), None)
+    project_pictures(names)
     examples, _ = load_index(False)
     return {
         "trash": removed,
@@ -686,6 +827,8 @@ def handle(args, notify=chunk):
     key = ProjectChatLocation(project=args["project"], branch=args.get("branch", "main"))
     scope = {"project": key.project, "branch": key.branch}
     p = key.project
+    if op == "projectPicture":
+        return project_picture(key, args["picture"])
     if op == "selection":
         from .api import outputs
         from .desktop_bridge import Selection
@@ -1358,10 +1501,29 @@ class DesktopSession:
 
         self.preference = outputs() / "desktop" / "agent-choice.json"
         self.provider = None
+        self.picture_task = None
         self.sync_task = None
         self.next_sync = 0
 
-    def background_sync(self):
+    def picture(self, args):
+        # Loading and verifying large models can take time. Keep the bridge
+        # available for user actions and allow at most one model in flight.
+        from concurrent.futures import ThreadPoolExecutor
+
+        key = args["project"], args.get("branch", "main"), args["picture"]
+        if self.picture_task:
+            prior, task = self.picture_task
+            if not task.done():
+                return {"pending": True}
+            self.picture_task = None
+            if key == prior:
+                return task.result()
+        worker = ThreadPoolExecutor(max_workers=1)
+        self.picture_task = key, worker.submit(handle, args)
+        worker.shutdown(wait=False)
+        return {"pending": True}
+
+    def background_sync(self, busy=()):
         from concurrent.futures import ThreadPoolExecutor
 
         from .sharing.library import settings, tick
@@ -1380,9 +1542,11 @@ class DesktopSession:
             return []
         uid = account["id"]
         auto = settings(uid).get("enabled")
+        if busy and not auto:
+            return []
         self.next_sync = time.monotonic() + (15 if auto else 90)
         worker = ThreadPoolExecutor(max_workers=1)
-        self.sync_task = worker.submit(tick, uid) if auto else worker.submit(sync_saved)
+        self.sync_task = worker.submit(tick, uid, busy=busy) if auto else worker.submit(sync_saved)
         worker.shutdown(wait=False)
         return []
 
@@ -1480,8 +1644,10 @@ class DesktopSession:
             action == "chat" and args.get("provider") not in (self.provider, "demo")
         ):
             raise ConnectionRequired("Check your AI connection before continuing.")
+        if action == "projectPicture":
+            return self.picture(args)
         if action == "syncSaved":
-            return self.background_sync()
+            return self.background_sync(args.get("busy", ()))
         if action == "librarySettings" and "enabled" in args:
             self.next_sync = 0
         result = handle(args, notify)
@@ -1507,6 +1673,12 @@ def main():
     for raw in sys.stdin.buffer:
         try:
             request = json.loads(raw)
+            if sys.argv[1:] == ["--turn"]:
+                # The verified window owns the provider, never the submitted prompt.
+                provider, request = request["provider"], request["request"]
+                if provider not in PROVIDERS or request.get("action") != "chat":
+                    raise ConnectionRequired("Check your AI connection before continuing.")
+                session.provider = provider
             result = session.dispatch(request)
             print(json.dumps({"result": result}, allow_nan=False), flush=True)
         except ConnectionRequired as error:

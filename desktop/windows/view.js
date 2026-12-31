@@ -281,8 +281,8 @@ async function loadModel(glb) {
   return (await new GLTFLoader(manager).parseAsync(decode(glb).buffer, '')).scene;
 }
 
-export async function previewModel(glb, draw) {
-  const model = await loadModel(glb);
+export async function previewModel(glb, draw, assembly) {
+  const model = assembly ? await step(assembly) : await loadModel(glb);
   model.updateMatrixWorld(true);
   const parts = [];
   model.traverse((m) => {

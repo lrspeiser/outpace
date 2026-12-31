@@ -76,7 +76,7 @@ def main():
                 raise ValueError("Confirm library settings")
             result = configure(uid, operation["enabled"])
         else:
-            result = {"changes": tick(uid, operation.get("active"))}
+            result = {"changes": tick(uid, operation.get("active"), busy=operation.get("busy", ()))}
     elif action == "sharing":
         from .sharing.service import SharingRequest, project_share
 

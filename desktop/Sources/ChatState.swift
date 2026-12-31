@@ -597,6 +597,11 @@ final class CADChatState: ObservableObject {
     var canLeave: Bool { !running || session.canBackground }
     var hasOtherWork: Bool { !background.isEmpty }
     var hasWork: Bool { running || hasOtherWork }
+    var busyProjects: [String] {
+        var ids = Set(background.keys.map(\.project))
+        if running { ids.insert(history.key.project) }
+        return ids.sorted()
+    }
     func projectUpdate(_ id: String, identify: (CADProjectKey) -> String) -> ProjectUpdate? {
         if running && identify(history.key) == id {
             return ProjectUpdate(status:.working,topic:turnTopic,error:nil)

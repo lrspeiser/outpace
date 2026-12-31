@@ -961,7 +961,7 @@ def test_concurrent_same_chat_retry_offline_and_authors(working_pair):
     call("sync")
     switch(1)
     result = call("sync")
-    assert result["received_changes"]
+    assert result["received_changes"] and result["conversation"]
     for uid, name in [(2, "alice"), (1, "bob")]:
         path = switch(uid)
         assert call("sync")["state"] != "conflict"
@@ -1059,7 +1059,10 @@ def test_live_delivery_does_not_change_snapshot_and_does_not_repin_other_text(wo
     with pytest.raises(github.Changed):
         live.append(project, "main", [{**row, "text": "Replace the text"}])
     a = {"chat": {"messages": [row]}}
-    b = {"chat": {"messages": [repinned], "options": [{"id": "1" * 32}]}}
+    b = {
+        "chat": {"messages": [repinned], "options": [{"id": "1" * 32}]},
+        "runs": {"1" * 32: "a" * 64},
+    }
     assert work.concurrent_chat(work.chat_base({"chat": {"messages": []}}), a, b) == (
         False,
         [repinned],
@@ -1166,3 +1169,39 @@ def test_two_computers_reuse_received_cad_without_publishing_extra_runs(working_
     assert call("sync", render=True)["state"] == "current"
     switch(1)
     assert call("sync", render=True)["state"] == "current"
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_delayed_cad_preview_after_chat_sync(reverse):
+    from mccad.sharing import collaboration as work
+
+    run = "a" * 32
+    rows = [
+        {"chatID": f"{n:032x}", "text": f"Step {n}", "role": "assistant", "recorded_at": n}
+        for n in range(1, 10)
+    ]
+
+    def doc(messages, runs=None):
+        return {"chat": {"messages": messages}, "runs": runs or {}}
+
+    # Four messages synced, then peer delivery raced with completion of the first CAD run.
+    base = work.chat_base(doc(rows[:4]))
+    peer = doc(rows[:7] + rows[8:])
+    pinned = [dict(m, cadRun=run) for m in rows[:8]]
+    finished = doc(pinned, {run: "b" * 64})
+
+    def merge(a, b):
+        return work.concurrent_chat(base, b, a) if reverse else work.concurrent_chat(base, a, b)
+
+    assert merge(peer, finished) == (reverse, pinned + rows[8:])
+    assert merge(peer, doc(pinned, {"c" * 32: "b" * 64})) is None
+    assert merge(peer, doc(pinned[1:], finished["runs"])) is None
+    for key, change in (("text", "edited"), ("recorded_at", 34), ("topic", "assembly")):
+        altered = [dict(pinned[0], **{key: change}), *pinned[1:]]
+        assert merge(peer, doc(altered, finished["runs"])) is None
+    assert merge(peer, doc([*pinned, pinned[0]], finished["runs"])) is None
+    competing = [*rows[:6], dict(rows[6], cadRun="c" * 32)]
+    assert merge(doc(competing), finished) is None
+    # A base link cannot be removed, moved or replaced.
+    old = work.chat_base(doc([dict(rows[0], cadRun="d" * 32)]))
+    assert work.concurrent_chat(old, peer, finished) is None

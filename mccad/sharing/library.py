@@ -97,7 +97,7 @@ def auto_name(uid, project):
     return "outpace-" + sha(f"library-v1/{uid}/{project}".encode())[:16]
 
 
-def tick(uid, active=None):
+def tick(uid, active=None, *, busy=()):
     """Bound each pass. Rotate independent queues so a bad project never blocks others."""
     from .network import GrottoRequest, grotto_project
 
@@ -112,6 +112,8 @@ def tick(uid, active=None):
         session = grotto_project(GrottoRequest(action="account"))
         if session.get("state") != "signed_in" or session.get("id") != uid:
             raise ValueError("GitHub account changed. Check project sync.")
+        writing = set(busy)
+        protected = writing | ({active} if active else set())
         links = bindings()
         own = [
             a
@@ -140,7 +142,9 @@ def tick(uid, active=None):
                     {
                         "project": result.get("project") or item.get("project") or item["repo"],
                         "branch": result.get("branch", "main"),
-                        "state": result["state"],
+                        # A merge can download a new preview and upload the
+                        # combined conversation in the same operation.
+                        "state": "received" if result.get("received_changes") else result["state"],
                     }
                 )
 
@@ -187,7 +191,8 @@ def tick(uid, active=None):
             new = [
                 p
                 for p in candidates(links, prefs)
-                if not any(r.split("/")[-1] == auto_name(uid, p) for r in repos)
+                if p not in writing
+                and not any(r.split("/")[-1] == auto_name(uid, p) for r in repos)
             ]
             if key := pick("create", new):
 
@@ -230,19 +235,49 @@ def tick(uid, active=None):
                             break
 
             run(owner["repo"], approve)
-        eligible = {a["repo"]: a for a in linked if a.get("project") != active}
-        changed = [r for r in cursor.get("changed", []) if r in eligible]
+        eligible = {
+            a["repo"]: a
+            for a in linked
+            if a.get("project") not in protected
+            and protected.isdisjoint(a.get("design_markers") or {})
+        }
+        # Notice edits between sweeps of a large library. The timestamp is
+        # only a scheduling hint. Compare snapshots before contacting GitHub.
+        stamps = {}
+        subscribed = {a["repo"]: a for a in linked}
+        dirty = [r for r in cursor.get("dirty", []) if r in subscribed]
+        previous = cursor.get("stamps", {})
+        for repo, item in subscribed.items():
+            if item.get("scope") != "workspace":
+                continue
+            try:
+                folder = conversation_folder() / item["project"]
+                stamps[repo] = (folder / (item["branch"] + ".json")).stat().st_mtime_ns
+            except OSError:
+                continue
+            if repo in previous and previous[repo] != stamps[repo] and repo not in dirty:
+                dirty.append(repo)
+        cursor.update(stamps=stamps, dirty=dirty)
+        changed = [r for r in cursor.get("changed", []) if r in subscribed]
         cursor["changed"] = changed
+
+        def ready(queue):
+            # Leave work for a busy editor queued until its next idle poll.
+            for repo in queue:
+                if repo in eligible:
+                    queue.remove(repo)
+                    return eligible[repo]
+            return None
+
         rows = list(eligible.values())
         # Keep separate cursors so the periodic network check visits every
         # project even when its interval is a multiple of the polling interval.
         if rows and due("sync_at", 75):
             current = pick("sync", rows)
             run(current["repo"], lambda: receive(current))
-        elif changed:
-            current = eligible[changed.pop(0)]
+        elif current := ready(changed):
             run(current["repo"], lambda: receive(current))
-        elif current := pick("local", rows):
+        elif current := ready(dirty) or pick("local", rows):
 
             def local_edits():
                 from . import collaboration, snapshot

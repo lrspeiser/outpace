@@ -1498,8 +1498,17 @@ struct ReviewWindow: View {
     }
 
     private func checkSharedUpdates() {
-        guard !versionsOpen, !syncingProject, !workspace.showSharing, libraryReady, canSwitchProject else { return }
+        guard !versionsOpen, !syncingProject, !workspace.showSharing else { return }
         let key = chat.history.key
+        if !libraryReady || !canSwitchProject {
+            // Long agent turns must not stall the rest of the library. Leave the
+            // active design and any parent snapshot containing it to the editor.
+            guard chat.hasWork, !workspace.placementChat.hasWork, workspace.page == .design,
+                  !workspace.isOpening, !workspace.initialising, !purging, state.operation == nil, !workflow.busy,
+                  let id = GitHubProjects.sessionID(), GitHubProjects.wholeLibrary(id) else { return }
+            githubProjects.check(key:chat.noSelection ? nil : key, busy:chat.busyProjects) { chat.refreshLibrary() }
+            return
+        }
         // A closed project can sync while another project, the library or an assembly
         // is visible. Do not replace the frontmost editor or its unsent draft.
         githubProjects.check(key:chat.noSelection ? nil : key) {
@@ -1540,7 +1549,7 @@ struct ReviewWindow: View {
                 }
                 guard chat.history.key == key, workspace.page == .design else { return }
                 syncNotice = ""
-                if result["state"] as? String == "received" ||
+                if result["state"] as? String == "received" || result["received_changes"] as? Bool == true ||
                     (result["state"] as? String == "current" && result["conversation"] == nil && result["run"] != nil) {
                     if libraryReady, !reviewingHistory, standaloneResult == nil { showSharedResult(result) }
                 }

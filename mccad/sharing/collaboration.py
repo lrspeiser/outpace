@@ -393,25 +393,40 @@ def concurrent_chat(base, ours, theirs):
     if not base:
         return None
     a, b = chat_base(ours), chat_base(theirs)
-    for candidate in (a, b):
-        if (
-            not candidate
-            or candidate["legacy"] != base["legacy"]
-            or not base["sent"].items() <= candidate["sent"].items()
-        ):
-            return None
+    if not a or not b or a["legacy"] != base["legacy"] or b["legacy"] != base["legacy"]:
+        return None
     if a["fixed"] != b["fixed"] and base["fixed"] not in (a["fixed"], b["fixed"]):
         return None
     local = a["fixed"] != base["fixed"] and a["fixed"] != b["fixed"]
+    first, second = (ours, theirs) if local else (theirs, ours)
+    primary, peer = (a, b) if local else (b, a)
+    if not base["sent"].items() <= peer["sent"].items():
+        return None
+
+    # A chat may already have synced before CAD finished. Only the side with
+    # the design change may attach a preview to an otherwise identical row.
+    # Check the old hash as well, so deletions and edits never look like pins.
+    primary_rows = first["chat"]["messages"]
+    by_id = {row["chatID"]: row for row in primary_rows if row.get("chatID")}
+    for ident, digest in peer["sent"].items():
+        if ident not in by_id:
+            if ident in base["sent"]:
+                return None
+            continue
+        if primary["sent"][ident] == digest:
+            continue
+        row = by_id[ident]
+        run = row.get("cadRun")
+        if (
+            a["fixed"] == b["fixed"]
+            or not isinstance(run, str)
+            or not RUN.fullmatch(run)
+            or run not in first.get("runs", {})
+            or without_preview(row) != digest
+        ):
+            return None
     try:
-        # A reply can be delivered just before its preview finishes. Only the side
-        # with the new design may re-pin that same text to its new CAD run.
-        first, second = (ours, theirs) if local else (theirs, ours)
-        rows = combine_rows(
-            first["chat"]["messages"],
-            second["chat"]["messages"],
-            prefer_preview=a["fixed"] != b["fixed"],
-        )
+        rows = combine_rows(primary_rows, second["chat"]["messages"], prefer_preview=True)
     except Changed:
         return None
     return local, rows

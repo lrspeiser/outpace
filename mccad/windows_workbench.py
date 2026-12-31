@@ -196,7 +196,7 @@ def sync_saved():
                     action="sync", repo=item["repo"], account_id=account["id"], confirm=True
                 )
             )
-            state = result["state"]
+            state = "received" if result.get("received_changes") else result["state"]
         except (OSError, ValueError, RuntimeError):
             state = "paused"
         if state != "current":

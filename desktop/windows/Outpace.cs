@@ -98,13 +98,15 @@ class Outpace : Form
         }
         FormClosing += (s, e) =>
         {
-            if (pending && check == null &&
+            if ((pending || turns.Count > 0) && check == null &&
                 MessageBox.Show("Stop the current operation and close Outpace?", "Outpace",
                                 MessageBoxButtons.YesNo) != DialogResult.Yes)
             {
                 e.Cancel = true;
                 return;
             }
+            foreach (var worker in turns.Values) Kill(worker);
+            turns.Clear();
             StopEngine();
         };
     }
@@ -195,20 +197,7 @@ class Outpace : Form
         connected = false;
         if (engine != null)
         {
-            try
-            {
-                if (!engine.HasExited)
-                {
-                    var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "taskkill.exe"),
-                                                    "/PID " + engine.Id + " /T /F") { UseShellExecute = false,
-                                                                                      CreateNoWindow = true };
-                    using (var killer = Process.Start(info)) killer.WaitForExit(3000);
-                }
-            }
-            catch (InvalidOperationException)
-            {
-            }
-            engine.Dispose();
+            Kill(engine);
             engine = null;
         }
         pending = false;
@@ -225,7 +214,7 @@ class Outpace : Form
         catch (System.ComponentModel.Win32Exception) { }
     }
 
-    void StartEngine()
+    ProcessStartInfo EngineInfo()
     {
         var info = new ProcessStartInfo(Python, "-X utf8 -u -B -m mccad.windows_ui") {
             WorkingDirectory = Home,       UseShellExecute = false,       CreateNoWindow = true,
@@ -237,7 +226,12 @@ class Outpace : Form
         info.EnvironmentVariables["PYTHONUTF8"] = "1";
         info.EnvironmentVariables["MCCAD_STUDIO_DIR"] = Path.Combine(workspace, "studio");
         info.EnvironmentVariables.Remove("MCCAD_EXECUTABLE");
-        engine = new Process { StartInfo = info };
+        return info;
+    }
+
+    void StartEngine()
+    {
+        engine = new Process { StartInfo = EngineInfo() };
         trouble = "";
         engine.ErrorDataReceived += (s, e) =>
         {
@@ -247,6 +241,89 @@ class Outpace : Form
         engine.Start();
         engine.BeginErrorReadLine();
     }
+    // One process tree per project. Stopping one provider must not terminate
+    // a different project's model build or the navigation engine.
+    readonly Dictionary<string, Process> turns = new Dictionary<string, Process>();
+    string verifiedProvider;
+
+    static void Kill(Process proc)
+    {
+        try
+        {
+            if (!proc.HasExited)
+            {
+                var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "taskkill.exe"),
+                    "/PID " + proc.Id + " /T /F") { UseShellExecute = false, CreateNoWindow = true };
+                using (var killer = Process.Start(info)) killer.WaitForExit(3000);
+            }
+        }
+        catch (InvalidOperationException) { }
+        finally { proc.Dispose(); }
+    }
+
+    void StopTurn(string id)
+    {
+        Process proc;
+        if (!turns.TryGetValue(id, out proc)) return;
+        turns.Remove(id);
+        Kill(proc);
+        Send(new { turn = id, stopped = true, error = "Stopped" });
+    }
+
+    async Task RunTurn(Dictionary<string, object> req, string id)
+    {
+        if (!connected || verifiedProvider == null || engine == null || engine.HasExited)
+        {
+            Send(new { turn = id, error = "Check your connection before continuing.", locked = true });
+            return;
+        }
+        if (turns.ContainsKey(id))
+        {
+            Send(new { turn = id, error = "This project is already working." });
+            return;
+        }
+        Process proc = null;
+        try
+        {
+            req.Remove("_path");
+            var info = EngineInfo();
+            info.Arguments += " --turn";
+            proc = new Process { StartInfo = info };
+            turns.Add(id, proc);
+            proc.Start();
+            proc.BeginErrorReadLine();
+            byte[] input = Utf8.GetBytes(Json.Serialize(new { provider = verifiedProvider, request = req }) + "\n");
+            await proc.StandardInput.BaseStream.WriteAsync(input, 0, input.Length);
+            proc.StandardInput.Close();
+            for (;;)
+            {
+                string line = await proc.StandardOutput.ReadLineAsync();
+                Process current;
+                if (!turns.TryGetValue(id, out current) || current != proc) return;
+                if (line == null) throw new Exception("The project worker stopped.");
+                bool progress = line.StartsWith("{\"progress\":");
+                if (!progress && !line.StartsWith("{\"result\":") && !line.StartsWith("{\"error\":")) continue;
+                web.CoreWebView2.PostWebMessageAsJson("{\"turn\":" + Json.Serialize(id) + "," + line.Substring(1));
+                if (!progress) break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Process current;
+            if (!IsDisposed && (!turns.TryGetValue(id, out current) ? proc == null : current == proc))
+                Send(new { turn = id, error = ex.Message });
+        }
+        finally
+        {
+            Process current;
+            if (turns.TryGetValue(id, out current) && current == proc)
+            {
+                turns.Remove(id);
+                proc.Dispose();
+            }
+        }
+    }
+
     void Send(object data)
     {
         web.CoreWebView2.PostWebMessageAsJson(Json.Serialize(data));
@@ -256,10 +333,22 @@ class Outpace : Form
         if (e.Source != Origin + "index.html")
             return;
         int serial = generation;
+        bool ownsRequest = false;
         try
         {
             var req = Json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson);
             string op = (string)req["action"];
+            if (op == "stopTurn")
+            {
+                StopTurn((string)req["turn"]);
+                return;
+            }
+            if (op == "chat")
+            {
+                string id = (string)req["project"] + "/" + (string)req["branch"];
+                await RunTurn(req, id);
+                return;
+            }
             if (op == "cancel")
             {
                 if (!pending) return;
@@ -269,7 +358,10 @@ class Outpace : Form
             }
             if (pending)
                 return;
+            ownsRequest = true;
             pending = true;
+            if (turns.Count > 0 && (op == "disconnect" || op == "signIn" || op == "account" || op == "restart"))
+                throw new Exception("Finish or stop project work first.");
             req.Remove("_path");
             if (op == "finish" && check != null)
             {
@@ -427,7 +519,10 @@ class Outpace : Form
                     var packet = Json.Deserialize<Dictionary<string, object>>(line);
                     if (packet.TryGetValue("result", out result) &&
                         ((Dictionary<string, object>)result).TryGetValue("connected", out ok))
+                    {
                         connected = true.Equals(ok);
+                        verifiedProvider = connected ? (string)((Dictionary<string, object>)result)["provider"] : null;
+                    }
                 }
                 web.CoreWebView2.PostWebMessageAsJson(line);
                 if (!progress)
@@ -441,7 +536,7 @@ class Outpace : Form
         }
         finally
         {
-            if (serial == generation)
+            if (ownsRequest && serial == generation)
                 pending = false;
         }
     }

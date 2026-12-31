@@ -1,6 +1,6 @@
 import { workflows } from './workflows.js';
 import { guideDrawings } from './guide.js';
-import { viewer } from './view.js';
+import { viewer, previewModel } from './view.js';
 const $ = (id) => document.getElementById(id),
   bridge = window.chrome.webview;
 const json = (x) => JSON.stringify(x, null, 2),
@@ -36,6 +36,7 @@ function modal(title) {
   return $('content');
 }
 function failed(e) {
+  if (e.detached) return;
   if (e.stopped || e.locked) {
     run(stopped)();
     return;
@@ -84,22 +85,122 @@ function table(p, rows) {
     for (const k of keys) el(tr, 'td', typeof r[k] === 'object' ? json(r[k]) : r[k]);
   }
 }
+const background = new Set([
+  'selection',
+  'handoff',
+  'commands',
+  'ack',
+  'subscriptions',
+  'syncSaved',
+  'projectPicture',
+]);
+// Long-running turns have a separate process and reply channel for each design.
+// Navigation stays on the main engine. Never apply an old reply to the new editor.
+const turns = new Map(),
+  updates = new Map(),
+  drafts = new Map();
+const projectID = (item = doc) => item && item.project + '/' + (item.branch || 'main');
+let projectOrder;
+function updateJobs() {
+  $('home').textContent = turns.size
+    ? 'Projects · ' + turns.size + ' working'
+    : updates.size
+      ? 'Projects · ' + updates.size + ' new'
+      : 'Projects';
+  if (!turns.size) projectOrder = null;
+  for (const line of $('content').querySelectorAll('[data-job]')) {
+    const id = line.dataset.job;
+    const state = turns.has(id) ? 'Working…' : updates.get(id)?.state;
+    line.textContent = state || '';
+    line.hidden = !state;
+    line.classList.toggle('attention', state === 'Check chat');
+    line.closest('.projectGroup').querySelector('.jobStop').hidden = !turns.has(id);
+  }
+}
+function stopProject(id) {
+  const turn = turns.get(id);
+  if (!turn || turn.stopping) return;
+  turn.stopping = true;
+  if (id === projectID()) $('phase').textContent = 'Stopping…';
+  bridge.postMessage({ action: 'stopTurn', turn: id });
+}
+function resumeTurn() {
+  const turn = turns.get(projectID());
+  if (!turn || (request && !background.has(request.action))) return;
+  working('chat');
+  startedAt = turn.start;
+  activityAt = turn.activity;
+  stepCount = turn.steps;
+  stream = turn.stream;
+  $('phase').textContent = turn.phase;
+  document.body.classList.add('busy');
+  $('stop').hidden = false;
+  const p = $('messages');
+  const pending = $('pending') || el(p, 'div', null, 'message');
+  pending.id = 'pending';
+  pending.textContent = turn.stream || turn.phase;
+  p.scrollTop = p.scrollHeight;
+  tick();
+}
+function completeTurn(data, turn) {
+  turns.delete(data.turn);
+  const active = projectID() === data.turn;
+  const error = data.error || data.result?.sendError;
+  const state = data.stopped ? 'Stopped' : error ? 'Check chat' : 'Reply ready';
+  const visible = active && !$('modal').open && (!request || background.has(request.action));
+  if (active && (!request || background.has(request.action))) {
+    finish();
+    document.body.classList.remove('busy');
+    $('stop').hidden = true;
+    status(error || state);
+  }
+  if (!visible || error) updates.set(data.turn, { state, topic: turn.topic, error });
+  updateJobs();
+  if (!visible || data.stopped) {
+    if (data.stopped && visible) {
+      messages();
+      status('Stopped · Review saved results before continuing.');
+      if (!turn.guide) $('prompt').value = turn.text;
+    }
+    turn.reject({ detached: true });
+  } else if (data.error) {
+    messages();
+    turn.reject(Object.assign(Error(data.error), { locked: data.locked }));
+  } else turn.resolve(data.result);
+}
+
 function rpc(action, args = {}) {
-  if (
-    request &&
-    ['selection', 'handoff', 'commands', 'ack', 'subscriptions', 'syncSaved'].includes(
-      request.action,
-    )
-  ) {
+  if (request && background.has(request.action)) {
     return wait(40).then(() => rpc(action, args));
   }
   if (request) throw Error('Wait for the current operation to finish.');
-  if (!['handoff', 'selection', 'commands', 'ack', 'subscriptions', 'syncSaved'].includes(action)) {
+  const id = projectID();
+  if (
+    turns.size &&
+    [
+      'disconnect',
+      'signIn',
+      'account',
+      'restart',
+      'trash',
+      'sharing',
+      'github',
+      'librarySettings',
+    ].includes(action)
+  )
+    throw Error('Finish or stop project work first.');
+  if (
+    turns.has(id) &&
+    !background.has(action) &&
+    !['init', 'open', 'new', 'openFile', 'updates', 'showFolder'].includes(action)
+  )
+    throw Error('This project is working. Open another project or stop this one first.');
+  if (!background.has(action)) {
     document.body.classList.add('busy');
     $('stop').hidden = false;
     if (!locked()) working(action);
   }
-  if (!['handoff', 'selection', 'commands', 'ack', 'subscriptions', 'syncSaved'].includes(action))
+  if (!background.has(action))
     status(
       action === 'signIn'
         ? 'Opening ChatGPT sign-in…'
@@ -107,7 +208,7 @@ function rpc(action, args = {}) {
           ? 'Loading projects…'
           : 'Working on ' + action + '…',
     );
-  stream = '';
+  if (!background.has(action)) stream = '';
   if (action === 'chat') {
     const p = $('messages');
     p.querySelector('.recovery')?.remove();
@@ -116,7 +217,22 @@ function rpc(action, args = {}) {
     p.scrollTop = p.scrollHeight;
   }
   return new Promise((resolve, reject) => {
-    request = { resolve, reject, action };
+    if (action === 'chat') {
+      turns.set(id, {
+        resolve,
+        reject,
+        topic: args.topic || 'design',
+        phase: 'Starting…',
+        steps: 0,
+        start: Date.now(),
+        activity: Date.now(),
+        stream: '',
+        text: args.text,
+        guide: args.guide,
+      });
+      updates.delete(id);
+      updateJobs();
+    } else request = { resolve, reject, action };
     bridge.postMessage({
       action,
       project: doc?.project,
@@ -129,6 +245,19 @@ bridge.addEventListener('message', ({ data }) => {
   if (data.initial) {
     initial = true;
     return;
+  }
+  if (data.turn) {
+    const turn = turns.get(data.turn);
+    if (!turn) return;
+    if (!data.progress) return completeTurn(data, turn);
+    const e = data.progress;
+    turn.activity = Date.now();
+    if (e.event === 'delta') turn.stream += e.text;
+    if (e.event === 'checkpoint' && e.view?.glb) turn.preview = e.view;
+    if (e.event === 'tool_finish' && e.outcome === 'completed') turn.steps++;
+    turn.phase = e.text || e.tool || turn.phase;
+    if (data.turn !== projectID() || turn.stopping || (request && !background.has(request.action)))
+      return;
   }
   if (data.progress) {
     const e = data.progress;
@@ -180,17 +309,14 @@ bridge.addEventListener('message', ({ data }) => {
   const job = request;
   if (!job) return;
   request = null;
-  document.body.classList.remove('busy');
-  $('stop').hidden = true;
-  if (
-    !['handoff', 'selection', 'commands', 'ack', 'subscriptions', 'syncSaved'].includes(job.action)
-  )
+  if (!background.has(job.action)) {
+    document.body.classList.remove('busy');
+    $('stop').hidden = true;
     finish();
-  if (
-    !['handoff', 'selection', 'commands', 'ack', 'subscriptions', 'syncSaved'].includes(job.action)
-  )
-    status(data.cancelled ? 'Cancelled' : 'Ready');
-  if (job.action === 'chat' && data.error) messages();
+    resumeTurn();
+  }
+  if (!background.has(job.action)) status(data.cancelled ? 'Cancelled' : 'Ready');
+
   if (data.error)
     job.reject(
       Object.assign(Error(data.error), {
@@ -253,6 +379,8 @@ function lock() {
   document.body.classList.add('locked');
 }
 function cancel() {
+  if (turns.has(projectID()) && (!request || background.has(request.action)))
+    return stopProject(projectID());
   if (!request || stopping || request.action === 'selection') return;
   stopping = true;
   $('phase').textContent = 'Stopping…';
@@ -271,6 +399,7 @@ function tick() {
     (quiet >= 20 ? ' · Last update ' + quiet + 's ago' : '');
 }
 function working(action) {
+  clearInterval(timer);
   startedAt = activityAt = Date.now();
   stepCount = 0;
   $('phase').textContent = action === 'chat' ? 'Starting…' : 'Working…';
@@ -367,6 +496,7 @@ async function start() {
   }
 }
 function accountPanel() {
+  if (turns.size) throw Error('Finish or stop project work before changing accounts.');
   const p = modal('AI connection');
   if (doc?.windowsAgentLinks?.[connection.provider + '/' + $('topic').value]) {
     el(
@@ -414,7 +544,8 @@ async function sharePanel() {
         'Share an encrypted copy of your project in a private GitHub repository. GitHub sign-in is separate from your design assistant.',
     );
     if (['starting', 'pending'].includes(state.state)) {
-      if (!state.message) el(p, 'p', 'Complete sign-in at github.com/login/device in your browser.');
+      if (!state.message)
+        el(p, 'p', 'Complete sign-in at github.com/login/device in your browser.');
       if (state.code) el(p, 'h2', state.code);
       btn(row(p), 'Check sign-in', sharePanel);
     } else
@@ -725,6 +856,146 @@ async function updatePanel(mode = 'state') {
     if (!doc && !locked()) return home();
   });
 }
+const expandedProjects = new Set();
+const projectCache = new Map();
+let pictureQueue = Promise.resolve();
+function projectPreview(button, item, key) {
+  const fallback = el(button, 'span', item.board ? 'STEP' : '◇', 'projectIcon');
+  if (!item.picture) return;
+  const cacheKey = JSON.stringify([key, item.picture]);
+  const visible = () => {
+    if (!button.isConnected || !$('modal').open || !button.getClientRects().length) return false;
+    const rect = button.getBoundingClientRect(),
+      viewport = $('modal').getBoundingClientRect();
+    return rect.bottom >= viewport.top - 80 && rect.top <= viewport.bottom + 80;
+  };
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      pictureQueue = pictureQueue
+        .then(async () => {
+          if (!visible()) {
+            if (button.isConnected) observer.observe(button);
+            return;
+          }
+          let picture = projectCache.get(cacheKey);
+          if (!picture) {
+            let model;
+            do {
+              if (!visible()) {
+                if (button.isConnected) observer.observe(button);
+                return;
+              }
+              if (request) return observer.observe(button);
+              model = await rpc('projectPicture', {
+                project: item.project,
+                branch: item.branch || 'main',
+                picture: item.picture,
+              });
+              if (model.pending) await wait(100);
+            } while (model.pending);
+            if (!(model.glb || model.assembly)) return;
+            const canvas = document.createElement('canvas');
+            const drawn = await previewModel(
+              model.glb,
+              (parts) =>
+                parts.length &&
+                guideDrawings(parts)(
+                  canvas,
+                  { visible: ['model'], added: [], thumbnail: true },
+                  144,
+                  120,
+                ),
+              model.assembly,
+            );
+            if (!drawn) return;
+            picture = canvas;
+            if (projectCache.size >= 100) projectCache.delete(projectCache.keys().next().value);
+            projectCache.set(cacheKey, picture);
+          }
+          if (button.isConnected) fallback.replaceWith(picture);
+        })
+        .catch(() => {
+          /* Missing or invalid geometry leaves the project icon intact. */
+        });
+    },
+    { root: $('modal'), rootMargin: '80px' },
+  );
+  observer.observe(button);
+}
+function projectRow(panel, item) {
+  const branch = item.branch || 'main';
+  const key = JSON.stringify([item.project, branch]);
+  const name = (item.title || item.project) + (branch === 'main' ? '' : ' / ' + branch);
+  const active = item.project === doc?.project && branch === doc?.branch;
+  const group = el(panel, 'div', null, 'projectGroup');
+  group.dataset.project = item.project;
+  const line = row(group);
+  const topics = item.threads || [{ id: 'design', title: 'Design', count: 0 }];
+  const threads = el(group, 'div', null, 'projectThreads');
+  const reveal = (show) => {
+    if (show) expandedProjects.add(key);
+    else expandedProjects.delete(key);
+    threads.hidden = !show;
+    toggle.setAttribute('aria-expanded', String(show));
+    toggle.title = (show ? 'Hide' : 'Show') + ' chats in ' + name;
+    toggle.setAttribute('aria-label', toggle.title);
+  };
+  const toggle = btn(line, '', () => reveal(threads.hidden), 'projectToggle');
+  el(toggle, 'span', '›', 'chevron');
+  projectPreview(toggle, item, key);
+  const id = projectID(item);
+  const select = async (topic) => {
+    topic = topic || turns.get(id)?.topic || updates.get(id)?.topic;
+    if (active && topic && !updates.has(id) && !turns.has(id)) {
+      $('topic').dispatchEvent(new Event('focus'));
+      $('topic').value = topic;
+      $('topic').dispatchEvent(new Event('change'));
+      $('modal').close();
+    } else await open('open', { project: item.project, branch }, topic);
+  };
+  const title = btn(line, '', () => select(), 'projectTitle');
+  el(title, 'b', name);
+  const detail = item.savedRequest
+    ? 'Saved request · Ready to review'
+    : item.updated
+      ? new Date(item.updated * 1000).toLocaleString()
+      : 'Saved design';
+  el(title, 'small', detail + ' · ' + topics.length + (topics.length === 1 ? ' chat' : ' chats'));
+  el(title, 'small', null, 'jobStatus').dataset.job = id;
+  btn(line, 'Stop', () => stopProject(id), 'jobStop').hidden = !turns.has(id);
+  if (active) title.setAttribute('aria-current', 'true');
+  else if (!turns.size)
+    btn(line, 'Trash', async () => {
+      await rpc('trash', { project: item.project, branch, title: item.title || item.project });
+      await home();
+    });
+  for (const topic of topics) {
+    const b = btn(threads, topic.title, () => select(topic.id));
+    b.dataset.topic = topic.id;
+    if (topic.count) el(b, 'small', topic.count);
+    if (active && $('topic').value === topic.id) b.setAttribute('aria-current', 'true');
+  }
+  reveal(expandedProjects.has(key));
+}
+function addProjectTopics(result) {
+  const menu = $('topic');
+  for (const opt of [...menu.options]) if (opt.dataset.extra) opt.remove();
+  const labels = new Map((result.customChats || []).map((c) => [c.id, c.name]));
+  for (const m of result.messages || []) {
+    if (m.topic && (!labels.has(m.topic) || !labels.get(m.topic)))
+      labels.set(m.topic, m.threadTitle);
+  }
+  for (const [id, name] of labels) {
+    if ([...menu.options].some((opt) => opt.value === id)) continue;
+    const opt = new Option(name || (id.startsWith('custom-') ? 'Project chat' : id), id);
+    opt.dataset.extra = 'true';
+    opt.dataset.title = opt.text;
+    menu.add(opt);
+  }
+}
+
 async function home(resume = false) {
   library = await rpc('init');
   if (initial) {
@@ -762,27 +1033,15 @@ async function home(resume = false) {
   btn(account, 'Connect external agent…', () => agentSetup());
   if (library.projects.length) {
     el(p, 'h3', 'Your projects');
-    for (const item of library.projects) {
-      const line = row(p);
-      card(
-        line,
-        (item.title || item.project) +
-          (item.branch && item.branch !== 'main' ? ' / ' + item.branch : ''),
-        item.savedRequest
-          ? 'Saved request · Ready to review'
-          : new Date(item.updated * 1000).toLocaleString(),
-        () => open('open', { project: item.project, branch: item.branch || 'main' }),
-      );
-      if (item.project !== doc?.project || (item.branch || 'main') !== doc?.branch)
-        btn(line, 'Trash', async () => {
-          await rpc('trash', {
-            project: item.project,
-            branch: item.branch || 'main',
-            title: item.title || item.project,
-          });
-          await home();
-        });
+    if (turns.size) {
+      if (projectOrder)
+        library.projects.sort(
+          (a, b) => (projectOrder.get(projectID(a)) ?? -1) - (projectOrder.get(projectID(b)) ?? -1),
+        );
+      projectOrder = new Map(library.projects.map((item, i) => [projectID(item), i]));
     }
+    for (const item of library.projects) projectRow(p, item);
+    updateJobs();
   }
   el(p, 'h3', 'Examples');
   for (const item of library.examples)
@@ -793,22 +1052,52 @@ async function publishSelection() {
   const revision = doc.view?.revision === doc.revision ? doc.revision : null;
   await rpc('selection', { title: doc.title, run: doc.run, revision, part: selected });
 }
-async function open(action, args = {}) {
+async function open(action, args = {}, topic) {
   const result = await rpc(action, args);
   if (!result) return;
   if (action === 'merge' && result.conflicts) return resolveBranch(args, result.conflicts);
   const changed = doc?.project !== result.project || doc?.branch !== result.branch;
+  const previousTopic = $('topic').value;
+  if (changed && doc) {
+    const prior = turns.get(projectID());
+    if ((!prior || prior.guide) && ($('prompt').value || strokes.length))
+      drafts.set(projectID(), { text: $('prompt').value, topic: previousTopic, strokes, pinned });
+    else drafts.delete(projectID());
+  }
+  const pendingJob = turns.get(projectID(result));
+  const update = updates.get(projectID(result));
+  const draft = drafts.get(projectID(result));
+  topic = topic || pendingJob?.topic || update?.topic || draft?.topic;
+  addProjectTopics(result);
+  if (!changed && [...$('topic').options].some((opt) => opt.value === previousTopic))
+    $('topic').value = previousTopic;
   if (changed) {
     pinned = false;
-    $('topic').value = Object.keys(result.codexDrafts || {})[0] || 'design';
+    $('topic').value = topic || Object.keys(result.codexDrafts || {})[0] || 'design';
+    if (!$('topic').value) $('topic').value = 'design';
     $('prompt').rows = 3;
     $('prompt').value = '';
     strokes = [];
     $('draw').textContent = 'Sketch';
   }
+  if (topic && [...$('topic').options].some((o) => o.value === topic)) $('topic').value = topic;
   doc = result;
+  updates.delete(projectID());
+  updateJobs();
   presented = false;
   if (changed || action === 'chat') restoreRequest();
+  if (changed && draft && draft.topic === $('topic').value) {
+    $('prompt').value = draft.text;
+    strokes = draft.strokes;
+    pinned = draft.pinned;
+    $('draw').textContent = strokes.length ? 'Sketch ✓' : 'Sketch';
+    drafts.delete(projectID());
+  }
+  if (action !== 'chat') {
+    finish();
+    $('stop').hidden = true;
+    document.body.classList.remove('busy');
+  }
   selected = null;
   $('modal').close();
   $('title').textContent =
@@ -831,7 +1120,9 @@ async function open(action, args = {}) {
         ' mm\nDrag to orbit   ·   Right-drag to pan   ·   Scroll to zoom';
     });
   previewNumber++;
-  await gpu.load(doc);
+  await gpu.load(pendingJob?.preview ? { view: pendingJob.preview } : doc);
+  resumeTurn();
+  if (update?.error) status(update.error);
   if (action === 'chat' && doc.generatedGuideRun && doc.generatedGuideRun === doc.run) {
     await show('Make');
     status('Build guide saved.');
@@ -849,9 +1140,10 @@ function messages() {
   const all = doc.messages || [],
     topic = $('topic').value;
   for (const option of $('topic').options) {
-    const n = all.filter((m) => m.topic === option.value).length;
+    const n = all.filter((m) => (m.topic || 'design') === option.value).length;
     option.textContent =
-      option.value[0].toUpperCase() + option.value.slice(1) + (n ? ' (' + n + ')' : '');
+      (option.dataset.title || option.value[0].toUpperCase() + option.value.slice(1)) +
+      (n ? ' (' + n + ')' : '');
   }
   const visible = all.filter((m) => (m.topic || 'design') === topic);
   if (!visible.length && !savedRequest()) {
@@ -2301,15 +2593,10 @@ async function command(item) {
 }
 
 async function syncSaved() {
-  if (
-    request ||
-    locked() ||
-    ($('modal').open && $('caption').textContent !== 'Projects') ||
-    $('prompt').value ||
-    strokes.length
-  )
-    return;
-  const changes = await rpc('syncSaved');
+  if (request || locked() || ($('modal').open && $('caption').textContent !== 'Projects')) return;
+  const busy = [...turns.keys()].map((id) => id.split('/')[0]);
+  if (doc && ($('prompt').value || strokes.length)) busy.push(doc.project);
+  const changes = await rpc('syncSaved', { busy });
   if (
     $('modal').open &&
     $('caption').textContent === 'Projects' &&
@@ -2317,6 +2604,9 @@ async function syncSaved() {
   )
     await home();
   else if (
+    !turns.has(projectID()) &&
+    !$('prompt').value &&
+    !strokes.length &&
     changes.some(
       (item) =>
         item.state === 'received' && item.project === doc?.project && item.branch === doc.branch,
@@ -2331,6 +2621,7 @@ async function syncSaved() {
 }
 async function handoff() {
   if (
+    turns.has(projectID()) ||
     request ||
     locked() ||
     !doc ||
@@ -2541,7 +2832,11 @@ function bind() {
     $('topic').add(new Option(k, k));
   for (const k of 'auto fast balanced best client economy includedMax'.split(' '))
     $('quality').add(new Option(k, k));
-  $('modal').addEventListener('close', () => $('content').querySelector('iframe')?.remove());
+  $('modal').addEventListener('close', () => {
+    $('content').querySelector('iframe')?.remove();
+    if (!request && !$('modal').open && updates.has(projectID()) && !turns.has(projectID()))
+      run(() => open('open', { project: doc.project, branch: doc.branch }))();
+  });
   let lastTopic = 'design';
   $('topic').onfocus = () => {
     lastTopic = $('topic').value;
@@ -2601,10 +2896,7 @@ function bind() {
   document.onkeydown = (e) => {
     if (
       e.key === 'Escape' &&
-      request &&
-      !['handoff', 'selection', 'commands', 'ack', 'subscriptions', 'syncSaved'].includes(
-        request.action,
-      )
+      ((request && !background.has(request.action)) || (turns.has(projectID()) && !$('modal').open))
     ) {
       e.preventDefault();
       cancel();
@@ -2730,6 +3022,91 @@ async function checkGuide(checks) {
   if (!$('panel').querySelector('table')?.textContent.includes('× 2'))
     throw Error('Missing part quantity');
 }
+async function checkProjectBrowser(checks, design, step) {
+  const group = (id) =>
+    [...$('content').querySelectorAll('.projectGroup')].find((n) => n.dataset.project === id);
+  const image = async (id) => {
+    const line = group(id);
+    if (!line) throw Error('Missing saved project');
+    line.scrollIntoView({ block: 'center' });
+    for (let n = 0; n < 240 && !line.querySelector('canvas'); n++) await wait(100);
+    const canvas = line.querySelector('canvas');
+    if (!canvas) throw Error('Missing project thumbnail for ' + line.innerText);
+    const pixels = canvas.getContext('2d').getImageData(0, 0, 144, 120).data;
+    if (!pixels.some((v, i) => i % 4 === 0 && v < 230)) throw Error('Blank project thumbnail');
+    return canvas;
+  };
+  await home();
+  const first = await image(step);
+  const second = await image(design);
+  const line = group(design);
+  const toggle = line.querySelector('.projectToggle');
+  if (toggle.getAttribute('aria-expanded') !== 'false') throw Error('Chats expanded on load');
+  await toggle.onclick();
+  const chat = line.querySelector('[data-topic="design"]');
+  if (!chat.getClientRects().length || doc.project !== step)
+    throw Error('Opening chats switched project');
+  await chat.onclick();
+  if (doc.project !== design || $('topic').value !== 'design' || !doc.messages.length)
+    throw Error('Chat navigation failed');
+  await home();
+  if ((await image(step)) !== first || (await image(design)) !== second)
+    throw Error('Uncached picture');
+  await group(design).querySelector('.projectToggle').onclick();
+  if (!group(design).querySelector('.projectThreads').hidden) throw Error('Cannot collapse chats');
+  await group(step).querySelector('.projectTitle').onclick();
+  if (doc.project !== step || !doc.board) throw Error('STEP project navigation failed');
+  checks.projectBrowser = { cad: true, step: true, cached: true, expand: true, chat: true };
+}
+
+async function checkConcurrentProjects(checks) {
+  $('provider').value = 'demo';
+  const design = 'Design an 80 x 45 x 8 mm plate with a 6 mm hole';
+  const startProject = async (title) => {
+    await open('new', { title });
+    $('prompt').value = design;
+    const job = send().catch((e) => {
+      if (!e.detached) throw e;
+    });
+    return { key: projectID(), project: doc.project, job };
+  };
+  const first = await startProject('First independent plate');
+  const second = await startProject('Second independent plate');
+  if (turns.size !== 2) throw Error('Expected two project workers');
+  await home();
+  const group = (item) =>
+    [...$('content').querySelectorAll('.projectGroup')].find(
+      (n) => n.dataset.project === item.project,
+    );
+  if (group(first).querySelector('.jobStatus').textContent !== 'Working…')
+    throw Error('No project status');
+  await group(first).querySelector('.jobStop').onclick();
+  await first.job;
+  if (updates.get(first.key)?.state !== 'Stopped' || !turns.has(second.key))
+    throw Error('Wrong job stopped');
+  await open('new', { title: 'Third independent project' });
+  $('prompt').value = 'Unsent third project note';
+  const third = doc.project;
+  await second.job;
+  if (
+    updates.get(second.key)?.state !== 'Reply ready' ||
+    doc.project !== third ||
+    $('prompt').value !== 'Unsent third project note'
+  )
+    throw Error(
+      'Background result changed another project: ' + (updates.get(second.key)?.error || ''),
+    );
+  await home();
+  await group(second).querySelector('.projectTitle').onclick();
+  if (doc.project !== second.project || doc.options.length !== 2 || updates.has(second.key))
+    throw Error('Missing background CAD');
+  await open('open', { project: third });
+  if ($('prompt').value !== 'Unsent third project note') throw Error('Draft lost');
+  checks.concurrentProjects = { navigation: true, stopOne: true, cad: true, draft: true };
+  $('prompt').value = '';
+  $('provider').value = 'codex';
+}
+
 async function smoke() {
   const checks = {};
   try {
@@ -2751,6 +3128,7 @@ async function smoke() {
     checks.sharing = $('content').textContent.includes('Connect GitHub');
     if (!checks.sharing) throw Error('Sharing panel unavailable');
     $('modal').close();
+    if (!window.OUTPACE_GUIDE_TEST) await checkConcurrentProjects(checks);
     await open('new', { title: 'Assembly QA' });
     await show('Edit');
     await open('preview', { source: starter });
@@ -2938,7 +3316,9 @@ async function smoke() {
     if (checks.comparison !== checks.options) throw Error('Missing CAD options');
     await open('apply', { id: doc.options[1].id });
     checks.applied = !!doc.revision;
+    const designID = doc.project;
     await open('assembly', { run: doc.run });
+    await checkProjectBrowser(checks, designID, doc.project);
     checks.stepMeshes = gpu.count();
     await show('Plate');
     const selection = {

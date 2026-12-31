@@ -494,6 +494,7 @@ enum ProjectChatsCheck {
         precondition(first != second && chat.draft.isEmpty && chat.updates[first]?.status == .working)
         send("second")
         wait("Second process started") { chat.status == "second" }
+        precondition(chat.busyProjects == [first.project,second.project].sorted())
         chat.draft = "Keep this second draft"
         chat.openProject(first,navigating:true)
         precondition(chat.running && chat.status=="first" && chat.draft=="Keep this first draft")
@@ -509,11 +510,13 @@ enum ProjectChatsCheck {
         chat.stop()
         wait("Only the selected worker stopped") { !chat.running }
         precondition(chat.hasWork && chat.updates[first]?.status == .working)
+        precondition(chat.busyProjects == [first.project])
         try release("first")
         wait("Queue dispatched in background") { library.history(first)?.messages.last?.text.hasSuffix("/followup") == true }
         precondition(chat.hasWork && library.active?.key == second)
         try release("followup")
         wait("Last worker finished") { !chat.hasWork }
+        precondition(chat.busyProjects.isEmpty)
         let restored = CADChatState(workspace:root)
         precondition(restored.history.key==second && restored.history.options.first?.id=="second")
         precondition(restored.history.messages.last?.text=="Stopped.")

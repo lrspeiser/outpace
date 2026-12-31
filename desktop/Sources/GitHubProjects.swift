@@ -149,7 +149,7 @@ import SwiftUI
         let result = try await ShareCommand.call(["action":"sync","repo":name,
             "account_id":id,"confirm":true,"render":true])
         let state = result["state"] as? String ?? ""
-        if ["conflict","received"].contains(state) { changed() }
+        if ["conflict","received"].contains(state) || result["received_changes"] as? Bool == true { changed() }
         if state == "received" { awaiting.remove(name) }
         if let error = result["render_error"] as? String { errors[name] = error }
         else if state == "offline" { errors[name] = "Offline. Your saved changes will sync when you reconnect." }
@@ -157,7 +157,7 @@ import SwiftUI
         else { errors.removeValue(forKey:name) }
     }
 
-    func check(key: CADProjectKey?, changed: @escaping () -> Void) {
+    func check(key: CADProjectKey?, busy: [String] = [], changed: @escaping () -> Void) {
         guard !running, Date() >= next else { return }
         next = Date().addingTimeInterval(15)
         guard let id = Self.sessionID() else {
@@ -198,7 +198,8 @@ import SwiftUI
                 errors = errors.filter { !$0.key.contains("/") || names.contains($0.key) }
                 if Self.wholeLibrary(id) {
                     var request: JSONObject = ["action":"library_sync","account_id":id]
-                    if let key {request["active"]=key.project}
+                    if let key { request["active"] = key.project }
+                    if !busy.isEmpty { request["busy"] = busy }
                     let result = try await ShareCommand.call(request)
                     guard Self.sessionID()==id else {return}
                     let changes = result["changes"] as? [JSONObject] ?? []

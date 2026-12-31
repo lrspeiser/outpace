@@ -22,7 +22,7 @@ You can work in another project while a chat generates CAD. The project list sho
 * Use Options to compare approaches from a saved brief or inspect generated CAD previews side by side.
 * Choose Assembly guide from the model or open Make. Numbered orange arrows identify features. Dark arrows show a planned straight approach. Use Show fitted to inspect the result. Preparation & limits includes fabrication and safety information. Regenerate older guides to request callouts.
 * Purchasing compares batch sizes and lets you enter supplier information, refresh prices and export comparisons. Manual quotes and route overrides last for the session. Manufacturing prepares local files for review. Check the process, material and dimensions before fabrication.
-* Click the preview number in the footer to check for updates. Save any drafts before choosing Install and restart. Automatic installation is optional.
+* Click the preview number in the footer to check for updates. Save any drafts before choosing Install and restart. Signed updates install on exit by default. Select notification only or turn off background checks at any time.
 
 ## Build from the repository root
 
@@ -79,7 +79,7 @@ try {
 
 ## Release scope
 
-The WebView2 test checks the connected Codex account before exercising a local plate, drawings, project history, print layout, guide, interactive simulator and CAD exports. Test live AI turns separately. Open Updates on the connection screen or in Projects. By default Outpace checks GitHub at launch and every six hours, subject to a six-hour cooldown. Choose automatic installation to download verified updates in the background and install when the window closes. Cancel a pending update there before closing. You can also turn off automatic checks. Older versions without the updater need one manual installation.
+The WebView2 test checks the connected Codex account before exercising a local plate, drawings, project history, print layout, guide, interactive simulator and CAD exports. Test live AI turns separately. Open Updates on the connection screen or in Projects. By default Outpace checks GitHub at launch and every six hours, subject to a six-hour cooldown. Preview 15 downloads verified updates in the background by default and installs them when the window closes. Existing notification and manual settings are preserved. Cancel a pending update there before closing. You can also turn off automatic checks. Older versions without the updater need one manual installation.
 
 Use History to create branches from the saved revision, switch conversations, preview a merge and apply the result. The main branch also has version comparisons. Use the client setup panel to verify an external MCP client. A read-only handoff returns its reply to the originating chat. Optional Git repository inspection requires Git on PATH. Drawings exports shop PDFs and part sections. Motion checks a joint trajectory. Electrical supports cable routing. Plate arranges selected parts for 3MF export. Project sharing can sync approved repositories automatically while the app is running and idle. Enable it separately on each device. Disconnecting the GitHub account pauses sync.
 

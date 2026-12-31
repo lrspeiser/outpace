@@ -195,7 +195,10 @@ def state():
     prefs = read("preferences.json")
     result = {
         "installed": current,
-        "automatic": prefs.get("automatic") is True,
+        # Only default to installing when no preference was saved. A damaged
+        # preference file must never override an explicit opt-out.
+        "automatic": prefs.get("checks", True) is True
+        and prefs.get("automatic", not (folder() / "preferences.json").exists()) is True,
         "checks": prefs.get("checks", True),
         "latest": current,
     }

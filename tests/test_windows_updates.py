@@ -56,8 +56,26 @@ def feed(tmp_path, monkeypatch):
         yield client, sign, resources, base
 
 
+def test_default_stages_signed_update_once_and_cancel_persists(feed):
+    client, *_ = feed
+    state = u.check("poll", client)
+    assert state["automatic"] and state["pending"] == state["latest"]
+    assert u.installer(state).exists()
+    assert u.check("cancel", client)["automatic"] is False
+    (u.folder() / "checked.json").unlink()
+    assert not u.check("poll", client).get("pending")
+    assert not u.installer(state).exists()
+
+
+def test_damaged_settings_do_not_enable_automatic_installation(feed):
+    client, *_ = feed
+    (u.folder() / "preferences.json").write_text("{")
+    assert not u.check("poll", client).get("pending")
+
+
 def test_automatic_check_explicit_download_and_cancel(feed):
     client, *_ = feed
+    u.check("notify", client)
     state = u.check("poll", client)
     assert state["latest"].endswith(".8") and not state.get("pending")
     assert u.check("download", client)["pending"] == state["latest"]

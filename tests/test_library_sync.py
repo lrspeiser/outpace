@@ -360,3 +360,57 @@ def test_background_workers_do_not_block_other_projects(home, monkeypatch, capsy
     desktop_workflow.main()
     assert json.loads(capsys.readouterr().out)["changes"][0]["project"] == "c"
     assert created == ["c"]
+
+
+def test_push_detected_without_metadata_change_and_newest_first(home, monkeypatch):
+    from types import SimpleNamespace
+
+    from mccad.sharing.github import MARKER, GitHub
+
+    now = [1000]
+    monkeypatch.setattr(library, "time", SimpleNamespace(time=lambda: now[0]))
+    rows = [
+        {
+            "uid": 7,
+            "project": f"p{i}",
+            "repo": f"me/outpace-{i:016x}",
+            "state": "synced",
+            "scope": "workspace",
+            "auto_sync": True,
+            "branch": "main",
+        }
+        for i in range(4)
+    ]
+    items = [
+        {
+            "full_name": row["repo"],
+            "owner": {"login": "me", "id": 7},
+            "description": MARKER,
+            "private": True,
+            "updated_at": "2026-12-31T21:17:45Z",
+        }
+        for row in rows
+    ]
+    git = object.__new__(GitHub)
+    monkeypatch.setattr(git, "api", lambda *args: items)
+    monkeypatch.setattr(library, "bindings", lambda: rows)
+    monkeypatch.setattr(
+        network,
+        "grotto_project",
+        lambda req: {"state": "signed_in", "id": 7, "projects": git.shared()},
+    )
+    calls = []
+
+    def share(req):
+        calls.append(req.repo)
+        return {"state": "current"}
+
+    monkeypatch.setattr(library, "project_share", share)
+    save(library.preferences(7), {"enabled": True})
+    assert library.tick(7) == []
+    items[2]["pushed_at"] = "2026-12-31T21:50:00Z"
+    items[3]["pushed_at"] = "2026-12-31T22:07:58Z"
+    for step in (120, 15, 15):
+        now[0] += step
+        assert library.tick(7) == []
+    assert calls == [rows[i]["repo"] for i in (0, 1, 3, 2)]

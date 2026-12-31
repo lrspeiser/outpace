@@ -236,6 +236,8 @@ class GitHub:
                     "owner": i["owner"]["login"],
                     "owner_id": i["owner"]["id"],
                     "updated": i["updated_at"],
+                    # A contents push can leave repository metadata unchanged.
+                    "pushed": i.get("pushed_at"),
                 }
                 for i in items
                 if i.get("private")

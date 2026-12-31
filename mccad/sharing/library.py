@@ -169,10 +169,15 @@ def tick(uid, active=None, *, busy=()):
             def discover():
                 remote = grotto_project(GrottoRequest(action="shared"))
                 cursor["remote"] = [r["repo"] for r in remote["projects"] if r["owner_id"] == uid]
-                updated = {r["repo"]: r.get("updated") for r in remote["projects"]}
+                updated = {
+                    r["repo"]: r.get("pushed") or r.get("updated") for r in remote["projects"]
+                }
                 previous = cursor.get("updated", {})
                 changed = [k for k in updated if k in previous and previous[k] != updated[k]]
-                cursor["changed"] = sorted(set(cursor.get("changed", [])) | set(changed))
+                # On upgrade several repositories may gain a newer timestamp at
+                # once. Check the latest pushes first without starving older work.
+                changed.sort(key=lambda repo: updated[repo] or "", reverse=True)
+                cursor["changed"] = list(dict.fromkeys([*cursor.get("changed", []), *changed]))
                 cursor["updated"] = updated
 
             run("GitHub", discover)

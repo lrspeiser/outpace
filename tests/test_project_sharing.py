@@ -1151,3 +1151,18 @@ def test_workspace_compare_built_plates_with_provenance(working_pair):
     assert first["before"] == "110.0 mm" and first["after"] == "90.0 mm"
     assert first["focus"] == ["mounting_plate"]
     assert "optionsTurn" not in str(design["rows"])
+
+
+def test_two_computers_reuse_received_cad_without_publishing_extra_runs(working_pair):
+    from mccad.packages import materialize
+    from mccad.revisions import Materialize
+
+    switch, move, _ = working_pair
+    switch(1).unlink()
+    revision = edit(80)
+    run = materialize(Materialize(project=project, revision=revision))["run"]
+    move()
+    assert call("sync", render=True)["run"] == run
+    assert call("sync", render=True)["state"] == "current"
+    switch(1)
+    assert call("sync", render=True)["state"] == "current"

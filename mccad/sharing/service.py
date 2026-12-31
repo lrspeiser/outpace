@@ -924,6 +924,32 @@ def project_share(request: SharingRequest) -> dict[str, object]:
     return result
 
 
+def existing_render(result):
+    # Rendering the same revision again creates a new run ID. On two computers
+    # that extra run becomes another change to publish after every download.
+    for file in (outputs() / "v2").glob("*/manifest.json"):
+        try:
+            manifest = json.loads(collaboration.local(file).read_bytes())
+            if manifest.get("revision") != result["revision"]:
+                continue
+            folder = file.parent
+            collaboration.validate_manifest(
+                folder.name,
+                manifest,
+                result["project"],
+                result["branch"],
+                lambda _, folder=folder: collaboration.local(
+                    folder / "provenance.json"
+                ).read_bytes(),
+            )
+            mesh = collaboration.local(folder / "assembly.glb")
+            if c.sha(mesh.read_bytes()) == manifest["sha256"]["assembly.glb"]:
+                return folder.name
+        except (ValueError, OSError, KeyError, AttributeError, TypeError):
+            continue
+    return None
+
+
 def render_received(path, result):
     """Retry a failed render without transferring the design or advancing the branch again."""
     from ..packages import materialize
@@ -939,6 +965,15 @@ def render_received(path, result):
         and (outputs() / "v2" / run / "manifest.json").is_file()
     ):
         result["run"] = run
+        return
+    if (
+        record.get("scope") == "workspace"
+        and result["state"] != "conflict"
+        and (run := existing_render(result))
+    ):
+        result["run"] = run
+        record.pop("pending_render", None)
+        c.save(path, record)
         return
     try:
         view = materialize(

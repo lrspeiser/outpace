@@ -366,9 +366,12 @@ def chunk(data):
 
 
 def conversation(doc, req, notify, draft=None):
-    from .desktop_chat import Request
+    from .desktop_chat import Request, route_guide
 
-    Request.validate_python(req)
+    original = Request.validate_python(req)
+    routed = route_guide(original)
+    if routed is not original:
+        req["context"]["goal_task"] = "make"
     recovering = False
     started_work = False
     if req["action"] == "prompt":
@@ -686,6 +689,14 @@ def handle(args, notify=chunk):
         base = None
     doc.setdefault("runs", [])
     doc.setdefault("options", [])
+    # A Mac conversation can name its active preview without Windows run
+    # history. Resolve the same saved selection on every RPC, including Make.
+    if not doc.get("board"):
+        active = doc.get("viewedRun") or doc.get("run")
+        if not active and doc["options"]:
+            active = doc["options"][0]["id"]
+        if active:
+            set_run(doc, active)
     if op == "branches":
         from .revision_graph import BranchList, branches
 
@@ -704,10 +715,6 @@ def handle(args, notify=chunk):
             set_run(doc, materialize(Materialize(**scope, revision=base))["run"])
             doc["revision"] = base
             remember(doc)
-        if doc.get("viewedRun"):
-            set_run(doc, doc["viewedRun"])
-        elif doc["options"] and not doc.get("run"):
-            set_run(doc, doc["options"][0]["id"])
         if base:
             doc["revision"] = base
         if legacy or doc.get("run"):
@@ -829,6 +836,7 @@ def handle(args, notify=chunk):
             if m.get("topic", "design") == ctx["discussion_topic"]
             and m["role"] in ("assistant", "user")
         ][-8:]
+        first_message = len(doc["messages"])
         errors = conversation(
             doc,
             {
@@ -849,6 +857,11 @@ def handle(args, notify=chunk):
         )
         if errors:
             return {**snapshot(doc), "sendError": errors[0]}
+        if any(
+            m.get("guideRun") == doc.get("run") and m.get("guideRun")
+            for m in doc["messages"][first_message:]
+        ):
+            return {**snapshot(doc), "generatedGuideRun": doc["run"]}
     elif op in {"preview", "restore", "extrude", "merge"}:
         from .change import preview
 
@@ -1306,8 +1319,7 @@ class DesktopSession:
             and result.get("sendError")
             and (
                 result["sendError"] == GUIDE_SIGN_IN
-                if args.get("guide")
-                else result.get("codexDrafts", {}).get(args.get("topic", "design"))
+                or result.get("codexDrafts", {}).get(args.get("topic", "design"))
             )
         ):
             self.provider = None

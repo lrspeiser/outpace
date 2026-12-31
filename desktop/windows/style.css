@@ -743,3 +743,14 @@ iframe {
     min-width: 112px;
   }
 }
+
+.stepArt button.turnOver {
+  left: 9px;
+  right: auto;
+}
+.componentThumb {
+  display: block;
+  width: 72px;
+  height: 48px;
+  border-radius: 5px;
+}

@@ -800,6 +800,10 @@ async function open(action, args = {}) {
     });
   previewNumber++;
   await gpu.load(doc);
+  if (action === 'chat' && doc.generatedGuideRun && doc.generatedGuideRun === doc.run) {
+    await show('Make');
+    status('Build guide saved.');
+  }
   playback();
   if (doc.reconnect)
     await connect('codex', null, {
@@ -1151,6 +1155,25 @@ function edit(p, v) {
   p.insertBefore(r, text);
 }
 function study(p, model) {
+  const saved = doc.messages.filter((m) => m.work?.interactiveStudy).reverse();
+  if (!model && saved.length) model = JSON.parse(saved[0].work.interactiveStudy);
+  if (!model) {
+    el(p, 'h2', 'Simulation');
+    el(
+      p,
+      'p',
+      'No simulation saved for this project. Describe what to simulate in chat or start with a template.',
+    );
+    btn(row(p), 'Open simulation chat', () => {
+      $('topic').value = 'simulate';
+      $('topic').dispatchEvent(new Event('change'));
+      $('prompt').focus();
+    });
+    el(p, 'h3', 'Templates');
+    for (const example of Object.values(models))
+      card(p, example.title, example.description, () => show('Simulate', example));
+    return;
+  }
   const s = chooser(
     row(p),
     Object.entries(models).map(([k, m]) => [k, m.title]),
@@ -1200,7 +1223,7 @@ function study(p, model) {
       'accent',
     );
   });
-  for (const m of doc.messages.filter((m) => m.work?.interactiveStudy).reverse()) {
+  for (const m of saved) {
     card(p, m.work.title, m.work.summary, () =>
       show('Simulate', JSON.parse(m.work.interactiveStudy)),
     );
@@ -1513,7 +1536,9 @@ async function purchasing(p, refresh = false) {
 function manual(parent, data) {
   const { guide, illustrations: pages } = data,
     steps = guide.steps;
-  const draw = guideDrawings(gpu.guideParts());
+  const parts = gpu.guideParts();
+  const upright = guideDrawings(parts),
+    underside = guideDrawings(parts, true);
   const book = el(parent, 'div', null, 'manual');
   const rail = el(book, 'div', null, 'stepRail');
   rail.setAttribute('role', 'group');
@@ -1531,6 +1556,7 @@ function manual(parent, data) {
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', label);
     try {
+      const draw = (spec.underside ?? spec.insert_from === '-Z') ? underside : upright;
       if (draw(canvas, spec, w, h)) return canvas;
     } catch (e) {
       console.warn('Guide drawing', e);
@@ -1586,16 +1612,29 @@ function manual(parent, data) {
       if (fresh.length)
         el(label, 'small', (spec.specified ? 'Add ' : 'New in view · ') + fresh.length);
     }
+    let flipped = spec.insert_from === '-Z';
     function illustrate(separate) {
       drawing.replaceChildren();
       const image = picture(
         drawing,
-        separate ? spec : { ...spec, insert_from: null },
+        { ...spec, underside: flipped, insert_from: separate ? spec.insert_from : null },
         step.title,
         'stepDrawing',
         1120,
         640,
       );
+      if (image) {
+        image.dataset.side = flipped ? 'underside' : 'top';
+        btn(
+          drawing,
+          flipped ? 'Show upright' : 'Show underside',
+          () => {
+            flipped = !flipped;
+            illustrate(separate);
+          },
+          'turnOver',
+        );
+      }
       if (image && spec.insert_from && (!separate || +image.dataset.arrows))
         btn(drawing, separate ? 'Show fitted' : 'Show placement', () => illustrate(!separate));
     }
@@ -2308,10 +2347,47 @@ async function show(name, data) {
     if (!doc.board && doc.run) btn(r, 'Buy or make', () => purchasing(info));
     btn(r, 'Build guide', () => show('Make'));
     btn(r, 'Electrical', () => show('Tools', 'electrical'));
-    table(
-      info,
-      doc.board ? doc.assembly.items.map(({ id, name, box }) => ({ id, name, box })) : v.bom,
-    );
+    if (doc.board)
+      table(
+        info,
+        doc.assembly.items.map(({ id, name, box }) => ({ id, name, box })),
+      );
+    else if (v.bom?.length && v.bom.every((item) => item.occurrence && item.part)) {
+      const draw = guideDrawings(gpu.guideParts());
+      const list = el(info, 'table');
+      const titles = el(list, 'tr');
+      for (const name of ['Part', 'Component', 'Copy', '']) el(titles, 'th', name);
+      const observer = new IntersectionObserver((entries) => {
+        for (const { target, isIntersecting } of entries) {
+          if (!isIntersecting || !target.isConnected) continue;
+          observer.unobserve(target);
+          try {
+            if (!draw(target, { visible: [target.dataset.copy], added: [] }, 144, 96))
+              target.remove();
+          } catch {
+            target.remove();
+          }
+        }
+      });
+      for (const item of v.bom) {
+        const tr = el(list, 'tr');
+        const cell = el(tr, 'td');
+        const key = item.occurrence;
+        const canvas = el(cell, 'canvas', null, 'componentThumb');
+        canvas.setAttribute('aria-label', item.part);
+        canvas.dataset.copy = key;
+        observer.observe(canvas);
+        el(tr, 'td', item.part.replaceAll('_', ' '));
+        el(tr, 'td', key.replaceAll('_', ' '));
+        btn(el(tr, 'td'), 'Locate', async () => {
+          await show('Model');
+          gpu.highlight([key]);
+        });
+      }
+      const raw = el(info, 'details');
+      el(raw, 'summary', 'Dimensions and placement data');
+      table(raw, v.bom);
+    } else table(info, v.bom);
   }
   if (name === 'Files') {
     el(
@@ -2487,6 +2563,15 @@ async function checkPictures(g, checks, click) {
     )
       throw Error('Missing illustration ' + (i + 1));
     checks.pictures++;
+    const side = image.dataset.side;
+    if ((spec.insert_from === '-Z') !== (side === 'underside'))
+      throw Error('Incorrect approach view');
+    if (!i) {
+      await click('panel', side === 'top' ? 'Show underside' : 'Show upright');
+      if (area.querySelector('.stepDrawing').dataset.side === side)
+        throw Error('Orientation unchanged');
+      await click('panel', side === 'top' ? 'Show upright' : 'Show underside');
+    }
     if (+image.dataset.arrows) {
       await click('panel', 'Show fitted');
       const fitted = area.querySelector('.stepDrawing');
@@ -2598,6 +2683,10 @@ async function smoke() {
     checks.connections = $('panel').textContent.includes('Choose a folder');
     await show('Parts');
     checks.bom = $('panel').querySelectorAll('tr').length;
+    for (let n = 0; n < 60 && !document.querySelector('.componentThumb[data-parts]'); n++)
+      await wait(50);
+    checks.partsPictures = document.querySelectorAll('.componentThumb[data-parts]').length;
+    if (!checks.partsPictures) throw Error('Missing parts pictures');
     await show('Drawings');
     await open('drawing', { revision: doc.revision, sheets: [{ target: 'assembly' }] });
     await show('Drawings');
@@ -2651,6 +2740,8 @@ async function smoke() {
     await show('Tools');
     checks.tools = tools.length;
     await show('Simulate');
+    const template = $('panel').querySelector('.card');
+    if (template) await template.onclick();
     checks.sliders = $('panel').querySelectorAll('input').length;
     await open('study', { case: { engine: 'interactive', template: 'gearbox' } });
     checks.study = !!doc.messages.at(-1).work;

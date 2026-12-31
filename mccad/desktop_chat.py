@@ -166,10 +166,10 @@ def emit(event, **payload):
             "done",
         }:
             trace.write(event, **payload)
-        elif event=="steer_reply":
-            trace.write("steer_reply",accepted=payload["accepted"])
-        elif event=="research_finding" and payload["card"].get("choices"):
-            trace.write("provisional_choice",options=len(payload["card"]["choices"]))
+        elif event == "steer_reply":
+            trace.write("steer_reply", accepted=payload["accepted"])
+        elif event == "research_finding" and payload["card"].get("choices"):
+            trace.write("provisional_choice", options=len(payload["card"]["choices"]))
         elif event == "goal":
             trace.write(
                 "goal", run=payload["study"]["run"], status=payload["study"]["summary"]["status"]
@@ -464,6 +464,38 @@ async def follow_workers(path, respond):
             continue
 
 
+# Only an explicit request for the manual itself may switch out of design
+# chat. Questions, attached edits and combined CAD requests keep their tools.
+GUIDE_REQUEST = re.compile(
+    r"(?:(?:can|could|would) you )?(?:please )?"
+    r"(?:redo|re-?generate|create|make|write|rewrite|update|rebuild|generate|refresh|give me)"
+    r" (?:(?:the|my|a|an|our) )?(?:(?:new|illustrated|visual|step-by-step) )?"
+    r"(?:assembly|build) (?:instructions?|guide|steps|manual)"
+    r"(?: for (?:this|the current|my) (?:design|model|version|assembly|project))?"
+    r"(?: (?:again|please|with (?:images|pictures|illustrations|diagrams)))?[.!?]*",
+    re.IGNORECASE,
+)
+
+
+def route_guide(request):
+    if (
+        isinstance(request, Prompt)
+        and request.provider in {"codex", "claude", "gemini"}
+        and request.context.viewed_run
+        and not request.context.goal_task
+        and request.context.discussion_topic in (None, "design", "assembly", "make")
+        and not (request.context.placement or request.context.sketch or request.context.canvas)
+        and not (
+            request.workflow_review or request.answer_question or request.context.source_review
+        )
+        and GUIDE_REQUEST.fullmatch(" ".join(request.text.split()))
+    ):
+        return request.model_copy(
+            update={"context": request.context.model_copy(update={"goal_task": "make"})}
+        )
+    return request
+
+
 def guide_turn(request: Prompt) -> Prompt:
     """Run the Make action with its own scoped tools, independent of regular chat mode."""
     from .make_guide import snapshot, target
@@ -482,19 +514,24 @@ def guide_turn(request: Prompt) -> Prompt:
             "parallel_design": False,
             "personal_context": False,
             "research": False,
-            "text": request.text + (
+            "text": request.text
+            + (
                 "\nCreate and save the build guide for one assembly of this exact CAD version. "
                 "Call read_make_parts first, then save_make_guide. Cover each part and copy, "
                 "what to buy or make, the assembly order, tools, checks and safety limits. "
                 "Use the actual part IDs, placements and sourcing choices. Flag unknown dimensions "
                 "or fasteners for review. Use part names in the visible instructions, not internal IDs. "
-                "Correct any validation errors and finish the saved guide."
+                "For each step show the exact CAD occurrences needed for the picture, including "
+                "receiving parts. Specify add_occurrences (empty for checks) and insert_from in "
+                "assembled CAD axes only for a known straight approach. Explain any change of "
+                "workpiece orientation. Correct validation errors and finish the saved guide."
             ),
         }
     )
 
 
 async def run(request: Prompt | EditPreview, executable: str | None):
+    request = route_guide(request)
     making_guide = isinstance(request, Prompt) and request.context.goal_task == "make"
     if making_guide:
         request = guide_turn(request)
@@ -571,7 +608,11 @@ async def run(request: Prompt | EditPreview, executable: str | None):
     if agent:
         user_messages = [message.content for message in request.history if message.role == "user"]
         save(path, "requests.json", [*user_messages[-8:], request.text])
-        save(path, "network.json", {"research": request.research and not request.context.source_review})
+        save(
+            path,
+            "network.json",
+            {"research": request.research and not request.context.source_review},
+        )
         scope = scope_for([*user_messages, request.text])
         save(path, "brief-scope.json", scope.model_dump())
         if request.candidate:

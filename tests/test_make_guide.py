@@ -296,7 +296,8 @@ def test_make_action_is_independent_of_chat_mode(guide, provider):
         guide_turn(request.model_copy(update={"provider": "demo"}))
 
 
-def test_make_action_reads_saves_and_publishes_one_complete_guide(guide, monkeypatch):
+@pytest.mark.parametrize("typed", [True, False])
+def test_make_action_reads_saves_and_publishes_one_complete_guide(guide, monkeypatch, typed):
     from mccad import desktop_chat
 
     target, ctx, _, _, data = guide
@@ -316,8 +317,12 @@ def test_make_action_reads_saves_and_publishes_one_complete_guide(guide, monkeyp
         action="prompt",
         provider="codex",
         turn="e" * 32,
-        text="Generate a build guide for this version.",
-        context=ctx,
+        text="redo the assembly instructions"
+        if typed
+        else "Generate a build guide for this version.",
+        context=Context(project="desk", viewed_run=target.run, discussion_topic="design")
+        if typed
+        else ctx,
         agent_link="a" * 32,
     )
     asyncio.run(desktop_chat.run(request, None))
@@ -350,3 +355,25 @@ def test_illustrations_distinguish_placement_inspection_and_legacy_steps():
     assert pages[3]["specified"] and pages[3]["insert_from"] is None
     assert [page["added"] for page in pages] == [[], [], ["right"], [], [], [], []]
     assert illustrations(items, [steps[1], both])[1]["added"] == ["right"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Did you redo the assembly instructions?",
+        "Do not redo the assembly instructions",
+        "Redo the assembly instructions and widen the deck",
+        "Explain why the assembly guide is missing",
+    ],
+)
+def test_guide_questions_and_mixed_edits_keep_the_design_tools(text):
+    from mccad.desktop_chat import Prompt, route_guide
+
+    req = Prompt(
+        action="prompt",
+        provider="codex",
+        turn="c" * 32,
+        context=Context(project="desk", viewed_run="b" * 32),
+        text=text,
+    )
+    assert route_guide(req) is req

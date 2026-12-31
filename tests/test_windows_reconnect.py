@@ -142,3 +142,34 @@ def test_windows_make_click_requires_saved_guide(project, monkeypatch):
     assert not result.get("windowsAgentLinks")
     assert result["messages"][-1]["guideRun"] == run
     assert result["messages"][-1]["text"] == "3 steps"
+
+
+@pytest.mark.parametrize("viewed", [True, False])
+def test_mac_preview_available_after_open_and_typed_guide(project, monkeypatch, viewed):
+    source = json.loads((ui.ROOT / "examples/block.json").read_bytes())
+    preview = ui.handle({"action": "preview", "project": project, "source": source})
+    run = preview["run"]
+    chat = {"project": project, "messages": [], "options": [{"id": run}]}
+    if viewed:
+        chat["viewedRun"] = run
+    ui.remember(chat)
+    assert ui.handle({"action": "open", "project": project})["run"] == run
+    assert ui.handle({"action": "guide", "project": project, "run": run})["items"]
+    with pytest.raises(ValueError, match="Open a result"):
+        ui.handle({"action": "guide", "project": project, "run": "e" * 32})
+    request = {
+        "action": "chat",
+        "project": project,
+        "provider": "codex",
+        "topic": "design",
+        "text": "redo the assembly instructions",
+    }
+    worker(monkeypatch, {"event": "delta", "text": "I posted the guide in Assembly."})
+    assert "did not save" in ui.handle(request)["sendError"]
+    worker(monkeypatch, {"event": "make_guide_ready", "run": run, "text": "Saved"})
+    result = ui.handle(request)
+    assert result["generatedGuideRun"] == run
+    assert result["messages"][-1]["topic"] == "design"
+    worker(monkeypatch, {"event": "delta", "text": "The deck is flat."})
+    result = ui.handle({**request, "text": "What is on top?"})
+    assert not result.get("generatedGuideRun")

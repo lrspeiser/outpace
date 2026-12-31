@@ -128,11 +128,15 @@ function arrow(ctx, camera, { start, target, marks }) {
   ctx.restore();
 }
 
-export function guideDrawings(parts) {
+export function guideDrawings(parts, underside = false) {
+  // Half-turn about CAD X. Transform approach vectors with the parts.
+  const turn = new T.Matrix4().makeScale(1, -1, -1);
   const byId = new Map();
   for (const part of parts) {
     if (!byId.has(part.id)) byId.set(part.id, []);
-    byId.get(part.id).push(part);
+    byId
+      .get(part.id)
+      .push(underside ? { ...part, matrix: turn.clone().multiply(part.matrix) } : part);
   }
   return function draw(canvas, page, width, height) {
     const boxes = new Map(),
@@ -148,7 +152,9 @@ export function guideDrawings(parts) {
       boxes.set(id, bounds);
     }
     if (!boxes.size) return false;
-    const moves = approach(boxes, added, page.insert_from);
+    let face = page.insert_from;
+    if (underside && face && face[1] !== 'X') face = (face[0] === '+' ? '-' : '+') + face[1];
+    const moves = approach(boxes, added, face);
     const scene = new T.Scene(),
       frame = new T.Box3();
     scene.background = new T.Color(0xfafcfd);

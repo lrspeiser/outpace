@@ -152,3 +152,97 @@ def test_placement_roundtrip_and_local_divergence(home):
     with pytest.raises(Changed):
         collaboration.apply(data, (key, "main", False), stamp, expected_marker=stamp)
     assert json.loads(path.read_bytes())["revision"] == 4
+
+
+def test_idle_ticks_rotate_network_checks_and_publish_saved_edits(home, monkeypatch):
+    from types import SimpleNamespace
+
+    now = [1000]
+    monkeypatch.setattr(library, "time", SimpleNamespace(time=lambda: now[0]))
+    rows = [
+        {
+            "uid": 7,
+            "project": f"p{i}",
+            "repo": f"me/outpace-{i:016x}",
+            "state": "synced",
+            "scope": "workspace",
+            "auto_sync": True,
+            "base": "old",
+            "branch": "main",
+            "include": False,
+        }
+        for i in range(5)
+    ]
+    monkeypatch.setattr(library, "bindings", lambda: rows)
+    monkeypatch.setattr(
+        network, "grotto_project", lambda req: {"state": "signed_in", "id": 7, "projects": []}
+    )
+    calls = []
+
+    def share(req):
+        calls.append(req.repo)
+        return {"state": "current"}
+
+    monkeypatch.setattr(library, "project_share", share)
+    monkeypatch.setattr(collaboration, "current", lambda *args: (None, "old"))
+    save(library.preferences(7), {"enabled": True})
+    for _ in range(25):
+        assert library.tick(7) == []
+        now[0] += 15
+    assert calls == [r["repo"] for r in rows]
+    monkeypatch.setattr(collaboration, "current", lambda *args: (None, "edited"))
+    for _ in range(2):
+        library.tick(7)
+        now[0] += 15
+    assert len(calls) == 7
+
+
+def test_github_throttle_survives_process_restart(home, monkeypatch):
+    import time
+
+    import httpx
+
+    from mccad.sharing import github
+
+    monkeypatch.setattr(github, "credential", lambda: "fixture")
+    git = github.GitHub()
+    git.close()
+
+    def limited(req):
+        return httpx.Response(
+            403,
+            headers={
+                "x-ratelimit-remaining": "0",
+                "x-ratelimit-reset": str(int(time.time()) + 300),
+            },
+        )
+
+    with httpx.Client(
+        base_url="https://api.github.com", transport=httpx.MockTransport(limited)
+    ) as git.http, pytest.raises(github.Offline, match="automatically"):
+        git.identity()
+    with pytest.raises(github.Offline, match="automatically"):
+        github.GitHub()
+
+
+def test_browser_login_rate_limit_preserves_secure_account(home, monkeypatch):
+    from types import SimpleNamespace
+
+    from grotto_sdk import auth
+
+    folder = home("rate")
+    config = folder / "fixture"
+    config.mkdir()
+    hosts = config / "hosts.yml"
+    hosts.write_text("github.com:\n  user: test\n")
+    monkeypatch.setattr(auth, "executable", lambda: "gh")
+    monkeypatch.setattr(
+        auth.subprocess,
+        "run",
+        lambda *a, **k: SimpleNamespace(
+            returncode=1, stdout=b"", stderr=b"API rate limit exceeded"
+        ),
+    )
+    with pytest.raises(auth.VerificationDelayed):
+        auth.account(folder, "fixture")
+    assert hosts.exists()

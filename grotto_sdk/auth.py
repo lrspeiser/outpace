@@ -98,6 +98,10 @@ def credential(folder, legacy=False):
     return result.stdout.decode().strip()
 
 
+class VerificationDelayed(ValueError):
+    """GitHub completed browser authorization but deferred the identity check."""
+
+
 def account(folder, attempt):
     config = folder / attempt if attempt != "existing" else None
     if config is not None:
@@ -114,6 +118,10 @@ def account(folder, attempt):
         timeout=30,
     )
     if proc.returncode:
+        if b"rate limit" in (proc.stdout + proc.stderr).lower():
+            raise VerificationDelayed(
+                "GitHub is limiting requests. Retrying verification automatically."
+            )
         raise ValueError("Could not verify this GitHub sign-in.")
     login, uid = json.loads(proc.stdout)
     if not isinstance(uid, int) or not isinstance(login, str):
@@ -247,7 +255,24 @@ def login(folder, attempt):
                     )
         if process.wait(timeout=6):
             raise ValueError("GitHub sign-in did not complete.")
-        keep = update(folder, account(folder, attempt), attempt)
+        deadline = time.time() + 3900
+        while read(folder).get("attempt") == attempt:
+            try:
+                keep = update(folder, account(folder, attempt), attempt)
+                break
+            except VerificationDelayed as exc:
+                if time.time() >= deadline or not update(
+                    folder,
+                    {
+                        "state": "pending",
+                        "message": str(exc),
+                        "attempt": attempt,
+                        "expires": deadline,
+                    },
+                    attempt,
+                ):
+                    raise
+                time.sleep(60)
     except (OSError, TypeError, ValueError, subprocess.SubprocessError):
         update(
             folder,

@@ -414,7 +414,7 @@ async function sharePanel() {
         'Share an encrypted copy of your project in a private GitHub repository. GitHub sign-in is separate from your design assistant.',
     );
     if (['starting', 'pending'].includes(state.state)) {
-      el(p, 'p', 'Complete sign-in at github.com/login/device in your browser.');
+      if (!state.message) el(p, 'p', 'Complete sign-in at github.com/login/device in your browser.');
       if (state.code) el(p, 'h2', state.code);
       btn(row(p), 'Check sign-in', sharePanel);
     } else

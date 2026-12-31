@@ -3,6 +3,7 @@
 import base64
 import json
 import re
+import time
 
 import httpx
 
@@ -37,6 +38,11 @@ def credential():
 
 class GitHub:
     def __init__(self):
+        retry = auth_folder() / "sync-retry"
+        if retry.is_file():
+            stamp = retry.read_text().strip()
+            if stamp.isdecimal() and time.time() < int(stamp) <= time.time() + 3700:
+                raise Offline("GitHub request limit reached. Sync will retry automatically.")
         self.http = httpx.Client(
             base_url="https://api.github.com",
             headers={
@@ -65,6 +71,19 @@ class GitHub:
                     raise Changed(
                         "GitHub rejected the change. Refresh the project and retry without overwriting other edits."
                     )
+                if status == 429 or (
+                    status == 403 and response.headers.get("x-ratelimit-remaining") == "0"
+                ):
+                    from grotto_sdk.crypto import save
+
+                    now = int(time.time())
+                    after = response.headers.get("retry-after", "")
+                    reset = response.headers.get("x-ratelimit-reset", "")
+                    until = now + (int(after) if after.isdecimal() else 60)
+                    if reset.isdecimal() and not after:
+                        until = int(reset) + 1
+                    save(auth_folder() / "sync-retry", min(now + 3650, max(now + 1, until)))
+                    raise Offline("GitHub request limit reached. Sync will retry automatically.")
                 if status >= 500:
                     raise Offline(
                         f"GitHub temporarily unavailable ({status}). Local changes are safe."

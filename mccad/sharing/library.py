@@ -151,12 +151,25 @@ def tick(uid, active=None):
                 changes.append({"project": key, "state": "paused", "message": str(exc)[:240]})
 
         now = time.time()
-        if now >= cursor.get("refresh", 0):
+
+        # Devices share one API allowance. Rotate checks instead of running
+        # discovery, approvals, pending requests and a sync every 15 seconds.
+        def due(name, seconds):
+            if now < cursor.get(name, 0) <= now + seconds:
+                return False
+            cursor[name] = now + seconds
+            return True
+
+        if due("refresh", 120):
 
             def discover():
                 remote = grotto_project(GrottoRequest(action="shared"))
                 cursor["remote"] = [r["repo"] for r in remote["projects"] if r["owner_id"] == uid]
-                cursor["refresh"] = now + 60
+                updated = {r["repo"]: r.get("updated") for r in remote["projects"]}
+                previous = cursor.get("updated", {})
+                changed = [k for k in updated if k in previous and previous[k] != updated[k]]
+                cursor["changed"] = sorted(set(cursor.get("changed", [])) | set(changed))
+                cursor["updated"] = updated
 
             run("GitHub", discover)
         repos = cursor.get("remote", [])
@@ -193,7 +206,9 @@ def tick(uid, active=None):
         def receive(item):
             report(item, call("sync", repo=item["repo"], render=True))
 
-        if waiting := pick("pending", [a for a in own if a["state"] == "pending"]):
+        pending = [a for a in own if a["state"] == "pending"]
+        if pending and due("check_at", 30 if len(pending) > 1 else 120):
+            waiting = pick("pending", pending)
 
             def check():
                 if call("status", repo=waiting["repo"])["approved"]:
@@ -202,7 +217,8 @@ def tick(uid, active=None):
             run(waiting["repo"], check)
         linked = [a for a in own if a["state"] == "synced"]
         owners = [a for a in linked if a.get("device") and a["device"] == a.get("owner_device")]
-        if owner := pick("owner", owners):
+        if owners and due("approve_at", 60):
+            owner = pick("owner", owners)
 
             def approve():
                 name = owner["repo"]
@@ -214,7 +230,28 @@ def tick(uid, active=None):
                             break
 
             run(owner["repo"], approve)
-        if current := pick("sync", [a for a in linked if a.get("project") != active]):
+        eligible = {a["repo"]: a for a in linked if a.get("project") != active}
+        changed = [r for r in cursor.get("changed", []) if r in eligible]
+        cursor["changed"] = changed
+        rows = list(eligible.values())
+        # Keep separate cursors so the periodic network check visits every
+        # project even when its interval is a multiple of the polling interval.
+        if rows and due("sync_at", 75):
+            current = pick("sync", rows)
             run(current["repo"], lambda: receive(current))
+        elif changed:
+            current = eligible[changed.pop(0)]
+            run(current["repo"], lambda: receive(current))
+        elif current := pick("local", rows):
+
+            def local_edits():
+                from . import collaboration, snapshot
+
+                codec = collaboration if current.get("scope") == "workspace" else snapshot
+                _, marker = codec.current(current["project"], current["branch"], current["include"])
+                if marker != current["base"]:
+                    receive(current)
+
+            run(current["repo"], local_edits)
         save(path, cursor)
         return changes

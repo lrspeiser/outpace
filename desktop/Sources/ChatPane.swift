@@ -952,7 +952,7 @@ struct CADChatPane: View {
                     if let review = chat.history.assemblyRecord?.review {
                         CandidateCard(chat:chat,original:review,visibleRun:visibleRun,select:select).id(review.candidate)
                     } else if let assemblyChat {
-                        AssemblyChat(context:assemblyChat,chat:chat).id(assemblyChat.item.id)
+                        AssemblyChat(context:assemblyChat,provider:provider,model:selectedModel,connected:canStartTurn && !workflow.busy,chat:chat).id(assemblyChat.item.id)
                     } else if let planSubsystem {
                         SubsystemPlanningChat(chat:chat,create:planSubsystem).id(chat.history.key)
                     }

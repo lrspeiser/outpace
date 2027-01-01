@@ -526,6 +526,58 @@ enum ProjectChatsCheck {
         print("Verified concurrent workers, late previews, scoped stop, draft isolation and launch selection.")
     }
 
+    @MainActor static func parallelSubsystems(_ item:ReviewItem, _ seed: CADChatOption) throws {
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let chat=CADChatState(workspace:root)
+        let owner=CADProjectKey(project:item.projectID!,branch:item.branch)
+        chat.openProject(owner,title:"Test bench")
+        chat.draft="Keep the main draft"
+        let context=AssemblyChatContext(item:item,revision:item.revision!,owner:owner,groups:[],existingTitles:[],
+            focus:nil,canReturn:false,parts:[],canSplit:true,suggestions:[],isCurrent:{true},openChild:{_ in},
+            returnToParent:{},openApproved:{_ in},create:{_,_,_,_ in preconditionFailure()})
+        let jobs=["Cut","Feed"].map { SubsystemRequest(name:$0,task:root.appendingPathComponent($0).path) }
+        let seeds=jobs.map { DesignSeed(project:$0.name.lowercased(),turn:"seed",option:seed) }
+        var revision=CADChatHistory()
+        revision.turn="new"
+        revision.optionsTurn="new"
+        func candidate(_ id:String,_ name:String) throws -> CADChatOption {
+            try JSONDecoder().decode(CADChatOption.self,from:JSONSerialization.data(withJSONObject:
+                ["id":id,"label":name,"revision":"new-"+id,"mass_g":1,"ready":true,"issues":[]]))
+        }
+        revision.options=try [candidate("1","Guard"),candidate("2","Guard")]
+        precondition(SubsystemWork.changed(revision,seed:seed)?.id=="2")
+        revision.viewedRun="1"
+        precondition(SubsystemWork.changed(revision,seed:seed)==nil)
+        revision.viewedRun=nil
+        revision.options.append(try candidate("3","New concept"))
+        precondition(SubsystemWork.changed(revision,seed:seed)==nil)
+        precondition(SubsystemRequest.valid(jobs,existing:[]))
+        precondition(!SubsystemRequest.valid([jobs[0],jobs[0]],existing:[]))
+        precondition(!SubsystemRequest.valid(jobs,existing:["FEED"]))
+        try chat.startSubsystems(context,requests:jobs,seeds:seeds,provider:.codex,model:"")
+        precondition(chat.history.key==owner && chat.draft=="Keep the main draft" && chat.hasWork)
+        let cut=CADProjectKey(project:"cut"), feed=CADProjectKey(project:"feed")
+        precondition(chat.updates[cut]?.status == .working && chat.updates[feed]?.status == .working)
+        precondition(chat.busyProjects == [owner.project,cut.project,feed.project].sorted())
+        chat.openProject(feed,navigating:true)
+        precondition(chat.history.designLink?.parent == owner && chat.history.options.first?.id == seed.id)
+        precondition(SubsystemWork.changed(chat.history,seed:seed)==nil)
+        chat.stop()
+        try Data().write(to:root.appendingPathComponent("Cut"))
+        let end=Date().addingTimeInterval(8)
+        while chat.hasWork && Date()<end { RunLoop.main.run(until:Date().addingTimeInterval(0.02)) }
+        let batch=chat.subsystemWork[owner]!
+        precondition(batch.finished && !chat.hasWork && chat.busyProjects.isEmpty && batch.plan == nil && batch.report == nil)
+        precondition(batch.jobs.first?.version?.run=="Cut" && batch.jobs.last?.issue=="Stopped")
+        let library=CADChatLibrary(workspace:root)
+        precondition(library.history(cut)?.designLink?.submittedRuns==["Cut"])
+        precondition(library.history(feed)?.designLink?.submittedRuns==[])
+        precondition(library.active?.key==feed && library.history(owner)?.messages.last?.text.contains("paused")==true)
+        precondition(library.history(owner)?.draft(in:"design")=="Keep the main draft")
+        print("Verified two subsystem workers, independent stop, single submission and no check against an unchanged copy.")
+    }
+
     static func main() throws {
         if CommandLine.arguments.dropFirst().first=="--chat" { try testChatWorker(); return }
         if CommandLine.arguments.dropFirst().first=="--quick-answer" { return }
@@ -798,6 +850,7 @@ enum ProjectChatsCheck {
         } catch { precondition(readback.history.messages.isEmpty) }
         let option = try JSONDecoder().decode(CADChatOption.self,from:JSONSerialization.data(withJSONObject:
             ["id":run,"label":"Final","revision":draft,"mass_g":1,"ready":true,"issues":[]]))
+        try parallelSubsystems(preview,option)
         var seed = DesignSeed(project:"result",turn:"turn",option:option)
         seed.assembly = AssemblyRecord(parent:plan.start,selections:plan.selected,choices:plan.choices,
             summary:"Clear",details:[])

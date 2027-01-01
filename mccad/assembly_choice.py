@@ -15,6 +15,7 @@ from .native_assembly import Pair
 from .project_chat import ProjectChatList, list_project_chats, read_saved
 from .project_parts import Token, stored_result
 from .revision_merge import FieldMerge
+from .subsystem_gaps import describe_interfaces, edited_solids, include_interfaces
 
 
 class AssemblyChoice(DesignCopy):
@@ -76,6 +77,7 @@ def combine(request, review=None):
     if review is not None:
         review["index"] = index
         review["roles"] = []
+        review["edits"] = []
     merged = parent
     used = set()
     changes = []
@@ -108,13 +110,16 @@ def combine(request, review=None):
             spec = integration.Goals.model_validate(
                 submission.get("reviewGoals") or link.get("reviewGoals") or {"goal": goal[:1000]}
             )
+            proposed = read_plan(pin.run)
+            if len(request.selections) > 1:
+                review["edits"].append(edited_solids(read_plan(run), proposed))
             review["roles"].append(
                 {
                     "subsystem": group[0] + "/" + group[1],
                     "title": index[group].get("title") or group[0],
                     "owner": "local",
                     "goals": spec.model_dump(),
-                    "placements": read_plan(pin.run)["placements"],
+                    "placements": proposed["placements"],
                 }
             )
         graph = variant["graph"]
@@ -265,10 +270,18 @@ async def compose(request):
                 "Check the connections and fit before combining.",
                 *[i.get("code", "Unresolved issue") for i in option["issues"]],
             )
-        result = await asyncio.to_thread(motion, root, manifest, pairs)
+        extra, truncated = include_interfaces(pairs, review["edits"])
+        result = await asyncio.to_thread(motion, root, manifest, pairs + extra)
+        # Keep automatic observations separate from clearance requirements.
+        observed = {(p["first"], p["second"]) for p in extra}
+        rows = result.get("clearances", [])
+        result["clearances"] = [p for p in rows if (p["first"], p["second"]) not in observed]
         report = motion_report(result, manifest, changes)
         if report["status"] == "blocked":
             return report
+        describe_interfaces(
+            report, [p for p in rows if (p["first"], p["second"]) in observed], truncated
+        )
         if review["roles"]:
             before = read_plan(request.run)
             after = read_plan(option["id"])

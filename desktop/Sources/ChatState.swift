@@ -572,6 +572,7 @@ final class CADChatState: ObservableObject {
         var suggestion: Process?
         var lastSaved: TimeInterval = 0
         var canBackground = false
+        var subsystemBatch: UUID?
         init(_ saved: CADChatHistory) {
             history = saved
             topic = saved.restoredTopic
@@ -595,11 +596,18 @@ final class CADChatState: ObservableObject {
     }
     @Published private(set) var updates: [CADProjectKey:ProjectUpdate] = [:]
     var canLeave: Bool { !running || session.canBackground }
-    var hasOtherWork: Bool { !background.isEmpty }
+    @Published private(set) var subsystemWork: [CADProjectKey:SubsystemWork] = [:]
+    var hasOtherWork: Bool { !background.isEmpty || subsystemWork.values.contains(where: { $0.busy }) }
     var hasWork: Bool { running || hasOtherWork }
     var busyProjects: [String] {
         var ids = Set(background.keys.map(\.project))
         if running { ids.insert(history.key.project) }
+        // Keep the whole comparison stable until the check finishes, including
+        // workers that finish early and the parent receiving the result.
+        for batch in subsystemWork.values where batch.busy {
+            ids.insert(batch.owner.project)
+            ids.formUnion(batch.jobs.map { $0.id.project })
+        }
         return ids.sorted()
     }
     func projectUpdate(_ id: String, identify: (CADProjectKey) -> String) -> ProjectUpdate? {
@@ -943,6 +951,15 @@ final class CADChatState: ObservableObject {
         guard !running, !noSelection, history.queue.isEmpty, persist() else {
             throw ReviewError.invalid("Finish pending work before creating another design.")
         }
+        let child = designHistory(kind,title:title,run:run,focus:focus,seed:seed,productFrame:productFrame)
+        guard library.history(child.key) == nil else { throw ReviewError.invalid("Choose a new thread.") }
+        try library.save(child)
+        switchHistory(to:child)
+        refreshLibrary()
+    }
+
+    private func designHistory(_ kind: DesignLink.Kind, title:String, run:String?, focus:String?, seed:DesignSeed?,
+                               productFrame:String? = nil) -> CADChatHistory {
         var child = CADChatHistory(startedAt: Date().timeIntervalSince1970)
         child.designLink = DesignLink(kind:kind, project:history.project, branch:history.key.branch,run:run,focus:focus,parentTitle:history.displayName)
         if let productFrame, kind != .final {
@@ -978,10 +995,7 @@ final class CADChatState: ObservableObject {
                 ]
             }
         }
-        guard library.history(child.key) == nil else { throw ReviewError.invalid("Choose a new thread.") }
-        try library.save(child)
-        switchHistory(to:child)
-        refreshLibrary()
+        return child
     }
 
     func openExample(_ item:ExampleProject, copy:ExampleCopy, request:ExampleQuery) throws {
@@ -1447,7 +1461,9 @@ final class CADChatState: ObservableObject {
             let focus = link.focus.map { " Focus on occurrence " + $0 + "." } ?? ""
             let purpose = link.purpose.map { " " + $0 } ?? ""
             let scope = link.kind.label + " · " + history.displayName + "." + purpose + focus
-            packet["brief"] = String((scope + " Work only in this independent design. Preserve interfaces with the parent. Parent context at creation:\n" + (history.brief ?? "")).prefix(3000))
+            let boundary = session.subsystemBatch == nil ? "" :
+                " Edit the supplied candidate in place. A sibling is changing a different subsystem. Preserve all unrelated features, occurrence IDs, frames, mates and interfaces. Return one editable assembly preview of the complete product. If the change needs another subsystem, explain the dependency instead of changing it."
+            packet["brief"] = String((scope + boundary + " Work only in this independent design. Preserve interfaces with the parent. Parent context at creation:\n" + (history.brief ?? "")).prefix(3000))
         } else if let brief = history.brief { packet["brief"] = String(brief.prefix(3000)) }
         if answering, let question = history.questions?.first { packet["answer_question"] = question.prompt }
         if provider != .chatgpt { packet["quality"] = quality.rawValue }
@@ -1795,6 +1811,10 @@ final class CADChatState: ObservableObject {
                 if self.stopRequested || self.error != nil || self.progress.failed > 0 ||
                    (self.progress.hasPreview && self.history.options.count > 1) {
                     self.queuePaused = true
+                }
+                if let batch = self.session.subsystemBatch {
+                    self.session.subsystemBatch = nil
+                    self.completeSubsystem(batch)
                 }
                 let saved = self.persist()
                 if saved { self.dispatchNext() } else { self.queuePaused = true }
@@ -2168,5 +2188,122 @@ struct PlanReading {
         provider = name
         summary = text
         detail = more
+    }
+}
+
+extension CADChatState {
+    // Start normal chat turns without ever making a child the active file.
+    @MainActor func startSubsystems(_ context:AssemblyChatContext, requests:[SubsystemRequest], seeds:[DesignSeed],
+                                    provider:CADChatProvider, model:String) throws {
+        let owner=context.owner
+        let existing=Set(projects.filter { $0.link?.parent==owner }.map(\.title))
+        guard foreground == nil, !running, !noSelection, history.key == owner, history.queue.isEmpty,
+              subsystemWork[owner]?.busy != true, context.canSplit, context.isCurrent(),
+              context.item.projectID == owner.project, context.item.branch == owner.branch,
+              context.item.revision == context.revision,
+              seeds.count == requests.count, Set(seeds.map(\.project)).count == seeds.count,
+              SubsystemRequest.valid(requests,existing:existing), persist() else {
+            throw ReviewError.invalid("Return to the starting assembly and give each new subsystem a different name.")
+        }
+        var children=[CADChatHistory]()
+        var jobs=[SubsystemWork.Job]()
+        for (job,seed) in zip(requests,seeds) {
+            var child=designHistory(.subsystem,title:job.name,run:context.item.id,focus:nil,seed:seed)
+            guard child.key != owner, library.history(child.key) == nil else {
+                throw ReviewError.invalid("That subsystem already exists. Choose a new name.")
+            }
+            child.designLink?.purpose=job.task
+            child.saveDraft(job.task,in:"design")
+            children.append(child)
+            jobs.append(.init(id:child.key,request:job,seed:seed.option))
+        }
+        // Prepare every draft before starting any provider. Leave recoverable
+        // drafts on a disk error, without issuing any of the requests.
+        do {
+            for child in children { try library.save(child,activate:false) }
+        } catch { refreshLibrary(); throw error }
+        refreshLibrary()
+        let batch=SubsystemWork(owner:owner,item:context.item,revision:context.revision,
+                               title:AssemblyPlan.title(for:history.displayName,existing:existing),jobs:jobs)
+        subsystemWork[owner]=batch
+        history.messages.append(.init(role:"assistant",
+            text:"**Working on separate copies**\n\n" + jobs.map { "**" + $0.request.name + "** — " + $0.request.task }.joined(separator:"\n\n") +
+                "\n\nI’ll check the new versions together against this assembly. The original stays unchanged.",
+            cadRun:context.item.id,topic:"design",progressUpdate:true))
+        guard persist() else {
+            subsystemWork.removeValue(forKey:owner)
+            throw ReviewError.invalid("The drafts were saved, but the main chat could not be updated. No requests started.")
+        }
+        for child in children {
+            let worker=CADChatState(parking:self)
+            worker.session=Session(child)
+            worker.planAccount=planAccount
+            worker.session.subsystemBatch=batch.id
+            background[child.key]=worker
+            updates[child.key]=ProjectUpdate(status:.working,topic:"design",error:nil)
+            worker.send(provider:provider,model:model,viewing:child.viewedRun)
+            if !worker.running {
+                worker.error=worker.error ?? "The request didn’t start. Check the chat connection and resend your draft."
+                worker.completeSubsystem(batch.id)
+                worker.finishBackground(saved:worker.persist())
+            }
+        }
+    }
+
+    private func completeSubsystem(_ batchID:UUID) {
+        let host = foreground ?? self
+        guard let parent=history.designLink?.parent, var batch=host.subsystemWork[parent], batch.id==batchID,
+              let index=batch.jobs.firstIndex(where:{$0.id==history.key}) else {return}
+        let job=batch.jobs[index]
+        if receivedDone, !stopRequested, error == nil,
+           let option=SubsystemWork.changed(history,seed:job.seed) {
+            do {
+                // Persist the exact version the reviewer will see on returning.
+                history.viewedRun=option.id
+                let goals=AssemblyGoals(goal:job.request.task,interfaces:[],targets:[],clearances:[])
+                try submitSubsystem(owner:history.key,run:option.id,goals:goals)
+                batch.jobs[index].version=AssemblyVersion(project:history.project,branch:history.key.branch,
+                    run:option.id,revision:option.revision,label:option.label)
+            } catch { batch.jobs[index].issue="Couldn’t submit" }
+        } else {
+            batch.jobs[index].issue=stopRequested ? "Stopped" :
+                history.options.count > 1 ? "Choose a version" : "Needs a preview"
+        }
+        host.subsystemWork[parent]=batch
+        guard batch.finished else {return}
+        guard let plan=batch.plan else {
+            let missing=batch.jobs.filter{$0.issue != nil}.map{$0.request.name}.joined(separator:", ")
+            host.finishAssemblyWork(batch,report:nil,notice:"Fit check paused. Open " + missing +
+                ", finish the change and submit one version. Then choose versions in the main design.")
+            return
+        }
+        Task { @MainActor in
+            do { host.finishAssemblyWork(batch,report:try await plan.check(),notice:nil) }
+            catch { host.finishAssemblyWork(batch,report:nil,notice:"Couldn’t run the combined check. " + error.localizedDescription) }
+        }
+    }
+
+    private func finishAssemblyWork(_ input:SubsystemWork, report:AssemblyReport?, notice:String?) {
+        let owner=input.owner
+        guard subsystemWork[owner]?.id == input.id else {return}
+        var batch=input
+        batch.report=report
+        batch.notice=notice
+        let text=notice ?? report.flatMap { result in batch.plan?.message(result) } ?? "Check the submitted versions."
+        let message=CADChatMessage(role:"assistant",text:text,cadRun:batch.item.id,topic:"design",progressUpdate:true)
+        // The user may have moved to a third chat while geometry was checked.
+        let receiver = history.key == owner && !noSelection ? self : background[owner]
+        if let receiver {
+            receiver.history.messages.append(message)
+            if !receiver.persist() { batch.notice="Couldn’t save the assembly report. Recheck the selected versions." }
+        } else if var saved=library.history(owner) {
+            saved.messages.append(message)
+            do {
+                try library.save(saved,activate:false)
+                if let i=projects.firstIndex(where:{$0.id==owner}) { projects[i]=CADChatProject(saved) }
+                updates[owner]=ProjectUpdate(status:report?.status=="checked" ? .ready : .attention,topic:"design",error:nil)
+            } catch { batch.notice="Couldn’t save the report. Recheck the selected versions." }
+        }
+        subsystemWork[owner]=batch
     }
 }

@@ -438,6 +438,12 @@ struct WorkspaceRail: View {
             .onChange(of:working ? nodes.map(\.id) : [],initial:true) { _,ids in
                 jobOrder=Dictionary(uniqueKeysWithValues:ids.enumerated().map { ($1,$0) })
             }
+            .onChange(of:chat.subsystemWork[chat.history.key]?.id) { _,batch in
+                if batch != nil {
+                    expanded=true
+                    revealed.insert(LibraryEntry.design(chat.history.key))
+                }
+            }
             .onChange(of:snapshot.active,initial:true) { _,id in
                 guard let item=nodes.first(where:{$0.id == id}) else {return}
                 naming=nil

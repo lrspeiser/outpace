@@ -57,6 +57,9 @@ def test_subsystem_merge_protects_parent_and_blocks_bad_picks(monkeypatch, tmp_p
     check = asyncio.run(compose(choose(test, head)))
     assert check["status"] == "checked", check
     assert "sampled poses" in check["summary"]
+    assert "mm gap" in check["summary"]
+    assert any("arm × head" in detail for detail in check["details"])
+    assert not check["clearances"]
     final = check["seed"]
     option = final["option"]
     pin = DesignPin(
@@ -111,3 +114,28 @@ def test_missing_joint_solution_cannot_pass_as_static(monkeypatch, tmp_path):
     monkeypatch.setattr(assembly_motion_worker, "reopen", lambda root, plan: ({}, {}))
     with pytest.raises(ValueError, match="Missing joint solution"):
         assembly_motion_worker.check(tmp_path)
+
+
+def test_inter_part_observations_never_replace_requirements():
+    from mccad.subsystem_gaps import describe_interfaces, edited_solids, include_interfaces
+
+    before = {"model": fixture()["graph"], "placements": {}}
+    before["model"]["features"]["guard"] = {
+        "op": "fuse",
+        "left": "arm_stock",
+        "right": "stop_stock",
+    }
+    before["model"]["parts"]["arm"]["body"] = "guard"
+    before["placements"] = dict.fromkeys(before["model"]["occurrences"], 0)
+    new = deepcopy(before)
+    new["model"]["features"]["arm_stock"]["size"][0] += 1
+    new["placements"]["base"] = 1
+    assert edited_solids(before, new) == ["arm", "base"]
+    rules = [{"first": "arm", "second": "head", "minimum_mm": 1.5}]
+    extra, limited = include_interfaces(rules, [["arm", "base"], ["head"]])
+    assert not limited and extra == [{"first": "base", "second": "head", "minimum_mm": 0}]
+    assert len(include_interfaces(rules, [["head"], [str(i) for i in range(130)]])[0]) == 127
+    report = {"summary": "Static", "details": []}
+    describe_interfaces(report, [dict(extra[0], at="at rest", distance_mm=0)], True)
+    assert "Contact" in report["summary"] and "partial" in report["summary"]
+    assert "passed" not in report["summary"]

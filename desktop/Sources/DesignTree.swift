@@ -98,7 +98,7 @@ struct NewDesignThread: View {
             Picker("Design thread",selection:$kind) {
                 ForEach(DesignLink.Kind.allCases,id:\.self) { k in Text(k.label).tag(k) }
             }.pickerStyle(.segmented).labelsHidden()
-                .onChange(of:kind) { _, k in copyCAD = canCopy && (k != .subsystem || selection != nil) }
+                .onChange(of:kind) { _, _ in copyCAD = canCopy }
             TextField(defaultTitle.isEmpty ? "Subsystem name" : defaultTitle,text:$title)
                 .textFieldStyle(.roundedBorder).focused($typing)
                 .accessibilityIdentifier("thread-name")
@@ -131,7 +131,7 @@ struct NewDesignThread: View {
             .onChange(of:groups) { _,_ in report = nil; picks.removeAll() }
             .onAppear {
                 typing = true
-                copyCAD = canCopy && (selection != nil || kind != .subsystem)
+                copyCAD = canCopy
             }
     }
 

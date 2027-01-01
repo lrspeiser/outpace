@@ -2231,13 +2231,21 @@ struct ReviewWindow: View {
             return projects.first { $0.id == link.parent }
         }
         let titles = Set(chat.projects.filter { $0.link?.parent == owner }.map(\.title))
-        let continuing = groups.count == 1
-        guard groups.count >= 2 || continuing || back != nil ||
-                (!state.contents.canGroup && !chat.history.remainingIdeas(titles).isEmpty)
-        else { return nil }
+        let canSplit = link == nil && !item.isExample && !item.iteration && !item.sample &&
+            item.projectID == owner.project && item.branch == owner.branch && state.contents.product.count > 1
+        guard canSplit || !groups.isEmpty || back != nil || !chat.history.remainingIdeas(titles).isEmpty else {return nil}
+        let candidates = chat.history.remainingIdeas(titles).map(\.name) +
+            (state.contents.canGroup ? state.contents.groups.filter{$0.key != "Ungrouped parts"}.map(\.title) : [])
+        var used=Set(titles.map{$0.lowercased()})
+        let suggestions=candidates.filter { used.insert($0.lowercased()).inserted }
         return AssemblyChatContext(item:item,revision:revision,owner:owner,groups:groups,
             existingTitles:titles,focus:productSelection,canReturn:back != nil,parts:state.model?.names ?? [],
-            returnToParent:{
+            canSplit:canSplit,suggestions:suggestions,isCurrent:{
+                chat.history.key == owner && canChangeDesign && canSwitchVersion && state.active?.id == item.id
+                    && !syncingProject && !githubProjects.saving
+            },openChild:{ key in
+                if let project=projects.first(where:{$0.id==key}) { select(project) }
+            },returnToParent:{
                 guard let back else { return }
                 select(back)
                 if chat.history.key == back.id { workspace.navigate(.design) }

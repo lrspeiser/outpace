@@ -91,6 +91,10 @@ struct AssemblyChatContext {
     let focus: String?
     let canReturn: Bool
     let parts: [String]
+    let canSplit: Bool
+    let suggestions: [String]
+    let isCurrent: () -> Bool
+    let openChild: (CADProjectKey) -> Void
     let returnToParent: () -> Void
     let openApproved: (String) throws -> Void
     let create: (DesignLink.Kind,String,String?,DesignSeed) throws -> Void
@@ -100,6 +104,11 @@ struct AssemblyChatContext {
 /// become transcript entries. Selecting a version never applies it.
 struct AssemblyChat: View {
     let context: AssemblyChatContext
+    let provider: CADChatProvider
+    let model: String
+    let connected: Bool
+    @State private var splitSheet=false
+    @State private var manual=false
     @ObservedObject var chat: CADChatState
     @State private var picks = [CADProjectKey:AssemblyVersion]()
     @State private var report: AssemblyReport?
@@ -189,7 +198,7 @@ struct AssemblyChat: View {
             if !collapsed {
                 if details, let report {
                     ScrollView {
-                        ReviewHint("Review each conflict before combining versions. Return to versions to change a selection.")
+                        ReviewHint(report.status == "checked" ? "Review what was checked before accepting changes." : "Review each conflict before combining versions. Return to versions to change a selection.")
                         Text(report.details.joined(separator:"\n") + "\n\n" + AssemblyRecord.scope)
                             .font(.callout).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
                     }.frame(height:148)
@@ -208,6 +217,9 @@ struct AssemblyChat: View {
                 }
                 HStack {
                     Button("Subsystem",systemImage:"plus",action:beginAdding).buttonStyle(.borderless)
+                    if context.canSplit {
+                        Button("Parallel…") {splitSheet=true}.buttonStyle(.borderless).disabled(!connected)
+                    }
                     Spacer()
                     if pending == nil, let candidate = plan.candidate(report) {
                         Button("Open review candidate") {
@@ -256,25 +268,102 @@ struct AssemblyChat: View {
         }.font(.callout)
     }
 
+    private var work: SubsystemWork? {
+        guard let batch=chat.subsystemWork[context.owner],batch.item.id==context.item.id else {return nil}
+        return batch
+    }
+
+    private func submissionChanged(_ job:SubsystemWork.Job) -> Bool {
+        guard let group=context.groups.first(where:{$0.id == job.id}) else {return false}
+        return group.versions.count == 1 && job.version?.run != group.versions[0].run
+    }
+
+    private func progressCard(_ batch:SubsystemWork) -> some View {
+        VStack(alignment:.leading,spacing:7) {
+            HStack {
+                Text("Subsystems").font(.headline)
+                Spacer()
+                if !batch.busy {
+                    Button("Choose versions") {
+                        reset()
+                        // Preselect this set only, never an unrelated submission.
+                        picks.removeAll()
+                        for group in context.groups where batch.jobs.contains(where:{$0.id == group.id}) {
+                            if group.versions.count == 1 { picks[group.id] = group.versions[0] }
+                        }
+                        manual=true
+                    }.buttonStyle(.borderless)
+                }
+            }
+            ForEach(batch.jobs) { job in
+                Button { context.openChild(job.id) } label: {
+                    HStack {
+                        Text(job.request.name).lineLimit(1)
+                        Spacer()
+                        let updated = batch.finished && submissionChanged(job)
+                        Text(updated ? "New submission" : job.issue ?? (job.version == nil ? "Working…" : "Submitted"))
+                            .foregroundStyle(updated || job.issue == nil ? OutpacePalette.teal : .orange)
+                        Image(systemName:"chevron.right").foregroundStyle(.secondary)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityIdentifier("open-subsystem/"+job.id.project)
+            }
+            if !batch.finished {
+                Text("I’ll check the versions together when all previews are ready.").foregroundStyle(.secondary)
+            } else if batch.jobs.contains(where:submissionChanged) {
+                Text("A submission changed. Choose versions to check the new combination.").foregroundStyle(.secondary)
+            } else if let notice=batch.notice {
+                Text(notice).foregroundStyle(.orange)
+            } else if let report=batch.report, let plan=batch.plan {
+                if !batch.matches(chat.projects) {
+                    Text("A version changed. Choose versions to run a fresh check.").foregroundStyle(.orange)
+                } else if let seed=plan.candidate(report) {
+                    Text(report.summary).foregroundStyle(OutpacePalette.teal)
+                    Text(AssemblyRecord.scope).foregroundStyle(.secondary)
+                    Button("Open review candidate") {
+                        do { try context.create(.final,plan.title,nil,seed) }
+                        catch { problem=error.localizedDescription }
+                    }.buttonStyle(.borderedProminent).accessibilityIdentifier("chat-open-final")
+                } else {
+                    Text(report.summary).foregroundStyle(.orange)
+                    if let reason=report.details.first { Text(reason).textSelection(.enabled).lineLimit(3) }
+                    Text("Open a chat above to revise its part. Submit the new version, then choose versions to check again.")
+                        .foregroundStyle(.secondary)
+                }
+            } else { progress("Checking fit and motion…") }
+        }.font(.callout).fixedSize(horizontal:false,vertical:true)
+    }
+
     var body: some View {
         VStack(alignment:.leading,spacing:8) {
-            if context.canReturn {
-                DraftSubmission(chat:chat,context:context)
+            if let work, !manual {
+                progressCard(work)
+            } else {
+                if context.canReturn { DraftSubmission(chat:chat,context:context) }
+                if adding { addForm }
+                else if canPick { picker }
+                else if context.canReturn { guide }
+                else if inviting || context.canSplit {
+                    HStack {
+                        Button("Add subsystem",systemImage:"plus",action:beginAdding)
+                            .accessibilityIdentifier("develop-subsystem")
+                        Spacer()
+                        if context.canSplit {
+                            Button("Work in parallel…",systemImage:"square.stack.3d.up") {splitSheet=true}
+                                .buttonStyle(.borderedProminent).disabled(!connected)
+                                .accessibilityIdentifier("parallel-subsystems")
+                        }
+                    }
+                } else { guide }
             }
-            if adding { addForm }
-            else if canPick { picker }
-            else if inviting {
-                Button("Develop a subsystem copy",systemImage:"plus",action:beginAdding)
-                    .accessibilityIdentifier("develop-subsystem")
-            }
-            else { guide }
-            if let problem {
-                Text(problem).foregroundStyle(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true)
-            }
+            if let problem { Text(problem).foregroundStyle(.orange).textSelection(.enabled).fixedSize(horizontal:false,vertical:true) }
         }.padding(.horizontal,14).padding(.vertical,10)
             .background(OutpacePalette.teal.opacity(0.045))
             .overlay(alignment:.top) { Divider() }
             .disabled(busy)
+            .sheet(isPresented:$splitSheet) {
+                SubsystemWorkSheet(context:context,chat:chat,provider:provider,model:model)
+            }
+            .onChange(of:work?.id) { _,_ in manual=false }
             .onChange(of:context.groups) { _,_ in reset(); picks.removeAll() }
             .task(id:context.owner) {
                 guard canPick else { return }

@@ -145,7 +145,22 @@ def project_chat_preview(request: ChatPreview) -> dict[str, object]:
         *(chat.get("options") or []),
         *(row.get("iteration") for row in chat.get("messages", [])),
     ]
-    if not any(isinstance(item, dict) and item.get("id") == request.run for item in versions):
+    # Replacing the option list keeps past previews in the transcript. Resolve
+    # those same entries as the stage bar, never a user-supplied run reference.
+    in_history = any(
+        row.get("role") == "assistant"
+        and row.get("cadRun") == request.run
+        and not any(row.get(k) is not None for k in (
+            "visual", "work", "research", "resultTitle", "postTurn", "suggestedMachines",
+            "decision", "guidePosition", "makePlan", "comparison", "diagram", "quickModel",
+            "intake", "manufacturing", "exampleFolder", "iteration",
+        ))
+        and not any(row.get(k) for k in (
+            "progressUpdate", "guideReady", "materialReview", "equipmentSaved",
+        ))
+        for row in chat.get("messages", [])
+    )
+    if not in_history and not any(isinstance(item, dict) and item.get("id") == request.run for item in versions):
         # Agent responses can attach a signed CAD result directly to the thread.
         # Only a visible event in this project qualifies. The manifest and project
         # ownership are verified below, including after transfer to a second Mac.

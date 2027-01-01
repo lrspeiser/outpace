@@ -146,6 +146,18 @@ def test_visible_iteration_preserves_signed_checks_and_editable_candidate(monkey
     assert selected["source"]["graph"]["occurrences"]["carriage"]["origin"][0] == 12
     with pytest.raises(ValueError, match="belong"):
         project_chat_preview(ref.model_copy(update={"project": "another"}))
+    prior = ref.model_copy(update={"run": final["id"]})
+    archived = {"role": "assistant", "text": "Saved preview", "cadRun": prior.run}
+    for fields in ({"role": "user"}, {"visual": "sketch"}, {"progressUpdate": True}, {"suggestedMachines": []}):
+        save(conversation_folder() / context.project, "main.json",
+             {"project": context.project, "messages": [archived | fields]})
+        with pytest.raises(ValueError, match="attached"):
+            project_chat_preview(prior)
+    for project in (context.project, "another"):
+        save(conversation_folder() / project, "main.json", {"project": project, "messages": [archived]})
+    assert project_chat_preview(prior) == selected
+    with pytest.raises(ValueError, match="belong"):
+        project_chat_preview(prior.model_copy(update={"project": "another"}))
     for checkpoint in (first, second):
         manifest = json.loads(
             (Path(tmp_path) / "v2" / checkpoint["id"] / "manifest.json").read_text()

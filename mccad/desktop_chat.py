@@ -86,6 +86,8 @@ class Prompt(Strict):
     history: list[Message] = Field(default_factory=list, max_length=8)
     brief: str = Field(default="", max_length=3000)
     candidate: Candidate | None = None
+    print_only: bool = False
+    prefer_preform: bool = False
     workflow_review: bool = False
     agent_mode: bool = False
     live_input: bool = False
@@ -533,7 +535,42 @@ def guide_turn(request: Prompt) -> Prompt:
 
 async def run(request: Prompt | EditPreview, executable: str | None):
     if isinstance(request, Prompt):
-        from . import team_constraints, team_review
+        from . import preform, team_constraints, team_review
+
+        target = preform.intent(request.text, request.prefer_preform)
+        if request.print_only or (
+            target is not None
+            and not (
+                request.workflow_review
+                or request.context.placement
+                or request.context.sketch
+                or request.answer_question
+                or request.context.source_review
+            )
+        ):
+            if target is None:
+                raise ValueError("Use a direct Formlabs print request.")
+
+            # The Mac and MCP take this same local path. Never invoke a provider or a
+            # physical print operation, even when discovery or verification fails.
+            def progress(text):
+                emit("status", text=text)
+                emit("agent_update", text=text)
+
+            try:
+                receipt = await asyncio.to_thread(
+                    preform.prepare, request.context, target, progress
+                )
+            except preform.PreparationError as exc:
+                emit("delta", text=f"{exc} Nothing was sent.")
+            except (ValueError, KeyError, TypeError, OSError, httpx.HTTPError):
+                emit(
+                    "delta",
+                    text="Couldn’t verify the selected model with PreForm. Check the CAD and printer connection, then retry. Nothing was sent.",
+                )
+            else:
+                emit("manufacturing_files", receipt=receipt)
+            return
 
         review = team_constraints.parse(request.text)
         if review:

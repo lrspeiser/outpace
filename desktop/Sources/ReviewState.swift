@@ -1173,7 +1173,7 @@ extension ReviewState {
         }
         for (file, command) in pending.sorted(by: { $0.1.created < $1.1.created }).prefix(24) {
             if command.action == .library && library == nil { continue }
-            let select = (command.action == .workflow && command.concept != nil) || command.action == .make_guide || command.action == .cad_version
+            let select = (command.action == .workflow && command.concept != nil) || command.action == .make_guide || command.action == .cad_version || command.action == .print_chat
             if (command.action == .design_preview || command.action == .production || select) && preview == nil { continue }
             var receipt: JSONObject = ["id": command.id, "action": command.action.rawValue, "status": "applied"]
             do {
@@ -1246,7 +1246,7 @@ extension ReviewState {
             return item
         }
         switch command.action {
-        case .cad_version, .make_guide, .design_preview, .production: throw ReviewError.invalid("Design preview is unavailable.")
+        case .print_chat, .cad_version, .make_guide, .design_preview, .production: throw ReviewError.invalid("Design preview is unavailable.")
         case .library: throw ReviewError.invalid("Projects is unavailable.")
         case .workflow:
             throw ReviewError.invalid("Open a project before choosing a panel.")

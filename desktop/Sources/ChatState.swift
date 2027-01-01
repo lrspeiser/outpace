@@ -1385,10 +1385,14 @@ final class CADChatState: ObservableObject {
         }
     }
 
+    func requestPrint(_ text:String, run:String, provider:CADChatProvider, model:String) {
+        send(text, provider:provider, model:model, clearDraft:false, viewing:run, printOnly:true)
+    }
+
     private func send(_ message: String, provider: CADChatProvider, model: String, clearDraft: Bool,
                       viewing: String? = nil, selected: String? = nil, edge: CADTopologyReference? = nil,
                       answering: Bool = false, sourceReview:Bool = false, cadSource:String? = nil, newSketch: String? = nil, pinSketch: Bool = false, goalTask: GoalTask? = nil,
-                      advance: IntakeTask? = nil, review: WorkflowDocument? = nil, queuedTopic: String? = nil, queuedQuality: String? = nil) {
+                      advance: IntakeTask? = nil, review: WorkflowDocument? = nil, queuedTopic: String? = nil, queuedQuality: String? = nil, printOnly:Bool = false) {
         let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !running, !text.isEmpty, CADChatProvider.available.contains(provider) else { return }
         if provider == .chatgpt {
@@ -1459,6 +1463,10 @@ final class CADChatState: ObservableObject {
         let quality = queuedQuality.flatMap(ChatQuality.init(rawValue:)) ?? ChatQuality.current
         var packet: JSONObject = ["action": "prompt", "turn": turn, "text": text, "context": context,
                                    "provider": provider.rawValue, "history": recent]
+        if printOnly { packet["print_only"] = true }
+        if UserDefaults.standard.string(forKey:PrinterApp.preference) == PrinterApp.preform.rawValue {
+            packet["prefer_preform"] = true
+        }
         if let cadSource,sourceReview {
             // Route to the approved copy without putting internal IDs in the user's message.
             packet["text"] = "Inspect the connected STEP with source ID \(cadSource). Import it and describe the parts. " + text
@@ -1502,7 +1510,8 @@ final class CADChatState: ObservableObject {
         // A single owner for the preliminary reply. Only this tiny packet goes to Luna.
         let subject = packet.removeValue(forKey: "quick_subject") as? String
         guard launch(packet, stoppable: true, initialStatus: "Starting " + provider.title) else { return }
-        if let subject, text.count <= 700 {
+        let printing = text.range(of:#"(?i)\bprint\b"#,options:.regularExpression) != nil
+        if let subject, text.count <= 700, !printing, !printOnly {
             requestSuggestion(["turn":turn, "text":text, "quick_subject":subject,
                                "selection":context["selection"] as? String ?? "",
                                "brief":String((packet["brief"] as? String ?? "").unicodeScalars.prefix(280))])

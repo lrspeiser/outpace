@@ -24,6 +24,9 @@ struct ManufacturingReceipt: Codable, Equatable {
         let grams: Double
     }
     var plate: Plate?
+    var needsAttention: Bool?
+    var isForm: Bool { process == "preform" && files.count == 1 && files.first?.ext == "form" }
+    var formAction: String { needsAttention == false ? "Review in PreForm" : "Fix in PreForm" }
     // Immutable UI context for a completed export. Older receipts can still
     // reopen by run, part and process alone. Never use these values to export.
     struct Setup: Codable, Equatable {
@@ -41,6 +44,7 @@ struct ManufacturingReceipt: Codable, Equatable {
         files.filter { $0.ext != "zip" }.map { $0.ext.uppercased() }.joined(separator:" · ")
     }
     var summary: String {
+        if isForm { return label + "\n" + warning + " Nothing sent." }
         let action = plate == nil ? ManufacturingChooser.title(process) : "Sliced plate"
         return [label, action, formats].filter{!$0.isEmpty}.joined(separator:" · ")
     }
@@ -64,7 +68,7 @@ struct ManufacturingReceipt: Codable, Equatable {
         let url = base.appendingPathComponent(folder).appendingPathComponent(file.filename)
         guard folder.range(of:#"^[0-9a-f]{32}$"#,options:.regularExpression) != nil,
               file.filename.range(of:#"^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,185}$"#,options:.regularExpression) != nil,
-              ["3mf","stl","step","pdf","dxf","svg","csv","zip"].contains(file.ext),
+              (isForm || ["3mf","stl","step","pdf","dxf","svg","csv","zip"].contains(file.ext)),
               url.resolvingSymlinksInPath().path == url.path,
               let data = try? Data(contentsOf:url,options:.mappedIfSafe), data.count == file.bytes,
               SHA256.hash(data:data).map({ String(format:"%02x",$0) }).joined() == file.sha256 else {
@@ -74,10 +78,11 @@ struct ManufacturingReceipt: Codable, Equatable {
     }
 
     var printFile: File? {
-        process == "print" ? files.first { $0.ext == "3mf" } : nil
+        isForm ? files.first : process == "print" ? files.first { $0.ext == "3mf" } : nil
     }
     var primary: File? { printFile ?? files.first { ["dxf","step","csv"].contains($0.ext) } ?? files.first }
     var chatLabel: String {
+        if isForm { return summary }
         guard let file = primary else { return label }
         let detail = plate != nil ? "Editable 3MF" : printFile == nil ? ManufacturingChooser.title(process) : "Unsliced 3MF"
         return file.filename + "\n" + label + " · " + detail
@@ -86,7 +91,8 @@ struct ManufacturingReceipt: Codable, Equatable {
     enum Action { case save, studio, preform, show, openWith }
 
     @MainActor var printerApp: PrinterApp? {
-        printFile == nil ? nil : PrinterApp.preferred(sliced:plate != nil)
+        if isForm { return PrinterApp.preform.url == nil ? nil : .preform }
+        return printFile == nil ? nil : PrinterApp.preferred(sliced:plate != nil)
     }
 
     @MainActor static func studioURL() throws -> URL {
@@ -103,11 +109,24 @@ struct ManufacturingReceipt: Codable, Equatable {
         switch action {
         case .show: NSWorkspace.shared.activateFileViewerSelecting([url])
         case .studio:
-            guard file == printFile else { throw ReviewError.invalid("Choose a 3MF print file.") }
+            guard !isForm, file == printFile else { throw ReviewError.invalid("Choose a 3MF print file.") }
             try await Self.openStudio(url)
         case .preform:
             guard file == printFile, plate == nil else { throw ReviewError.invalid("Use an unsliced 3MF for PreForm.") }
-            try await PrinterApp.preform.open(url)
+            if isForm {
+                let staged = try await Task.detached {
+                    let bytes = try Data(contentsOf:url)
+                    guard SHA256.hash(data:bytes).map({String(format:"%02x",$0)}).joined() == file.sha256 else {
+                        throw ReviewError.invalid("The print file changed. Prepare it again.")
+                    }
+                    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Outpace-"+UUID().uuidString)
+                    try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+                    let copy = folder.appendingPathComponent(file.filename)
+                    try bytes.write(to:copy,options:.atomic)
+                    return copy
+                }.value
+                try await PrinterApp.preform.open(staged)
+            } else { try await PrinterApp.preform.open(url) }
         case .openWith:
             let panel = NSOpenPanel()
             panel.allowedContentTypes = [.applicationBundle]
@@ -144,7 +163,8 @@ struct ManufacturingFiles: View {
     let receipt: ManufacturingReceipt
     @AppStorage(PrinterApp.preference) private var preferredPrinter = ""
     private var targetApp: PrinterApp? {
-        PrinterApp.destination(preference:preferredPrinter,available:PrinterApp.allCases.filter{$0.url != nil},sliced:receipt.plate != nil)
+        if receipt.isForm { return receipt.printerApp }
+        return PrinterApp.destination(preference:preferredPrinter,available:PrinterApp.allCases.filter{$0.url != nil},sliced:receipt.plate != nil)
     }
     @State private var error: String?
     @State private var saved: URL?
@@ -163,7 +183,7 @@ struct ManufacturingFiles: View {
 
     @ViewBuilder private func printActions(_ file:ManufacturingReceipt.File) -> some View {
         if let app=targetApp {
-            Button("Open in "+app.name) { use(file,action:app == .preform ? .preform : .studio) }.buttonStyle(.borderedProminent)
+            Button(receipt.isForm ? receipt.formAction : "Open in "+app.name) { use(file,action:app == .preform ? .preform : .studio) }.buttonStyle(.borderedProminent)
             Button("Save 3MF…") { use(file,action:.save) }
         } else {
             Button("Save 3MF…") { use(file,action:.save) }.buttonStyle(.borderedProminent)
@@ -177,7 +197,7 @@ struct ManufacturingFiles: View {
             if let printFile = receipt.printFile {
                 Text(printFile.filename).font(.callout).textSelection(.enabled)
                 if targetApp == nil {
-                    Text(receipt.plate != nil ? "Install Bambu Studio to review this plate." : "Choose a printer app in Settings → Equipment or save the 3MF.").font(.caption)
+                    Text(receipt.isForm ? "Install PreForm to review this project." : receipt.plate != nil ? "Install Bambu Studio to review this plate." : "Choose a printer app in Settings → Equipment or save the 3MF.").font(.caption)
                         .fixedSize(horizontal:false,vertical:true)
                 }
                 ViewThatFits(in:.horizontal) {

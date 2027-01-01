@@ -449,7 +449,7 @@ final class TranscriptScroll: NSScrollView {
                 switch button.identifier?.rawValue {
                 case _ where row.button != nil: width = min(size.width-35, max(120,button.intrinsicContentSize.width+10))
                 case "chat-expand-reply": width = 122
-                case "chat-open-preform": width = row.returnToMake ? 74 : 144
+                case "chat-open-preform": width = row.export?.isForm == true ? 144 : row.returnToMake ? 74 : 144
                 case "chat-open-bambu":
                     if row.returnToMake {
                         button.title = narrow ? "Studio" : "Bambu Studio"
@@ -605,6 +605,12 @@ final class TranscriptScroll: NSScrollView {
                 panel.identifier = NSUserInterfaceItemIdentifier(visual.identifier)
                 panels[i] = panel
                 addSubview(panel)
+            } else if let receipt = row.export, receipt.isForm {
+                let bar = NSMutableParagraphStyle()
+                bar.minimumLineHeight = 34
+                storage.append(NSAttributedString(string:"\n",attributes:[.paragraphStyle:bar]))
+                addRowControl(i,"Save .form…","chat-save-export")
+                if receipt.printerApp != nil { addRowControl(i,receipt.formAction,"chat-open-preform") }
             } else if row.fileLibrary, let receipt = row.export, let primary = receipt.primary {
                 let bar = NSMutableParagraphStyle()
                 bar.minimumLineHeight = 34

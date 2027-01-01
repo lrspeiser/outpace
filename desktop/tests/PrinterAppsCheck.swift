@@ -16,6 +16,17 @@ import Foundation
         precondition(PrinterApp.preform.guide.host=="developer.formlabs.com")
         precondition(PrinterApp.bambu.guide.host=="wiki.bambulab.com")
         precondition(PrinterApp.bambu.meshFile=="model.3mf" && PrinterApp.preform.meshFile=="model.stl")
+        let draft = ManufacturingReceipt(run:"run",revision:"rev",folder:"x",label:"Form Studio 1",
+            process:"preform",warning:"Review the supports.",part:nil,
+            files:[.init(filename:"Supported-model.form",sha256:"",bytes:3)],needsAttention:true)
+        precondition(draft.isForm && draft.primary?.ext == "form" && draft.formAction == "Fix in PreForm")
+        precondition(draft.printerApp != .bambu && draft.summary.contains("Nothing sent"))
+        var checked = draft
+        checked.needsAttention = false
+        precondition(checked.formAction == "Review in PreForm")
+        let encoded = try JSONEncoder().encode(CADChatMessage.export(checked,from:"design"))
+        let decoded = try JSONDecoder().decode(CADChatMessage.self,from:encoded)
+        precondition(decoded.postedFrom == "design" && decoded.manufacturing == checked)
         for app in both {
             if let url=app.url {
                 let info=Bundle(url:url)!

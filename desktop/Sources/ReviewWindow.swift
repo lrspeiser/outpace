@@ -1125,7 +1125,7 @@ struct ReviewWindow: View {
             } else if !shared && separate != nil && detail != nil {
                 CanvasTabs(model:nil,topic:separate,detail:detail,current:page) { workspace.canvasPage=$0 }
             }
-            if shared, page == .model, chat.topic == "design", !workspace.inspectingSTEP {
+            if shared, page == .model, !workspace.inspectingSTEP {
                 stageControls
             }
             if page == .detail, let link=workspace.result {
@@ -3246,6 +3246,21 @@ struct ReviewWindow: View {
     }
 
     private func handleDesignPreview(_ command: ViewerCommand) throws -> String {
+        if command.action == .print_chat {
+            guard let run = command.run, let text = command.print_text, text.utf8.count <= 200,
+                  command.created + 30 >= Date().timeIntervalSince1970,
+                  let item = state.active, item.id == run, command.project == item.projectID,
+                  command.project == chat.history.project, command.branch == chat.history.key.branch,
+                  item.branch == chat.history.key.branch, state.comparison == nil, state.operation == nil,
+                  !state.delta.contains(where: { $0 != 0 }), !workspace.drawingMode, !reviewingHistory,
+                  chat.draft.isEmpty, !chat.running, chat.history.queue.isEmpty else {
+                throw ReviewError.invalid("Open the matching CAD and finish any pending chat or edits first.")
+            }
+            let provider = CADChatProvider.available.contains(sketchProvider) ? sketchProvider : .codex
+            chat.requestPrint(text, run:run, provider:provider, model:provider == .codex ? sketchModel : chat.planModel)
+            guard chat.running else { throw ReviewError.invalid(chat.error ?? "Couldn’t start the print review.") }
+            return run
+        }
         if command.action == .cad_version {
             guard command.project == chat.history.project, command.branch == chat.history.key.branch,
                   let item = chatVersions.first(where:{$0.id == command.run}), canSwitchVersion else {

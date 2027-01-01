@@ -43,11 +43,17 @@ enum PrinterApp: String, CaseIterable {
         config.activates = true
         if let file {
             guard file.isFileURL, file.pathExtension.lowercased()=="3mf" ||
-                  (self == .preform && file.pathExtension.lowercased()=="stl") else {
+                  (self == .preform && ["stl","form"].contains(file.pathExtension.lowercased())) else {
                 throw ReviewError.invalid("Choose a compatible model file.")
             }
             config.createsNewApplicationInstance = true
-            _ = try await NSWorkspace.shared.open([file],withApplicationAt:app,configuration:config)
+            if self == .preform {
+                // PreForm can drop the initial open-document event during job setup.
+                config.arguments = [file.path]
+                _ = try await NSWorkspace.shared.openApplication(at:app,configuration:config)
+            } else {
+                _ = try await NSWorkspace.shared.open([file],withApplicationAt:app,configuration:config)
+            }
         } else {
             _ = try await NSWorkspace.shared.openApplication(at:app,configuration:config)
         }
@@ -67,8 +73,14 @@ enum PrinterApp: String, CaseIterable {
 struct PrinterSetup:View {
     @AppStorage(PrinterApp.preference) private var preference = ""
     @State private var installed:[PrinterApp] = []
+    @State private var server = false
     @State private var error:String?
-    private func refresh() { installed=PrinterApp.allCases.filter { $0.url != nil } }
+    private func refresh() {
+        installed=PrinterApp.allCases.filter { $0.url != nil }
+        server = [URL(fileURLWithPath:"/Applications"), FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications")].contains {
+            Bundle(url:$0.appendingPathComponent("PreFormServer.app"))?.bundleIdentifier == "com.formlabs.PreFormServer"
+        }
+    }
     private func row(_ app:PrinterApp) -> some View {
         HStack {
             VStack(alignment:.leading,spacing:4) {
@@ -93,6 +105,16 @@ struct PrinterSetup:View {
             Text("Open your model in a printer app. Choose the printer there, check the material and supports, then send the job yourself.")
                 .fixedSize(horizontal:false,vertical:true)
             ForEach(PrinterApp.allCases,id:\.rawValue) { app in row(app) }
+            if installed.contains(.preform) {
+                if server {
+                    Text("In chat, say “Print it on my Formlabs.” Outpace checks the connected printer’s resin and prepares supports. Review and send in PreForm.")
+                        .font(.callout).fixedSize(horizontal:false,vertical:true)
+                } else {
+                    Link("Get PreForm Server for automatic supports",destination:URL(string:"https://developer.formlabs.com/guides/headless-preform-server/")!)
+                    Text("Place PreFormServer.app in Applications, then ask chat to print on your Formlabs.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Picker("Open models in",selection:$preference) {
                 Text("Automatic").tag("")
                 ForEach(PrinterApp.allCases,id:\.rawValue) { app in Text(app.name).tag(app.rawValue) }

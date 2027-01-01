@@ -488,7 +488,27 @@ struct ReviewWindow: View {
         return [run ?? "", guide?.id ?? ""]
     }
 
-    private var reviewContent: some View {
+    private func followChatPreview() {
+        guard let view = chat.presentation, state.followAgent, chatWorkspace, workspace.panel != .files else { return }
+        // Reading a sibling chat during a build must not strand the viewport
+        // on a temporary checkpoint. Keep the selected thread and its draft.
+        let finishPreview = view.completes(chat.history, over:state.active) && !reviewingHistory &&
+            workspace.visibleResult == nil && !workspace.drawingMode && !workspace.inspectingSTEP &&
+            !workspace.visibleIllustration && state.comparison == nil && state.operation == nil &&
+            !state.delta.contains(where: { $0 != 0 })
+        if chat.turnTopic == chat.topic || finishPreview {
+            comparing = false
+            showSituation = false
+            reviewingHistory = false
+            state.openRun(view.id, iteration: view.iteration)
+            if (workspace.panel == .options || workspace.panel == .environment) &&
+               chat.history.mode == .guided && chat.draft.isEmpty && chat.turnTopic == chat.topic {
+                workspace.navigate(state.active?.isFlowLayout == true ? .options : .design)
+            }
+        }
+    }
+
+    private var syncedReview: some View {
         reviewLayout
         .task(id: (state.active?.id ?? "") + chat.engineeringRefresh) {
             await engineering.load(state.active?.sample == false ? state.active?.id : nil)
@@ -522,6 +542,13 @@ struct ReviewWindow: View {
             nextSharedCheck = .distantPast
         }
         .onChange(of: chat.history.revision) { _,_ in nextSharedCheck = .distantPast }
+        .onChange(of: chat.history.awaitingSharedCAD(in: chat.topic)) { _, run in
+            if run != nil { nextSharedCheck = .distantPast }
+        }
+    }
+
+    private var reviewContent: some View {
+        syncedReview
         .onChange(of: fileSnapshot, initial: true) { _, snapshot in
             do { try snapshot.publish() } catch { state.problem = error.localizedDescription }
         }
@@ -642,26 +669,7 @@ struct ReviewWindow: View {
         .onChange(of: workflow.document.decision) { _, decision in
             chat.syncDecision(decision)
         }
-        .onChange(of: chat.presentation?.id) { _, _ in
-            guard let view = chat.presentation, state.followAgent, chatWorkspace, workspace.panel != .files else { return }
-            // Reading a sibling chat during a build must not strand the viewport
-            // on a temporary checkpoint. Keep the selected thread and its draft.
-            let finishPreview = view.iteration == nil && chat.history.options.count == 1 &&
-                chat.history.options.first?.id == view.id && !reviewingHistory && workspace.visibleResult == nil &&
-                !workspace.drawingMode && !workspace.inspectingSTEP && !workspace.visibleIllustration &&
-                (state.active == nil || state.active?.iteration == true && state.active?.projectID == chat.history.project &&
-                    state.active?.branch == chat.history.key.branch)
-            if chat.turnTopic == chat.topic || finishPreview {
-                comparing = false
-                showSituation = false
-                reviewingHistory = false
-                state.openRun(view.id, iteration: view.iteration)
-                if (workspace.panel == .options || workspace.panel == .environment) &&
-                   chat.history.mode == .guided && chat.draft.isEmpty && chat.turnTopic == chat.topic {
-                    workspace.navigate(state.active?.isFlowLayout == true ? .options : .design)
-                }
-            }
-        }
+        .onChange(of: chat.presentation?.id) { _, _ in followChatPreview() }
         .onOpenURL { url in
             guard url.isFileURL else { return }
             routeCAD(url)
@@ -1006,7 +1014,11 @@ struct ReviewWindow: View {
                                 firstMessage:chatStart,switchClient:{connection=true},wide:wideChat,inspectSTEP:{workspace.inspectingSTEP = true},
                                 tools:chatTools,threadMenu:AnyView(threadActions),assemblyChat:assemblyChatContext,sceneControls:sceneControls,planSubsystem:planSubsystem,
                                 canvasHidden:wideChat ? nil : $chatOnly,
-                                showVersions:versionAction)
+                                showVersions:versionAction, checkCADSync: {
+                                    openSyncReview = githubProjects.reviewCopies[LibraryEntry.design(chat.history.key)] != nil
+                                    workspace.joinShared = false
+                                    workspace.showSharing = true
+                                })
                         .background(WorkspaceRail.chatBackground)
                 }
             } trailing: {

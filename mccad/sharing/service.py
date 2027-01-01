@@ -627,7 +627,7 @@ class ProjectSync:
                 if (
                     conflict.get("remote") == self.header["marker"]
                     and conflict.get("local") == expected
-                    and (self.codec is not collaboration or conflict.get("checked_chat_merge"))
+                    and (self.codec is not collaboration or conflict.get("checked_preview_links"))
                 ):
                     return {
                         "state": "conflict",
@@ -683,7 +683,7 @@ class ProjectSync:
                     "revision": rev,
                     "remote": marker,
                     "local": expected,
-                    "checked_chat_merge": True,
+                    "checked_preview_links": True,
                 },
             )
             state = "conflict"

@@ -135,6 +135,16 @@ struct CADIteration: Codable, Identifiable {
 struct CADChatPresentation: Identifiable {
     let id: String
     let iteration: CADIteration?
+    var replacingRun: String? = nil
+
+    // A sibling conversation may still be looking at the model this build started on.
+    // Leave unrelated designs, older versions and manually selected alternatives alone.
+    func completes(_ history: CADChatHistory, over active: ReviewItem?) -> Bool {
+        guard iteration == nil, history.options.count == 1, history.pendingOption(viewing:id) != nil else { return false }
+        guard let active else { return true }
+        return active.projectID == history.project && active.branch == history.key.branch &&
+            (active.iteration || active.id == replacingRun)
+    }
 }
 
 struct AssemblyCheck: Codable {
@@ -377,6 +387,15 @@ struct CADChatHistory: Codable {
         guard applied == nil else { return nil }
         if let run { return options.first { $0.id == run } }
         return options.count == 1 ? options.first : nil
+    }
+
+    // Live delivery is text-only. A message can arrive before its project snapshot.
+    // Never treat an unverified message ID as permission to load a model.
+    func awaitingSharedCAD(in topic: String) -> String? {
+        guard let reply = messages.last(where: { $0.topicID == topic && $0.isDialogue }),
+              reply.role == "assistant", reply.peerDelivery == true, let run = reply.cadRun,
+              run != viewedRun, run != applied, !options.contains(where: { $0.id == run }) else { return nil }
+        return run
     }
 
     func restoredPreview(in items: [ReviewItem]) -> ReviewItem? {
@@ -2152,10 +2171,11 @@ final class CADChatState: ObservableObject {
                     history.messages[i].cadRun = option.id
                 }
             }
+            let previous = turnRun
             turnRun = option.id
             progress.hasPreview = true
             history.options.append(option)
-            presentation = CADChatPresentation(id: option.id, iteration: nil)
+            presentation = CADChatPresentation(id: option.id, iteration: nil, replacingRun: previous)
             if history.revision == nil && history.title == nil {
                 history.title = option.design_title ?? option.label
             }

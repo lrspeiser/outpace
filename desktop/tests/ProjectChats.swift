@@ -862,6 +862,21 @@ enum ProjectChatsCheck {
         let saved = CADChatState(workspace: workspace)
         precondition(saved.history.restoredPreview(in: [preview])?.id == run)
         precondition(saved.history.pendingOption(viewing: "accepted-run") == nil)
+        var delivery = saved.history
+        delivery.messages.append(CADChatMessage(role:"assistant",text:"Ready",peerDelivery:true,cadRun:run))
+        precondition(delivery.awaitingSharedCAD(in:"design") == nil)
+        let underway = String(repeating:"7",count:32)
+        delivery.messages.append(CADChatMessage(role:"assistant",text:"Built",peerDelivery:true,cadRun:underway))
+        precondition(delivery.awaitingSharedCAD(in:"design") == underway)
+        precondition(delivery.awaitingSharedCAD(in:"assembly") == nil)
+        delivery.messages.append(CADChatMessage(role:"assistant",text:"Local reply",cadRun:run))
+        precondition(delivery.awaitingSharedCAD(in:"design") == nil)
+        let completion = CADChatPresentation(id:run,iteration:nil,replacingRun:prototype.id)
+        precondition(completion.completes(delivery,over:prototype))
+        precondition(!CADChatPresentation(id:run,iteration:nil,replacingRun:underway).completes(delivery,over:prototype))
+        delivery.branch = "different"
+        precondition(!completion.completes(delivery,over:prototype))
+        print("Live CAD notices and preview follow are scoped to the right conversation, branch and original run.")
         var other = saved.history
         other.branch = "other"
         precondition(other.restoredPreview(in: [preview]) == nil)

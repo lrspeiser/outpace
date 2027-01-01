@@ -388,6 +388,24 @@ def combine_rows(left, right, *, prefer_preview=False):
     return [next(ordered) if m.get("chatID") else m for m in left] + list(ordered)
 
 
+def completed_preview_link(first, second, row, old):
+    """A live message started on the previous option while its replacement was building."""
+    previous, run = old.get("cadRun"), row.get("cadRun")
+    if not isinstance(previous, str) or not RUN.fullmatch(previous):
+        return False
+    # Only a current, newly produced preview may supersede the previous option.
+    # Require its predecessor to be retained byte for byte by the producing side.
+    prior = second.get("runs", {}).get(previous)
+    return (
+        bool(prior)
+        and first["runs"].get(previous) == prior
+        and run not in second["runs"]
+        and any(o["id"] == previous for o in second["chat"].get("options", []))
+        and any(o["id"] == run for o in first["chat"].get("options", []))
+        and without_preview(row) == without_preview(old)
+    )
+
+
 def concurrent_chat(base, ours, theirs):
     """Merge only provable additions. Never guess about an edit, removal or competing geometry."""
     if not base:
@@ -408,6 +426,7 @@ def concurrent_chat(base, ours, theirs):
     # Check the old hash as well, so deletions and edits never look like pins.
     primary_rows = first["chat"]["messages"]
     by_id = {row["chatID"]: row for row in primary_rows if row.get("chatID")}
+    peer_rows = {m["chatID"]: m for m in second["chat"]["messages"] if m.get("chatID")}
     for ident, digest in peer["sent"].items():
         if ident not in by_id:
             if ident in base["sent"]:
@@ -422,7 +441,13 @@ def concurrent_chat(base, ours, theirs):
             or not isinstance(run, str)
             or not RUN.fullmatch(run)
             or run not in first.get("runs", {})
-            or without_preview(row) != digest
+            or (
+                without_preview(row) != digest
+                and (
+                    ident in base["sent"]
+                    or not completed_preview_link(first, second, row, peer_rows[ident])
+                )
+            )
         ):
             return None
     try:

@@ -45,6 +45,7 @@ struct CADChatPane: View {
     var planSubsystem: ((String) throws -> Void)? = nil
     var canvasHidden: Binding<Bool>? = nil
     var showVersions: (() -> Void)? = nil
+    var checkCADSync: (() -> Void)? = nil
     @State private var settings = false
     @State private var sharingTask: ChatHandoffDraft?
     @ObservedObject private var runner = HandoffRunner.shared
@@ -337,7 +338,7 @@ struct CADChatPane: View {
                 if message.role == "assistant", message.isDialogue, message.cadRun != nil,
                    row.summary == nil, row.visual == nil, row.button == nil, row.action == nil,
                    message.research == nil, showResult != nil {
-                    row.action = "Return to this CAD version"
+                    row.action = message.cadRun == waitingRun ? nil : "Return to this CAD version"
                     row.symbol = "cube"
                 }
                 if message.role == "assistant", message.isDialogue, text.count > 640,
@@ -825,6 +826,34 @@ struct CADChatPane: View {
         }
     }
 
+    private var waitingRun: String? {
+        guard let id = chat.history.awaitingSharedCAD(in: chat.topic),
+              visibleRun != id, tools?.versions.contains(where: { $0.id == id }) != true else { return nil }
+        return id
+    }
+
+    @ViewBuilder private var modelNotice: some View {
+        if waitingRun != nil, let checkCADSync {
+            HStack {
+                Image(systemName:"icloud.and.arrow.down")
+                Text("Chat arrived before the CAD." + (active.map { " Still showing " + $0.title + "." } ?? ""))
+                    .fixedSize(horizontal:false,vertical:true)
+                Spacer()
+                Button("Check sync", action:checkCADSync).accessibilityIdentifier("chat-check-cad-sync")
+            }.font(.callout).padding(10).background(OutpacePalette.teal.opacity(0.1))
+        } else if !chat.running, chat.topic == "design", tools?.versionOnly != true,
+                  let option = chat.history.pendingOption(viewing:nil),
+                  visibleRun != option.id || canvasHidden?.wrappedValue == true || cadWorkspace?.visibleIllustration == true {
+            Button {
+                canvasHidden?.wrappedValue = false
+                select(option.id,nil)
+            } label: {
+                Label("Show CAD · " + option.label,systemImage:"cube")
+            }.disabled(cadWorkspace?.drawingMode == true)
+                .accessibilityIdentifier("chat-show-latest-cad").padding(.vertical,5)
+        }
+    }
+
     private var conversation: some View {
         let rows = transcript
         let fresh=rows.filter(\.isArrival).map(\.id)
@@ -942,7 +971,8 @@ struct CADChatPane: View {
                         ChatActivityView(activity:run,live:true,stopping:chat.status == "Stopping").id(run.started)
                     } else { ChatProgress(status:chat.status ?? "Working",progress:chat.progress) }
                 }
-                if !reviewingHistory && (placementMode || chat.topic == "checks" || chat.topic == "design"),
+                if !placementMode, !reviewingHistory { modelNotice }
+                if !reviewingHistory && waitingRun == nil && (placementMode || chat.topic == "checks" || chat.topic == "design"),
                    chat.history.assemblyRecord?.review?.run != visibleRun || visibleRun == nil,
                    let option = chat.history.options.first(where: { $0.id == visibleRun }),
                    (chat.topic == "checks" || option.canApply && chat.history.applied == nil || chat.history.needsExport == true) {

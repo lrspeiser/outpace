@@ -183,7 +183,7 @@ struct InlineVisual:View {
             case .drawing(let html):
                 Button { expand(.illustration(title,drawing)) } label: {
                     HStack {
-                        Text("Interactive illustration").foregroundStyle(.secondary)
+                        Text("Illustration · separate from CAD").foregroundStyle(.secondary)
                         Spacer()
                         Label("Enlarge",systemImage:"arrow.up.left.and.arrow.down.right")
                             .foregroundStyle(OutpacePalette.teal)
@@ -209,7 +209,7 @@ struct VisualCanvas:View {
     var body:some View {
         VStack(spacing:0) {
             HStack {
-                Text("Illustration").foregroundStyle(OutpacePalette.teal)
+                Text("Illustration · separate from CAD").foregroundStyle(OutpacePalette.teal)
                 Spacer()
                 Button(action:close) { Label("Close",systemImage:"xmark") }
                     .accessibilityIdentifier("close-chat-visual")

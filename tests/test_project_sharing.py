@@ -1205,3 +1205,43 @@ def test_delayed_cad_preview_after_chat_sync(reverse):
     # A base link cannot be removed, moved or replaced.
     old = work.chat_base(doc([dict(rows[0], cadRun="d" * 32)]))
     assert work.concurrent_chat(old, peer, finished) is None
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_live_chat_on_an_older_option_then_new_preview(reverse):
+    from mccad.sharing import collaboration as work
+
+    prior, run = "c" * 32, "a" * 32
+    files = {prior: "f" * 64}
+    sent = [
+        {
+            "chatID": f"{i:032x}",
+            "role": role,
+            "text": f"step {i}",
+            "cadRun": prior,
+            "recorded_at": i,
+        }
+        for i, role in enumerate(("assistant", "user", "assistant", "assistant"))
+    ]
+
+    def doc(rows, current=prior, runs=files):
+        return {"chat": {"messages": rows, "options": [{"id": current}]}, "runs": runs}
+
+    base = work.chat_base(doc(sent[:1]))
+    pinned = [sent[0]] + [dict(row, cadRun=run) for row in sent[1:]]
+    both = {**files, run: "b" * 64}
+    peer = doc(sent[:-1] + [pinned[-1]])
+
+    def merge(finished, other=peer):
+        a, b = (finished, other) if reverse else (other, finished)
+        return work.concurrent_chat(base, a, b)
+
+    assert merge(doc(pinned, run, both)) == (reverse, pinned)
+    for key, value in (("text", "edited"), ("topic", "other"), ("recorded_at", 10)):
+        altered = [*pinned[:2], {**pinned[2], key: value}, pinned[3]]
+        assert merge(doc(altered, run, both)) is None
+    assert merge(doc([dict(pinned[0], cadRun=run), *pinned[1:]], run, both)) is None
+    assert merge(doc(pinned, run, {run: both[run]})) is None
+    assert merge(doc(pinned, run, {**both, prior: "0" * 64})) is None
+    assert merge(doc(pinned, prior, both)) is None
+    assert merge(doc(pinned, run, both), doc(sent, "d" * 32)) is None

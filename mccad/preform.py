@@ -171,10 +171,11 @@ class PrintChat(WorkflowProject):
 def viewer_print_chat(request: PrintChat) -> dict[str, object]:
     """Send a confirmed user print request such as 'Print it on my Form Studio 1' into the active Outpace chat. Requires the matching open project. Prepares a local review only. Never sends a printer job."""
     from .desktop_bridge import desktop_context
+    from .printers import bambu_intent
     from .viewer import enqueue
 
-    if not request.confirm or intent(request.text) is None:
-        raise ValueError("Confirm a direct print request naming the Formlabs printer.")
+    if not request.confirm or (intent(request.text) is None and bambu_intent(request.text) is None):
+        raise ValueError("Confirm a direct print request naming the Formlabs or Bambu printer.")
     view = desktop_context()
     run = view.get("run")
     if not view.get("viewer_open") or not run:
@@ -280,7 +281,10 @@ def problems(values):
     if not values["is_manifold"]:
         issues.append("mesh needs repair")
     if values["minima_count"]:
-        issues.append(f"{values['minima_count']} unsupported low points")
+        issues.append(
+            f"{values['minima_count']} unsupported low point"
+            + ("s" if values["minima_count"] != 1 else "")
+        )
     if values["percent_unsupported"] > 0:
         issues.append(f"{values['percent_unsupported']:.3g}% undersupported")
     if values["cup_count"]:
@@ -288,7 +292,7 @@ def problems(values):
     return issues
 
 
-def build(client, target, file, folder, status):
+def detect(client, target):
     types = call(client, "print-setting/list")["printer_types"]
     # Let the new server finish finding physical printers on the LAN.
     selected = {}
@@ -302,6 +306,18 @@ def build(client, target, file, folder, status):
                 raise
             time.sleep(1)
     label = f"{printer} · {material} · {settings['layer_thickness_mm']:g} mm"
+    return label, settings, selected
+
+
+def build(client, target, file, folder, status):
+    label, settings, selected = detect(client, target)
+    from .printers import saved, signature
+
+    previous = saved("preform")
+    if previous and previous["identity"] != signature(selected["printer_id"]):
+        raise PreparationError(
+            "A different Formlabs printer is connected. Check it in Settings → Equipment before continuing."
+        )
     status("Checking the selected CAD with " + label)
     candidates = []
     for automatic in (True, False):
@@ -575,7 +591,8 @@ def prepare(context, target, status):
             + f" · {review['ml']:.1f} mL total, including {review['ml'] - review['solid_ml']:.1f} mL of supports."
         )
         if seconds := review["estimate_seconds"]:
-            text += f" About {seconds // 3600:.0f} h {seconds % 3600 // 60:.0f} min."
+            minutes = round(seconds / 60)
+            text += f" About {minutes // 60} h {minutes % 60} min."
         if issues:
             text += " Review in PreForm before sending — " + ", ".join(issues) + "."
         else:

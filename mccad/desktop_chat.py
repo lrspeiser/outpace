@@ -5,6 +5,7 @@ import json
 import os
 import re
 import signal
+import subprocess
 import sys
 import time
 from contextlib import suppress
@@ -88,6 +89,7 @@ class Prompt(Strict):
     candidate: Candidate | None = None
     print_only: bool = False
     prefer_preform: bool = False
+    prefer_bambu: bool = False
     workflow_review: bool = False
     agent_mode: bool = False
     live_input: bool = False
@@ -535,9 +537,12 @@ def guide_turn(request: Prompt) -> Prompt:
 
 async def run(request: Prompt | EditPreview, executable: str | None):
     if isinstance(request, Prompt):
-        from . import preform, team_constraints, team_review
+        from . import preform, printers, team_constraints, team_review
 
         target = preform.intent(request.text, request.prefer_preform)
+        bambu = printers.bambu_intent(request.text, request.prefer_bambu)
+        if bambu is not None:
+            target = bambu
         if request.print_only or (
             target is not None
             and not (
@@ -549,7 +554,7 @@ async def run(request: Prompt | EditPreview, executable: str | None):
             )
         ):
             if target is None:
-                raise ValueError("Use a direct Formlabs print request.")
+                raise ValueError("Use a direct Formlabs or Bambu print request.")
 
             # The Mac and MCP take this same local path. Never invoke a provider or a
             # physical print operation, even when discovery or verification fails.
@@ -559,14 +564,25 @@ async def run(request: Prompt | EditPreview, executable: str | None):
 
             try:
                 receipt = await asyncio.to_thread(
-                    preform.prepare, request.context, target, progress
+                    printers.prepare_bambu if bambu is not None else preform.prepare,
+                    request.context,
+                    target,
+                    progress,
                 )
             except preform.PreparationError as exc:
                 emit("delta", text=f"{exc} Nothing was sent.")
-            except (ValueError, KeyError, TypeError, OSError, httpx.HTTPError):
+            except ValueError as exc:
+                if bambu is not None:
+                    emit(
+                        "delta",
+                        text=f"Bambu Studio · {exc} Check Settings → Equipment. Nothing was sent.",
+                    )
+                    return
+                emit("delta", text="Check the selected CAD and the PreForm connection. Nothing was sent.")
+            except (KeyError, TypeError, OSError, httpx.HTTPError, subprocess.TimeoutExpired):
                 emit(
                     "delta",
-                    text="Couldn’t verify the selected model with PreForm. Check the CAD and printer connection, then retry. Nothing was sent.",
+                    text="Couldn’t verify the selected model with the printer app. Check the CAD and printer connection, then retry. Nothing was sent.",
                 )
             else:
                 emit("manufacturing_files", receipt=receipt)

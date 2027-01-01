@@ -509,3 +509,13 @@ struct StepInspection: NSViewRepresentable {
     coordinator.shutdown()
   }
 }
+
+extension GoalMCP {
+    func printerSetup(_ printer:PrinterApp, action:String) throws -> PrinterCheck {
+        defer { close() }
+        try launch(["--mcp"])
+        let request:JSONObject = ["vendor":printer.rawValue, "action":action, "confirm":action == "connect" || action == "forget"]
+        let value = try call("printer_setup",["request":request])
+        return try JSONDecoder().decode(PrinterCheck.self,from:JSONSerialization.data(withJSONObject:value))
+    }
+}

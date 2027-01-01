@@ -102,7 +102,8 @@ workshop_save,desktop_only,M1,Viewer,write,APP-01 APP-02,"Save named printers an
 prepare_make_layout,desktop_only,M1,Viewer,artifact,APP-01 APP-02,"Preview or save a centered multi-object 3MF on a selected bed."
 prepare_make_plate,desktop_only,M1,Viewer,artifact,APP-01 APP-02,"Arrange selected copies on one local Bambu Studio plate with checked CAD and printer settings. No print or upload."
 prepare_print_step,desktop_only,M1,Viewer,artifact,APP-01 APP-02,"Prepare one checked Bambu Studio 3MF from a current print step locally without sending a job."
-viewer_print_chat,desktop_only,M1,Viewer,job,APP-01 APP-02,"With explicit confirmation, ask the open chat to prepare the visible version for Formlabs review. Cannot send a job."
+printer_setup,desktop_only,M1,Viewer,job,APP-01 APP-02,"Check or save local printer setup with a test slice. Never sends a job."
+viewer_print_chat,desktop_only,M1,Viewer,job,APP-01 APP-02,"With explicit confirmation, ask the open chat to prepare the visible version for Formlabs or Bambu review. Cannot send a job."
 viewer_make_guide,desktop_only,M1,Viewer,job,APP-01 APP-02,"With explicit confirmation, start one CAD Chat turn to draft sourcing and assembly steps for the visible CAD."
 viewer_cad_version,desktop_only,M1,Viewer,view,APP-01 APP-02,Inspect a completed version in the current conversation without restoring or committing CAD.
 viewer_production,desktop_only,M1,Viewer,view,APP-01 APP-02,Select a CAD part and production scenario without editing CAD.

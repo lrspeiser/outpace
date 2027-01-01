@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "machines": [
+    {
+      "name": "Team router",
+      "process": "router",
+      "handoff": "step"
+    }
+  ]
+}

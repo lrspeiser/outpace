@@ -4,7 +4,7 @@ import SwiftUI
 enum PrinterApp: String, CaseIterable {
     case bambu, preform
 
-    static let preference = "outpace.preferredSlicer"
+    static let preference = "outpace.preferredSlicer" + (ProcessInfo.processInfo.environment["MCCAD_OUT"].map { "." + $0 } ?? "")
     var name: String { self == .bambu ? "Bambu Studio" : "PreForm" }
     var brand: String { self == .bambu ? "Bambu Lab" : "Formlabs" }
     var identifier: String { self == .bambu ? "com.bambulab.bambu-studio" : "com.formlabs.PreForm" }
@@ -70,72 +70,157 @@ enum PrinterApp: String, CaseIterable {
     }
 }
 
-struct PrinterSetup:View {
+struct PrinterCheck: Decodable {
+    let vendor:String
+    let saved, checked, ready:Bool
+    let label, sample, detail, connection:String?
+}
+
+struct PrinterSetup: View {
     @AppStorage(PrinterApp.preference) private var preference = ""
+    @State private var selected:PrinterApp?
+    @State private var saved:[String:PrinterCheck] = [:]
+    @State private var result:PrinterCheck?
     @State private var installed:[PrinterApp] = []
     @State private var server = false
-    @State private var error:String?
+    @State private var failure:String?
+    @State private var busy:String?
+
     private func refresh() {
         installed=PrinterApp.allCases.filter { $0.url != nil }
         server = [URL(fileURLWithPath:"/Applications"), FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications")].contains {
             Bundle(url:$0.appendingPathComponent("PreFormServer.app"))?.bundleIdentifier == "com.formlabs.PreFormServer"
         }
     }
-    private func row(_ app:PrinterApp) -> some View {
+    private func run(_ app:PrinterApp,_ action:String) {
+        guard busy == nil else {return}
+        busy=action
+        failure=nil
+        result=nil
+        Task { @MainActor in
+            defer { busy=nil }
+            do {
+                let outcome=try await GoalMCP().printerSetup(app,action:action)
+                if action == "forget" {
+                    saved[app.rawValue]=nil
+                    if preference == app.rawValue {preference=""}
+                    return
+                }
+                if action == "connect", outcome.ready {
+                    preference=app.rawValue
+                    saved[app.rawValue]=outcome
+                    NotificationCenter.default.post(name:ShopInventory.changed,object:nil)
+                }
+                result=outcome
+            } catch { failure=error.localizedDescription }
+        }
+    }
+    @ViewBuilder private func setup(_ app:PrinterApp) -> some View {
+        let record=saved[app.rawValue]
+        let bambu=app == .bambu
+        let available=installed.contains(app) && (bambu || server)
         HStack {
-            VStack(alignment:.leading,spacing:4) {
-                Text(app.brand+" · "+app.name).fontWeight(.medium)
-                Text(installed.contains(app) ? "App installed on this Mac" : "Install the app to open your model here.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+            Label(app.brand,systemImage:"printer").font(.headline)
             Spacer()
             if installed.contains(app) {
                 Button("Open "+app.name) {
                     Task { @MainActor in
-                        do { try await app.open();error=nil }
-                        catch { self.error=error.localizedDescription;refresh() }
+                        do { try await app.open(); failure=nil }
+                        catch { failure=error.localizedDescription; refresh() }
                     }
                 }
             } else { Link("Get "+app.name,destination:app.download) }
-        }.padding(10).background(.quaternary,in:RoundedRectangle(cornerRadius:9))
-    }
-    var body:some View {
-        VStack(alignment:.leading,spacing:12) {
-            Text("Print from Outpace").font(.title2.bold())
-            Text("Open your model in a printer app. Choose the printer there, check the material and supports, then send the job yourself.")
-                .fixedSize(horizontal:false,vertical:true)
-            ForEach(PrinterApp.allCases,id:\.rawValue) { app in row(app) }
-            if installed.contains(.preform) {
-                if server {
-                    Text("In chat, say “Print it on my Formlabs.” Outpace checks the connected printer’s resin and prepares supports. Review and send in PreForm.")
-                        .font(.callout).fixedSize(horizontal:false,vertical:true)
+        }
+        if !installed.contains(app) {
+            Text("Install "+app.name+" in Applications, then come back here. You can also save a model without connecting.")
+        } else if !available {
+            Text("PreForm opens your files. Add PreForm Server so Outpace can check the resin, build supports and estimate time. Put PreFormServer.app in Applications.")
+            Link("Get PreForm Server",destination:URL(string:"https://developer.formlabs.com/guides/headless-preform-server/")!)
+        } else {
+            if result?.ready != true {
+                Text(bambu ? "1. In Studio, choose your stock printer, nozzle, plate, filament and process. Save your settings.\n2. In Device, sign in and select your printer. You can slice offline. Studio handles delivery."
+                           : "1. Turn on your printer and connect over USB or the same network. Select it in PreForm.\n2. Check that the installed tank and cartridge match.")
+                if let label=record?.label { Text("Last saved · "+label).foregroundStyle(.secondary) }
+            }
+            if let busy {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text(busy == "connect" ? "Checking setup and preparing a small sample locally…" : "Checking setup…")
+                }
+            } else if let check=result {
+                if let label=check.label {
+                    Label(label,systemImage:"checkmark.circle.fill").foregroundStyle(OutpacePalette.teal).fontWeight(.medium)
+                }
+                if let sample=check.sample, !sample.isEmpty { Text(sample) }
+                if let detail=check.detail { Text(detail).foregroundStyle(check.ready ? Color.secondary : Color.orange) }
+            }
+            if result?.ready == true, result?.sample?.isEmpty == false {
+                Text(bambu ? "In chat, ask “Print it on my Bambu.”" : "In chat, ask “Print it on my Formlabs.”").bold()
+            } else {
+                Text("Saving tests a sample and sets the default for “Print it”. Nothing is sent.").font(.caption).foregroundStyle(.secondary)
+            }
+            HStack {
+                if result?.ready == true && result?.sample?.isEmpty == false {
+                    Button("Done") {selected=nil;result=nil}.buttonStyle(.borderedProminent)
+                } else if result?.ready == true {
+                    Button("Test & save") { run(app,"connect") }.buttonStyle(.borderedProminent)
                 } else {
-                    Link("Get PreForm Server for automatic supports",destination:URL(string:"https://developer.formlabs.com/guides/headless-preform-server/")!)
-                    Text("Place PreFormServer.app in Applications, then ask chat to print on your Formlabs.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    Button(bambu ? "Check Studio settings" : "Find printer") {run(app,"check")}.buttonStyle(.borderedProminent)
+                }
+                Spacer()
+                if record != nil { Button("Forget setup") { run(app,"forget") }.help("Clears this Mac’s Outpace preference. Your vendor account is unchanged.") }
+            }.disabled(busy != nil)
+        }
+        if let failure { Text(failure).foregroundStyle(.orange) }
+    }
+    var body: some View {
+        VStack(alignment:.leading,spacing:12) {
+            HStack {
+                Text("Connect your printer").font(.title2.bold())
+                Spacer()
+                if selected != nil { Button("All printers") {selected=nil;result=nil;failure=nil}.disabled(busy != nil) }
+            }
+            if let selected { setup(selected) }
+            else {
+                Text("Choose how to prepare a print. You review every job before sending.")
+                ForEach(PrinterApp.allCases,id:\.rawValue) { app in
+                    Button { selected=app;refresh() } label: {
+                        HStack {
+                            Image(systemName:"printer").foregroundStyle(OutpacePalette.teal)
+                            VStack(alignment:.leading,spacing:4) {
+                                Text(app.brand+" · "+app.name).fontWeight(.medium)
+                                Text(saved[app.rawValue].flatMap{$0.label}.map{"Saved · "+$0} ??
+                                    (app == .bambu ? "Prepare a 3MF and send from Studio" : "Check resin and prepare a supported FORM file"))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName:"chevron.right")
+                        }.padding(12).background(.quaternary,in:RoundedRectangle(cornerRadius:10))
+                    }.buttonStyle(.plain).accessibilityIdentifier("connect-"+app.rawValue)
+                }
+                Picker("Default for “Print it”",selection:$preference) {
+                    Text("Automatic").tag("")
+                    ForEach(PrinterApp.allCases,id:\.rawValue) { app in Text(app.name).tag(app.rawValue) }
+                }
+                DisclosureGroup("Advanced · developer tools") {
+                    VStack(alignment:.leading,spacing:5) {
+                        Text("For custom integrations. Normal file preparation needs no change to printer security.")
+                        Link("Formlabs developer kit",destination:PrinterApp.preform.guide)
+                        Link("Bambu Lab developer mode",destination:PrinterApp.bambu.guide)
+                    }.font(.caption).frame(maxWidth:.infinity,alignment:.leading)
                 }
             }
-            Picker("Open models in",selection:$preference) {
-                Text("Automatic").tag("")
-                ForEach(PrinterApp.allCases,id:\.rawValue) { app in Text(app.name).tag(app.rawValue) }
-            }.accessibilityIdentifier("preferred-printer-app")
-            if let app=PrinterApp.destination(preference:preference,available:installed,sliced:false) {
-                Text("Mesh previews open in "+app.name+" as "+(app == .bambu ? "3MF" : "STL")+". Sliced Bambu plates stay in Bambu Studio.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            } else {
-                Text("Save a file until your printer app is installed, or choose another app.").font(.caption)
+        }.fixedSize(horizontal:false,vertical:true)
+        .task {
+            refresh()
+            for app in PrinterApp.allCases {
+                if let record=try? await GoalMCP().printerSetup(app,action:"status"),record.saved,saved[app.rawValue]==nil {
+                    saved[app.rawValue]=record
+                }
             }
-            DisclosureGroup("Advanced · automate printer workflows") {
-                VStack(alignment:.leading,spacing:7) {
-                    Text("For custom integrations only. You can open files without installing a developer kit or changing printer security settings.")
-                        .fixedSize(horizontal:false,vertical:true)
-                    Link("Formlabs · install the PreForm developer kit",destination:PrinterApp.preform.guide)
-                    Link("Bambu Lab · developer mode guide",destination:PrinterApp.bambu.guide)
-                }.font(.callout).frame(maxWidth:.infinity,alignment:.leading).padding(.top,4)
-            }
-            if let error { Text(error).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true) }
-        }.onAppear { refresh() }
-         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+        .interactiveDismissDisabled(busy != nil)
     }
 }
 
@@ -146,7 +231,7 @@ struct EquipmentSettings:View {
             PrinterSetup()
             Divider()
             HStack {
-                Text("Save bed sizes and other machines for Make.").foregroundStyle(.secondary)
+                Text("Add other machines or import a team workshop from GitHub.").foregroundStyle(.secondary)
                 Spacer()
                 Button("My equipment…") { editing=true }
             }

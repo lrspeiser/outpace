@@ -9,6 +9,8 @@ struct ManufacturingReceipt: Codable, Equatable {
         var id: String { filename }
         var ext: String { (filename as NSString).pathExtension.lowercased() }
         var title: String {
+            if filename.hasSuffix(".gcode.3mf") { return "Sliced 3MF" }
+            if ext == "3mf" { return "Model 3MF" }
             if ext == "zip" { return "All files · ZIP" }
             if filename.contains("-bend-layout") { return "Bend layout · DXF" }
             if filename.hasPrefix("flat-") { return "Blank · " + ext.uppercased() }
@@ -45,6 +47,7 @@ struct ManufacturingReceipt: Codable, Equatable {
     }
     var summary: String {
         if isForm { return label + "\n" + warning + " Nothing sent." }
+        if printFile?.filename.hasSuffix(".gcode.3mf") == true { return chatLabel }
         let action = plate == nil ? ManufacturingChooser.title(process) : "Sliced plate"
         return [label, action, formats].filter{!$0.isEmpty}.joined(separator:" · ")
     }
@@ -80,9 +83,10 @@ struct ManufacturingReceipt: Codable, Equatable {
     var printFile: File? {
         isForm ? files.first : process == "print" ? files.first { $0.ext == "3mf" } : nil
     }
-    var primary: File? { printFile ?? files.first { ["dxf","step","csv"].contains($0.ext) } ?? files.first }
+    var primary: File? { printFile ?? files.first { ["step","dxf","csv"].contains($0.ext) } ?? files.first }
     var chatLabel: String {
         if isForm { return summary }
+        if printFile?.filename.hasSuffix(".gcode.3mf") == true { return label + "\nSliced 3MF · Review in Studio. Nothing sent." }
         guard let file = primary else { return label }
         let detail = plate != nil ? "Editable 3MF" : printFile == nil ? ManufacturingChooser.title(process) : "Unsliced 3MF"
         return file.filename + "\n" + label + " · " + detail
@@ -185,9 +189,9 @@ struct ManufacturingFiles: View {
     @ViewBuilder private func printActions(_ file:ManufacturingReceipt.File) -> some View {
         if let app=targetApp {
             Button(receipt.isForm ? receipt.formAction : "Open in "+app.name) { use(file,action:app == .preform ? .preform : .studio) }.buttonStyle(.borderedProminent)
-            Button("Save 3MF…") { use(file,action:.save) }
+            Button(receipt.isForm ? "Save .form…" : "Save 3MF…") { use(file,action:.save) }
         } else {
-            Button("Save 3MF…") { use(file,action:.save) }.buttonStyle(.borderedProminent)
+            Button(receipt.isForm ? "Save .form…" : "Save 3MF…") { use(file,action:.save) }.buttonStyle(.borderedProminent)
         }
     }
 
@@ -311,6 +315,7 @@ struct ManufacturingChooser: View {
             }
         }
         let named = equipment.flatMap { $0.process == mode ? $0 : nil }
+        if mode == "router", named?.handoff == "step" { choice["handoff"]="step" }
         let copy = selected?.occurrences.first(where:{$0 == selection}) ?? selected?.occurrences.first
         let setup = ManufacturingReceipt.Setup(equipment:named, copies:mode == "bom" ? [] : [copy].compactMap{$0},
             material:choice["material"], finish:choice["finish"], tolerances:choice["tolerances"])

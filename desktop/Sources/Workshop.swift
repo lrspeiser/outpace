@@ -13,8 +13,9 @@ struct ShopMachine: Codable, Identifiable, Equatable {
     var process = "print"
     var width = 256.0
     var depth = 256.0
+    var handoff: String?
     var title: String {
-        name + (process == "print" ? " · \(width.formatted()) × \(depth.formatted()) mm" : " · " + ManufacturingChooser.title(process))
+        name + (handoff == "step" && process == "router" ? " · STEP for CAM" : process == "print" ? " · \(width.formatted()) × \(depth.formatted()) mm" : " · " + ManufacturingChooser.title(process))
     }
 }
 
@@ -51,11 +52,13 @@ struct EquipmentEditor: View {
     @State private var error: String?
     @State private var busy = false
     @State private var printerSetup = false
+    @State private var importing = false
     var body: some View {
         VStack(alignment:.leading,spacing:16) {
             HStack {
                 Text("My equipment").font(.title2.bold())
                 Spacer()
+                Button("Import workshop…") { importing=true }.sheet(isPresented:$importing) { WorkshopImport(draft:$draft) }
                 Button("Set up printer apps…") { printerSetup=true }
                     .sheet(isPresented:$printerSetup) {
                         VStack(alignment:.trailing,spacing:16) {
@@ -90,7 +93,7 @@ struct EquipmentEditor: View {
                     ForEach($draft.machines) { $machine in
                         HStack(spacing:8) {
                             choice(machine.id)
-                            TextField("Equipment name",text:$machine.name).frame(width:217)
+                            TextField("Equipment name",text:$machine.name).frame(width:217).onChange(of:machine.process) { _,_ in machine.handoff=nil }
                             Picker("Type", selection:$machine.process) {
                                 ForEach(ManufacturingChooser.methods,id:\.0) { item in Text(item.1).tag(item.0) }
                             }.labelsHidden().frame(width:152)
@@ -200,5 +203,95 @@ struct EquipmentReview: View {
                 draft = current
             } catch { self.error = error.localizedDescription }
         }
+    }
+}
+
+/// Imports are a preview. The existing equipment editor still owns Save.
+struct WorkshopImport: View {
+    struct Preview: Decodable {
+        struct Entry: Decodable, Identifiable {
+            let id, name, process: String
+            let width, depth: Double?
+            let handoff: String?
+        }
+        let machines: [Entry]
+        let source: String
+        let revision: String?
+    }
+    @Binding var draft: ShopInventory
+    @Environment(\.dismiss) private var dismiss
+    @State private var url=""
+    @State private var data:Preview?
+    @State private var error:String?
+    @State private var busy=false
+    private func read(_ contents:String? = nil) {
+        var request:JSONObject=["action":"workshop_profile"]
+        if let contents { request["data"]=contents }
+        else { request["url"]=url.trimmingCharacters(in:.whitespacesAndNewlines) }
+        error=nil
+        data=nil
+        busy=true
+        Task { @MainActor in
+            defer { busy=false }
+            do {
+                let bytes=try await DesktopWorkflowCommand.run(request)
+                data=try JSONDecoder().decode(Preview.self,from:bytes)
+            } catch { self.error=error.localizedDescription }
+        }
+    }
+    private func pick() {
+        let panel=NSOpenPanel()
+        panel.allowedContentTypes=[.json]
+        guard panel.runModal() == .OK, let file=panel.url else { return }
+        guard let size=try? file.resourceValues(forKeys:[.fileSizeKey]).fileSize, size<=16384,
+              let text=try? String(contentsOf:file,encoding:.utf8) else {
+            error="Choose a workshop JSON file up to 16 KiB."
+            return
+        }
+        read(text)
+    }
+    var body:some View {
+        VStack(alignment:.leading, spacing:14) {
+            Text("Import a workshop").font(.title2.bold())
+            Text("Share machines and file formats with your team. Only the settings you approve are copied. No scripts, passwords or printer connections.")
+            if let data {
+                Text(data.source + (data.revision.map { " · " + $0.prefix(8) } ?? "")).font(.caption).textSelection(.enabled)
+                let fresh=data.machines.filter { entry in !draft.machines.contains { $0.id==entry.id } }
+                ScrollView {
+                    VStack(alignment:.leading,spacing:8) {
+                        ForEach(data.machines) { row in
+                            Text(row.name).bold()
+                            Text(ManufacturingChooser.title(row.process) + (row.handoff == "step" ? " · STEP for CAM" : "") +
+                                 (row.width.map { " · \($0.formatted()) × \((row.depth ?? 0).formatted()) mm" } ?? "") +
+                                 (fresh.contains(where:{$0.id==row.id}) ? "" : " · Already added")).foregroundStyle(.secondary)
+                        }
+                    }.frame(maxWidth:.infinity,alignment:.leading)
+                }.frame(maxHeight:220)
+                HStack {
+                    Button("Back") { self.data=nil }
+                    Spacer()
+                    Button("Add to My equipment") {
+                        for row in fresh {
+                            var machine=ShopMachine(id:row.id,name:row.name,process:row.process)
+                            if let width=row.width, let depth=row.depth {machine.width=width;machine.depth=depth}
+                            machine.handoff=row.handoff
+                            draft.machines.append(machine)
+                        }
+                        dismiss()
+                    }.buttonStyle(.borderedProminent).disabled(fresh.isEmpty || fresh.count+draft.machines.count > 64)
+                }
+            } else {
+                TextField("GitHub repository or workshop JSON link",text:$url).textFieldStyle(.roundedBorder)
+                Text("A repository link looks for .outpace/workshop.json using your Outpace GitHub connection. You can also choose a file on this Mac.").font(.caption).foregroundStyle(.secondary)
+                if let error { Text(error).foregroundStyle(.orange) }
+                HStack {
+                    Button("Cancel") { dismiss() }
+                    Button("Choose file…") { pick() }
+                    Spacer()
+                    if busy { ProgressView().controlSize(.small) }
+                    Button("Preview from GitHub") { read() }.buttonStyle(.borderedProminent).disabled(url.isEmpty)
+                }.disabled(busy)
+            }
+        }.padding(24).frame(width:500).fixedSize(horizontal:false,vertical:true).interactiveDismissDisabled(busy)
     }
 }

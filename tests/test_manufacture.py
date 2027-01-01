@@ -415,3 +415,13 @@ def test_rebuild_and_make_in_one_agent_turn(assembly, tmp_path):
     save(path, f"option-{prior}.json", {"id": prior, "revision": "a" * 64})
     with pytest.raises(Exception, match="Choose a CAD version"):
         call("manufacturing_parts")
+
+
+def test_step_only_router_handoff_keeps_solid_and_no_machine_program(assembly):
+    export, _ = assembly
+    result, files = export("router", "sample", handoff="step")
+    assert result["request_files"] == ["sample.step"]
+    assert [p.name for p in files.iterdir()] == ["sample.step"]
+    assert cq.importers.importStep(str(files / "sample.step")).solids().size() == 1
+    with pytest.raises(ValueError, match="router"):
+        export("laser", handoff="step")

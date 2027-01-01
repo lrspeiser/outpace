@@ -368,7 +368,7 @@ struct MakeBoard: View {
         } else if route == .supplier {
             Text("Choose a part for a quote or save the whole parts list. Nothing is sent.").foregroundStyle(.secondary)
         } else if route == .local {
-            Text("Pick a part and prepare its files. Review in CAM. No machine code.").foregroundStyle(.secondary)
+            Text(machine?.handoff == "step" ? "Choose one plate part. Attach its STEP file to your shop’s router request and verify stock and quantity in CAM." : "Pick a part and prepare its files. Review in CAM. No machine code.").foregroundStyle(.secondary)
         }
     }
 

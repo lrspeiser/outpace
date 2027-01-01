@@ -1466,6 +1466,8 @@ final class CADChatState: ObservableObject {
         if printOnly { packet["print_only"] = true }
         if UserDefaults.standard.string(forKey:PrinterApp.preference) == PrinterApp.preform.rawValue {
             packet["prefer_preform"] = true
+        } else if UserDefaults.standard.string(forKey:PrinterApp.preference) == PrinterApp.bambu.rawValue {
+            packet["prefer_bambu"] = true
         }
         if let cadSource,sourceReview {
             // Route to the approved copy without putting internal IDs in the user's message.

@@ -70,7 +70,7 @@ The agent can request access to read or change your designs. Review its tool req
 
 ## Print from a Mac
 
-Choose **Outpace → Settings → Equipment** to pick PreForm or Bambu Studio. Under **My equipment**, record the machines and bed sizes you use in Make. These settings stay on your Mac.
+Open **Outpace → Settings → Equipment**, choose Bambu Lab or Formlabs, check the setup and select **Test & save**. The test prepares a sample locally. Bambu Studio handles physical pairing. For shared equipment, use **My equipment → Import workshop** to preview a GitHub or local profile. [Printer setup and team workshops](docs/workshop.md)
 
 ### Formlabs from chat
 
@@ -81,6 +81,8 @@ Outpace looks for one matching physical printer over USB or the local network, c
 ### Bambu Studio and manual export
 
 Make uses Bambu Studio’s auto-orientation and arrangement with your saved presets. If Studio cannot slice, Outpace tries a flat contact face and flags the fallback. Review the saved slice in Studio before printing.
+
+With a mesh preview selected, say “Print it on my Bambu.” Review the sliced plate or edit the 3MF and reslice. This chat path tries automatic tree supports when the stock process disables supports. The saved Studio preset stays unchanged.
 
 On a mesh preview, select the stage you want, then choose **Print / Export → Open in PreForm** for STL or **Open in Bambu Studio** for 3MF. Review scale, placement, material and supports in the printer app. Choose the printer and send the job there. Outpace does not pair with your printer or start a print.
 

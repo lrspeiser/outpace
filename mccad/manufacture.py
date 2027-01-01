@@ -45,6 +45,7 @@ CHECKS = {
 
 
 class Choice(Strict):
+    handoff: Literal["step"] | None = None
     process: Process
     part: Annotated[str, Field(pattern=r"^part:[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$")] | None = None
     material: Detail | None = None
@@ -170,6 +171,8 @@ def part_job(folder, root, manifest, data, choice, row, *, review=False):
     step = signed_bytes(root, manifest, f"part-{key}.step")
     if mode in {"mill", "lathe", "router", "print", "sheet", "mold", "supplier"}:
         (files / (key + ".step")).write_bytes(step)
+    if choice.handoff == "step" and mode == "router":
+        return {}
     if mode == "print":
         from .guide_plate import orient
 
@@ -230,6 +233,8 @@ def export_manufacturing_files(request: Export) -> dict[str, object]:
     """Create downloadable review files locally for one exact part ID from make_guide_read. Use process=bom without part for the assembly CSV. Never slices, uploads, orders or drives machinery."""
     choice = request.choice
     mode = choice.process
+    if choice.handoff and mode != "router":
+        raise ValueError("STEP handoff is for router parts.")
     data = snapshot(request, read_printer=False, use_guide=mode == "bom")
     rows = data["items"]
     if mode == "bom":
@@ -259,6 +264,29 @@ def export_manufacturing_files(request: Export) -> dict[str, object]:
                 folder, root, manifest, data | {"project": request.project}, choice, rows[0]
             )
         )
+        if choice.handoff == "step":
+            # The reviewed STEP is the complete CAM input. Do not publish a ZIP,
+            # an inferred flat pattern, or any program for a machine controller.
+            step = files / (choice.part[5:] + ".step")
+            if not step.is_file():
+                raise ValueError("This router handoff needs a solid STEP part.")
+            if snapshot(request, read_printer=False)["revision"] != data["revision"]:
+                raise ValueError("The CAD changed. Refresh Make.")
+            token = uuid4().hex
+            entry = {"filename": step.name, "sha256": sha(step), "bytes": step.stat().st_size}
+            os.rename(files, base / token)
+            return {
+                "run": request.run,
+                "revision": data["revision"],
+                "process": mode,
+                "part": choice.part,
+                "label": label + " · STEP for CAM",
+                "quantity": rows[0]["quantity"],
+                "folder": token,
+                "warning": "Attach this STEP to the router request. Verify stock, thickness, quantity and setup in CAM. No machine program generated.",
+                "request_files": [step.name],
+                "files": [entry],
+            }
         if mode in {"supplier", "bom"}:
             bill(files / "BOM.csv", rows, choice, result.get("thickness_mm"))
         warning = CHECKS[mode]

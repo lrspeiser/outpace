@@ -35,6 +35,7 @@ def propose_equipment(
 
 
 class Machine(EquipmentSuggestion):
+    handoff: Literal["step"] | None = None
     id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,48}$")
     width: float = Field(ge=1, le=20000)
     depth: float = Field(ge=1, le=20000)
@@ -46,6 +47,8 @@ class Equipment(Strict):
 
     @model_validator(mode="after")
     def valid(self):
+        if any(m.handoff and m.process != "router" for m in self.machines):
+            raise ValueError("Only a router can use a STEP handoff")
         ids = {m.id for m in self.machines}
         if (
             len(ids) != len(self.machines)

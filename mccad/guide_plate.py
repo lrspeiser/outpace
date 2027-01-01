@@ -249,6 +249,20 @@ def studio_setup(folder, profiles, objects, names, shared):
     return objects, {k: {"method": "Bambu Studio auto-orient and arrange"} for k in objects}
 
 
+def verify_settings(archive, info, profiles, profile):
+    config = json.loads(archive.read("Metadata/project_settings.config"))
+    if (
+        any(
+            info[k] != profile[k]
+            for k in ("printer", "process", "filament", "walls", "layer_mm", "infill")
+        )
+        or info["bed"] != profiles["process"]["curr_bed_type"]
+        or float(config["nozzle_diameter"][0]) != profile["nozzle_mm"]
+        or (str(config["enable_support"]).lower() in {"1", "true"}) != profile["supports"]
+    ):
+        raise ValueError("Slicer settings differ from your saved printer profile. Refresh Make.")
+
+
 def _prepare(request):
     data = snapshot(request)
     options = plate_selection(request, data)
@@ -282,20 +296,7 @@ def _prepare(request):
             verify_studio_metadata(plate)
             with zipfile.ZipFile(plate) as archive:
                 info = print_bed.report(archive, objects, options, filenames=names)
-                config = json.loads(archive.read("Metadata/project_settings.config"))
-                if (
-                    any(
-                        info[k] != profile[k]
-                        for k in ("printer", "process", "filament", "walls", "layer_mm", "infill")
-                    )
-                    or info["bed"] != profiles["process"]["curr_bed_type"]
-                    or float(config["nozzle_diameter"][0]) != profile["nozzle_mm"]
-                    or (str(config["enable_support"]).lower() in {"1", "true"})
-                    != profile["supports"]
-                ):
-                    raise ValueError(
-                        "Slicer settings differ from your saved printer profile. Refresh Make."
-                    )
+                verify_settings(archive, info, profiles, profile)
                 preview = folder / "plate.gcode.3mf"
                 warnings = preview_file(archive, preview, info, profiles["machine"])
             if (

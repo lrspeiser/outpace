@@ -1265,6 +1265,7 @@ if os.getenv("MCCAD_DESKTOP") == "1":
     from .environment_check import project_environment_check
     from .mesh_library import register as register_mesh
     from .preform import viewer_print_chat
+    from .printers import printer_setup
     from .project_versions import project_versions
     from .review_export import project_chat_artifact, project_chat_motion, project_review_export
     from .sharing.live import project_chat_post
@@ -1275,6 +1276,7 @@ if os.getenv("MCCAD_DESKTOP") == "1":
     server.tool()(project_versions)
     server.tool()(project_chat_post)
     server.tool()(viewer_print_chat)
+    server.tool()(printer_setup)
     server.tool()(project_chat_preview)
     server.tool()(project_chat_artifact)
     server.tool()(project_chat_motion)

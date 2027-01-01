@@ -36,6 +36,7 @@ struct TranscriptEntry: Equatable, Identifiable {
 }
 
 struct ChatTranscript: NSViewRepresentable {
+    @AppStorage(PrinterApp.preference) private var printerPreference = ""
     let identity: String
     let entries: [TranscriptEntry]
     var jump:String?
@@ -95,7 +96,7 @@ struct ChatTranscript: NSViewRepresentable {
         view.expand = expand
         view.reuse = reuse
         view.choose = choose
-        view.render(entries, identity: identity)
+        view.render(entries, identity: identity, printer:printerPreference)
         view.requestJump(jump,ticket:ticket)
     }
 }
@@ -363,7 +364,7 @@ final class TranscriptScroll: NSScrollView {
     @objc private func exportFile(_ sender:NSButton) {
         guard rows.indices.contains(sender.tag), let receipt = rows[sender.tag].export,
               let file = receipt.primary else { return }
-        let action: ManufacturingReceipt.Action = sender.identifier?.rawValue == "chat-open-bambu" ? .studio : .save
+        let action: ManufacturingReceipt.Action = sender.identifier?.rawValue == "chat-open-bambu" ? .studio : (sender.identifier?.rawValue == "chat-open-preform" ? .preform : .save)
         sender.isEnabled = false
         Task { @MainActor in
             defer { sender.isEnabled = true }
@@ -389,7 +390,7 @@ final class TranscriptScroll: NSScrollView {
         button.bezelStyle = .rounded
         button.controlSize = .small
         button.font = NSFont.systemFont(ofSize:12,weight:.medium)
-        if id == "chat-open-bambu" { button.bezelColor = NSColor(OutpacePalette.teal) }
+        if id == "chat-open-bambu" || id == "chat-open-preform" { button.bezelColor = NSColor(OutpacePalette.teal) }
         controls.append(button)
         addSubview(button)
     }
@@ -448,6 +449,7 @@ final class TranscriptScroll: NSScrollView {
                 switch button.identifier?.rawValue {
                 case _ where row.button != nil: width = min(size.width-35, max(120,button.intrinsicContentSize.width+10))
                 case "chat-expand-reply": width = 122
+                case "chat-open-preform": width = row.returnToMake ? 74 : 144
                 case "chat-open-bambu":
                     if row.returnToMake {
                         button.title = narrow ? "Studio" : "Bambu Studio"
@@ -510,9 +512,12 @@ final class TranscriptScroll: NSScrollView {
         }
     }
 
-    func render(_ next:[TranscriptEntry], identity:String) {
+    private var lastPrinter=""
+    func render(_ next:[TranscriptEntry], identity:String, printer:String = "") {
+        let printerChanged = printer != lastPrinter
+        lastPrinter = printer
         let switched = threadID != identity
-        guard switched || rows != next, let storage = textStorage else { return }
+        guard switched || printerChanged || rows != next, let storage = textStorage else { return }
         let selection = selectedRange()
         if switched || rows.last(where: { $0.mine })?.id != next.last(where: { $0.mine })?.id {
             followReplies = true
@@ -522,7 +527,7 @@ final class TranscriptScroll: NSScrollView {
         }
         // Append or re-render just the streaming tail. Preserve existing selection
         // and the reader's position when replies arrive above an open composer.
-        let prefix = switched ? 0 : zip(rows,next).prefix(while: { $0 == $1 }).count
+        let prefix = (switched || printerChanged) ? 0 : zip(rows,next).prefix(while: { $0 == $1 }).count
         let start = prefix < offsets.count ? offsets[prefix] : storage.length
         controls.removeAll { button in
             guard button.tag >= prefix else { return false }
@@ -606,10 +611,10 @@ final class TranscriptScroll: NSScrollView {
                 storage.append(NSAttributedString(string:"\n",attributes:[.paragraphStyle:bar]))
                 addRowControl(i,"Save " + primary.ext.uppercased() + "…","chat-save-export")
                 if row.returnToMake {
-                    if row.fileLibrary && receipt.printFile != nil && (try? ManufacturingReceipt.studioURL()) != nil { addRowControl(i,"Bambu Studio","chat-open-bambu") }
+                    if let app = receipt.printerApp { addRowControl(i,app.name,app == .preform ? "chat-open-preform" : "chat-open-bambu") }
                     addRowControl(i,"Open in Make","chat-return-make",more:true)
                 } else {
-                    if receipt.printFile != nil && (try? ManufacturingReceipt.studioURL()) != nil { addRowControl(i,"Open in Bambu Studio","chat-open-bambu") }
+                    if let app = receipt.printerApp { addRowControl(i,"Open in "+app.name,app == .preform ? "chat-open-preform" : "chat-open-bambu") }
                     addRowControl(i,"All files…","chat-export-formats",more:true)
                 }
             } else if (row.buttonID == "daylight-chat-preview" || row.buttonID == "chat-simulation" || row.buttonID == "chat-motion-session" ||

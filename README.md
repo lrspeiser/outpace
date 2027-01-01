@@ -68,10 +68,18 @@ To work from another app too, choose **Projects → … → Connect agent…**, 
 
 The agent can request access to read or change your designs. Review its tool requests. The app ships without provider credentials or personal projects. [How we tested installation and key handling](docs/installation-checks.md)
 
+## Print from a Mac
+
+Choose **Outpace → Settings → Equipment** to pick PreForm or Bambu Studio. Under **My equipment**, record the machines and bed sizes you use in Make. These settings stay on your Mac.
+
+On a mesh preview, select the stage you want, then choose **Print / Export → Open in PreForm** for STL or **Open in Bambu Studio** for 3MF. Review scale, placement, material and supports in the printer app. Choose the printer and send the job there. Outpace does not pair with your printer or start a print.
+
+**Advanced** links to the [Formlabs developer kit](https://developer.formlabs.com/getting-started/install/) and [Bambu Lab developer mode](https://wiki.bambulab.com/en/knowledge-sharing/enable-developer-mode) for custom integrations. Neither is required to open a model.
+
 ## Go further
 
 - **[Design from a photo](docs/mesh-library.md#design-from-a-photo).** Attach a reference and describe the job. Outpace can compare real 3D parts from four angles and try a correction before repeating a part across the design.
-- **Use a real model.** Ask Design chat to find a downloadable model, paste a Thingiverse link or give it a direct STL, OBJ, 3MF or ZIP link. Review the imported shapes in the viewer, then use **Export** above the model for the STL, 3MF or source list. [Working with downloaded meshes](docs/mesh-library.md).
+- **Use a real model.** Ask Design chat to find a downloadable model, paste a Thingiverse link or give it a direct STL, OBJ, 3MF or ZIP link. Review the imported shapes in the viewer, then use **Print / Export** above the model for the STL, 3MF or source list. [Working with downloaded meshes](docs/mesh-library.md).
 - **Bring an assembly.** Inspect an imported STEP, measure clearances and review [possible mechanisms](docs/mechanisms.md). [Watch a collision check](examples/milestones/54-fixture-study.mp4).
 - **Compare alternatives.** [Run a design study](docs/agent-studies.md) or [compare a prototype with measured motion](docs/prototype-studies.md). Check the assumptions and unresolved issues before building.
 - **Prepare to build.** Open [Parts & cost](docs/vendor-bom.md) under Design to compare making and buying. Check supplier listings, prepare a custom quote request or export your list and all alternatives. Review [tolerances](docs/tolerance.md) and [manufacturing packet](docs/shop-release.md). Verify tooling, materials and supplier information with your shop.

@@ -50,9 +50,20 @@ struct EquipmentEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var error: String?
     @State private var busy = false
+    @State private var printerSetup = false
     var body: some View {
         VStack(alignment:.leading,spacing:16) {
-            Text("My equipment").font(.title2.bold())
+            HStack {
+                Text("My equipment").font(.title2.bold())
+                Spacer()
+                Button("Set up printer apps…") { printerSetup=true }
+                    .sheet(isPresented:$printerSetup) {
+                        VStack(alignment:.trailing,spacing:16) {
+                            PrinterSetup()
+                            Button("Done") { printerSetup=false }.keyboardShortcut(.defaultAction)
+                        }.padding(24).frame(width:540)
+                    }
+            }
             Text("Tell chat what you own or add a row here. Select the circle for your preferred machine across projects on this Mac.")
                 .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             if let proposed {

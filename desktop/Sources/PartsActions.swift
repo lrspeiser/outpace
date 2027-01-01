@@ -83,7 +83,6 @@ struct PartsPlateSheet: View {
     @State private var custom = ShopMachine(id:"manual",name:"Custom bed")
     @State private var manual = false
     @State private var ready = false
-    @State private var studioInstalled = false
     @State private var result:PlateLayout?
     @State private var error:String?
     @State private var busy = false
@@ -122,7 +121,7 @@ struct PartsPlateSheet: View {
                     Button("Edit selection"){dismiss()}
                     if let receipt=result?.receipt {
                         Divider()
-                        ManufacturingFiles(receipt:receipt,studioInstalled:studioInstalled).id(receipt.folder)
+                        ManufacturingFiles(receipt:receipt).id(receipt.folder)
                     }
                 }.frame(width:266)
                 Divider()
@@ -157,7 +156,6 @@ struct PartsPlateSheet: View {
             }
         }.padding(20).frame(width:764,height:555)
         .task {
-            studioInstalled = (try? ManufacturingReceipt.studioURL()) != nil
             printer = try? await GoalMCP().workshop().active.flatMap { $0.process == "print" ? $0 : nil }
             ready = true
         }

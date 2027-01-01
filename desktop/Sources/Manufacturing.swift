@@ -83,17 +83,17 @@ struct ManufacturingReceipt: Codable, Equatable {
         return file.filename + "\n" + label + " · " + detail
     }
 
-    enum Action { case save, studio, show, openWith }
+    enum Action { case save, studio, preform, show, openWith }
+
+    @MainActor var printerApp: PrinterApp? {
+        printFile == nil ? nil : PrinterApp.preferred(sliced:plate != nil)
+    }
 
     @MainActor static func studioURL() throws -> URL {
-        let id = "com.bambulab.bambu-studio"
-        let standard = URL(fileURLWithPath:"/Applications/BambuStudio.app",isDirectory:true)
-        if Bundle(url:standard)?.bundleIdentifier == id { return standard }
-        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier:id),
-              Bundle(url:app)?.bundleIdentifier == id else {
+        guard let url=PrinterApp.bambu.url else {
             throw ReviewError.invalid("Bambu Studio isn’t installed. Save the 3MF to open in a slicer.")
         }
-        return app
+        return url
     }
 
     /// Only a checked export from this receipt can be handed to another app.
@@ -105,6 +105,9 @@ struct ManufacturingReceipt: Codable, Equatable {
         case .studio:
             guard file == printFile else { throw ReviewError.invalid("Choose a 3MF print file.") }
             try await Self.openStudio(url)
+        case .preform:
+            guard file == printFile, plate == nil else { throw ReviewError.invalid("Use an unsliced 3MF for PreForm.") }
+            try await PrinterApp.preform.open(url)
         case .openWith:
             let panel = NSOpenPanel()
             panel.allowedContentTypes = [.applicationBundle]
@@ -133,17 +136,16 @@ struct ManufacturingReceipt: Codable, Equatable {
     }
 
     @MainActor static func openStudio(_ url:URL) async throws {
-        let config = NSWorkspace.OpenConfiguration()
-        config.activates = true
-        // Keep existing editing sessions and unsaved plates intact.
-        config.createsNewApplicationInstance = true
-        _ = try await NSWorkspace.shared.open([url],withApplicationAt:try studioURL(),configuration:config)
+        try await PrinterApp.bambu.open(url)
     }
 }
 
 struct ManufacturingFiles: View {
     let receipt: ManufacturingReceipt
-    var studioInstalled = (try? ManufacturingReceipt.studioURL()) != nil
+    @AppStorage(PrinterApp.preference) private var preferredPrinter = ""
+    private var targetApp: PrinterApp? {
+        PrinterApp.destination(preference:preferredPrinter,available:PrinterApp.allCases.filter{$0.url != nil},sliced:receipt.plate != nil)
+    }
     @State private var error: String?
     @State private var saved: URL?
     @State private var checking = false
@@ -160,8 +162,8 @@ struct ManufacturingFiles: View {
     }
 
     @ViewBuilder private func printActions(_ file:ManufacturingReceipt.File) -> some View {
-        if studioInstalled {
-            Button("Open in Bambu Studio") { use(file,action:.studio) }.buttonStyle(.borderedProminent)
+        if let app=targetApp {
+            Button("Open in "+app.name) { use(file,action:app == .preform ? .preform : .studio) }.buttonStyle(.borderedProminent)
             Button("Save 3MF…") { use(file,action:.save) }
         } else {
             Button("Save 3MF…") { use(file,action:.save) }.buttonStyle(.borderedProminent)
@@ -174,8 +176,8 @@ struct ManufacturingFiles: View {
                 .font(.callout.bold()).fixedSize(horizontal:false,vertical:true)
             if let printFile = receipt.printFile {
                 Text(printFile.filename).font(.callout).textSelection(.enabled)
-                if !studioInstalled {
-                    Text("Bambu Studio isn’t installed. Save the 3MF to open in a slicer.").font(.caption)
+                if targetApp == nil {
+                    Text(receipt.plate != nil ? "Install Bambu Studio to review this plate." : "Choose a printer app in Settings → Equipment or save the 3MF.").font(.caption)
                         .fixedSize(horizontal:false,vertical:true)
                 }
                 ViewThatFits(in:.horizontal) {

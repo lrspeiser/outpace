@@ -249,8 +249,8 @@ struct ProjectSharing: View {
                 ForEach(reviews.indices,id:\.self) { i in connectionRow(reviews[i]) }
             }
             if !waiting.isEmpty {
-                Text("Waiting for access · \(waiting.count)").font(.headline)
-                Text("Only the projects below are waiting. Open Outpace on the device that first shared each project, or ask its owner to approve this Mac. The title is private until approval.").font(.callout).foregroundStyle(.secondary)
+                Text("Allow this Mac to open a project · \(waiting.count)").font(.headline)
+                Text("GitHub found an encrypted project. Open Outpace on the original computer or ask the owner to approve this Mac. Choose Check access for instructions.").font(.callout).foregroundStyle(.secondary)
                 ForEach(waiting.indices,id:\.self) { i in connectionRow(waiting[i]) }
             }
         }
@@ -336,7 +336,7 @@ struct ProjectSharing: View {
 
     private func linkStatus(_ item: JSONObject) -> String {
         if item["state"] as? String == "conflict" { return "Review edits" }
-        if item["project"] == nil { return "Waiting for approval" }
+        if item["project"] == nil { return "This Mac needs access" }
         if item["auto_sync"] as? Bool != true { return "Paused" }
         if rowFor(item) == nil { return "Outside Projects · check Trash or the local preview" }
         let scope = item["scope"] as? String == "workspace" ? "Whole project" : "CAD only"
@@ -374,12 +374,18 @@ struct ProjectSharing: View {
             }
             if admin { accessPanel }
         } else if !details.isEmpty {
-            Text("Waiting for approval").font(.headline)
-            Text(details["owner_login"] as? String == details["login"] as? String
-                ? "Open Outpace on the original Mac. In Share project, compare the fingerprints and choose Approve device."
-                : "Ask the project owner to approve this Mac in Share project.")
-            Text(match?["auto_sync"] as? Bool == true ? "The design will download after approval. You can close this window." : "After approval, choose Sync now.")
-            DisclosureGroup("Verify device fingerprints") {
+            Text("This Mac needs permission to open the encrypted copy").font(.headline)
+            if let owner = details["owner_login"] as? String, owner == details["login"] as? String {
+                Text("Open Outpace on the computer that first shared this project. With automatic sync on, leave both apps open. If it still waits, open Share project there, compare the device codes below and choose Approve device.")
+            } else {
+                Text("Ask @" + (details["owner_login"] as? String ?? "the project owner") + " to open Share project on the original computer, compare device codes with you and choose Approve device.")
+            }
+            HStack {
+                Button("Check again") { perform("status") }.buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("recheck-device-approval")
+                Text(match?["auto_sync"] as? Bool == true ? "You can close this window. The design will download after approval." : "After approval, choose Sync now.").font(.callout)
+            }
+            DisclosureGroup("Compare device codes for manual approval") {
                 Text("Compare the full fingerprints with the owner before manual approval.")
                 Text("This Mac · " + (details["device"] as? String ?? ""))
                 Text("Owner · " + (details["owner_device"] as? String ?? ""))
@@ -401,7 +407,7 @@ struct ProjectSharing: View {
                     Text("Connection · " + repo).font(.caption)
                     Text("Disconnect to stop exchanging changes on this Mac. Both saved copies remain.").font(.caption)
                 }.padding(.vertical,8)
-                Button("Refresh") { perform("status") }
+                if approved { Button("Refresh") { perform("status") } }
                 if !linked, let device=match?["device"] as? String, match?["compute_device"] as? String == device, live["compute_enabled"] as? Bool != false {
                     Button("Disable compute on this Mac") { updateNetwork("compute_permission",["enabled":false]) }
                 }

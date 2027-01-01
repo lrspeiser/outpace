@@ -58,6 +58,20 @@ struct CADStageBar: View {
     let paused: Bool
     let select: (CADStage, Bool) -> Void
 
+    @State private var openingPrinter = false
+    @State private var printerSetup = false
+    @AppStorage(PrinterApp.preference) private var preferredPrinter = ""
+    @MainActor private func handoff(_ item:ReviewItem,to app:PrinterApp) {
+        openingPrinter=true
+        Task {
+            defer { openingPrinter=false }
+            do {
+                let copy=try await Task.detached { try app.stageModel(item) }.value
+                try await app.open(copy)
+            } catch { NSAlert(error:error).runModal() }
+        }
+    }
+
     @MainActor private func export(_ item: ReviewItem, file: String) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = file
@@ -88,12 +102,29 @@ struct CADStageBar: View {
             }
             Spacer(minLength:0)
             if stage.checkpoint?.mesh_summary != nil {
-                Menu("Export") {
+                let available = PrinterApp.allCases.filter { $0.url != nil }
+                let first = PrinterApp.destination(preference:preferredPrinter,available:available,sliced:false)
+                Menu(openingPrinter ? "Opening…" : "Print / Export") {
+                    if let first {
+                        Button("Open in "+first.name) { handoff(stage.item,to:first) }
+                    }
+                    ForEach(available.filter{$0 != first},id:\.rawValue) { app in
+                        Button("Open in "+app.name) { handoff(stage.item,to:app) }
+                    }
+                    Button("Set up printer apps…") { printerSetup=true }
+                    Divider()
                     Button("Save STL…") { export(stage.item, file:"model.stl") }
                     Button("Save 3MF…") { export(stage.item, file:"model.3mf") }
                     Button("Save sources and placements…") { export(stage.item, file:"source.json") }
                 }.fixedSize().controlSize(.small)
-                    .help("Save this mesh or see which downloaded files were used")
+                    .disabled(openingPrinter).accessibilityIdentifier("mesh-print-export")
+                    .help("Review this model in a printer app or save its files")
+                    .sheet(isPresented:$printerSetup) {
+                        VStack(alignment:.trailing,spacing:16) {
+                            PrinterSetup()
+                            Button("Done") { printerSetup=false }.keyboardShortcut(.defaultAction)
+                        }.padding(24).frame(width:540)
+                    }
             }
             if paused || current+1 < stages.count {
                 Button(building ? "Follow live" : "Latest") { select(stages[stages.count-1],true) }

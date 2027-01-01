@@ -68,6 +68,7 @@ struct DesktopApp: App {
                 if let current = launch.session, !launch.signingOut {
                     ConnectionSettings(chat:current.chat)
                         .tabItem { Label("Connections",systemImage:"link") }
+                    EquipmentSettings().tabItem { Label("Equipment",systemImage:"printer") }
                 }
             }.preferredColorScheme(.dark)
         }

@@ -16,7 +16,7 @@ The MCP tool `visual_compare` accepts the current project's imported `asset` or 
 
 - Check the size. STL and OBJ do not record reliable units. Ask for a known overall height or longest dimension. A self-contained 3MF records units and placements. Materials, textures and slicer settings are ignored.
 - A mesh preview keeps the triangle geometry. Outpace can resize, rotate and place instances and join them with rings, boxes, cylinders or spheres. The agent can also use those shapes to cut openings. A damaged scan may need surface reconstruction. Ask what changed and compare the source at high magnification if small details matter.
-- Click the arrows above the model to compare stages. Choose **Export** to save the current STL, 3MF or source and placement JSON. The model stays in chat as a mesh preview. These exports have no native feature tree, STEP solids, printer profile or generated supports.
+- Click the arrows above the model to compare stages. Choose **Print / Export** to save the current STL, 3MF or source and placement JSON. The model stays in chat as a mesh preview. These exports have no native feature tree, STEP solids, printer profile or generated supports.
 - A closed mesh can still have fragile joints, thin walls or trapped cavities. Inspect the slicer preview and test the part. When you ask for a revision, the saved recipe and exact source files let the agent move or replace an instance without downloading it again.
 
 ## Use over MCP

@@ -22,6 +22,7 @@ struct CADChatPane: View {
     @State private var targetUpdate:String?
     @State private var targetTicket=UUID()
     var openCustom:((String)->Void)? = nil
+    @State private var teamReview = false
     var placementMode = false
     var showResult: ((ResultLink) -> Void)? = nil
     var resumeWiring: ((ResultLink) -> Void)? = nil
@@ -955,6 +956,20 @@ struct CADChatPane: View {
                         AssemblyChat(context:assemblyChat,provider:provider,model:selectedModel,connected:canStartTurn && !workflow.busy,chat:chat).id(assemblyChat.item.id)
                     } else if let planSubsystem {
                         SubsystemPlanningChat(chat:chat,create:planSubsystem).id(chat.history.key)
+                    }
+                }
+                if !chat.running, !reviewingHistory, !filesOnly, chat.topic == "design",
+                   (placementMode && chat.placement != nil || assemblyChat != nil),
+                   chat.history.queue.isEmpty, chat.history.questions?.isEmpty != false {
+                    Button { teamReview=true } label: {
+                        Label("Check subsystems together…",systemImage:"rectangle.3.group")
+                    }.buttonStyle(.link).disabled(!canStartTurn || workflow.busy || !chat.draft.isEmpty)
+                    .sheet(isPresented:$teamReview) {
+                        TeamReview(telemetry:placementMode) { text in
+                            guard !chat.running, chat.draft.isEmpty else {return}
+                            chat.draft=text
+                            chat.send(provider:provider,model:selectedModel,viewing:visibleRun)
+                        }
                     }
                 }
                 composer(!sourceHelp || placementMode ? focus : nil, destination: next?.id)

@@ -53,6 +53,12 @@ async def user_attach_telemetry() -> dict:
 
 
 @server.tool()
+async def user_resume_step(title: str) -> dict:
+    """Open an existing imported assembly by its unique title in the isolated Projects list."""
+    return await packet(resume_step=title)
+
+
+@server.tool()
 async def user_import_step(filename: str) -> dict:
     """Import a STEP file staged in this isolated workspace with the desktop file-open handler."""
     return await packet(import_step=filename)

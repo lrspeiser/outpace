@@ -203,7 +203,7 @@ def contact(pin, config, folder):
         raise ValueError(
             "The contact study needs FFmpeg and the Outpace vision component (tracking extra in a source checkout)."
         )
-    install(pinned(pin), expected_sha=pin.sha, publish_review=False)
+    install(pinned(pin), expected_sha=pin.sha, publish_review=True)
     survey = roller_survey(Survey(**config["survey"]))
     recovery = Recovery(handle=survey["handle"], **config["recovery"])
     pulse = roller_recovery(recovery)

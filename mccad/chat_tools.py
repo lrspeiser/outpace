@@ -134,6 +134,7 @@ class SubsystemSuggestion(Strict):
 
 
 class Context(Strict):
+    team_role: bool = Field(default=False, exclude_if=lambda value: not value)
     example_reference: bool = Field(default=False, exclude_if=lambda value: not value)
     source_review: bool = Field(default=False, exclude_if=lambda value: not value)
     offer_subsystems: bool | None = Field(default=None, exclude_if=lambda value: value is None)
@@ -260,6 +261,11 @@ def turn_path(turn: str) -> Path:
 def profile(path: Path):
     context = Context.model_validate_json((path / "context.json").read_bytes())
     server = FastMCP("mccad-review")
+    if context.team_role:
+        from .team_review import register
+
+        register(server, context, path)
+        return server
     if context.goal_task is None:
         from . import project_discussions
 

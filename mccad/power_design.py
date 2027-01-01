@@ -659,6 +659,7 @@ def study(folder, runs, reserve):
             {
                 "name": r["name"],
                 "low_v": r["min_v"],
+                "limit_v": r["limit_v"],
                 "episodes": r["episodes"],
                 "warnings": r["point"]["unmatched"],
                 "risk_alerts": r["risk"]["unmatched"],

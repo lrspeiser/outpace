@@ -1,5 +1,29 @@
 # Subsystem drafts and assembly approval
 
+## Check a plan before editing the assembly
+
+Open **Design → Check subsystems together…** with an editable assembly or a STEP assembly. Give two to four chats separate goals and describe the situation they share. For example, a pump and a heater might have to start together on a limited supply.
+
+The sheet writes a message you can also paste into Design or submit with the native MCP test user's `user_message` action.
+
+```text
+Work in parallel
+Pump: I'd like the water to reach the top shelf sooner.
+Heater: I'd like the water to heat up more quickly.
+Together: Can I start both at the same time?
+Limit: Draw | W | 500 | peak
+Limit: Mass | kg | 2 | sum
+Timing: 50
+```
+
+The numbers here are illustrative. Limits describe **extra** capacity above the existing design. Use `sum` for totals and `peak` for simultaneous use. Each timing allowance expands both ends of every claimed interval in milliseconds. This conservative check can overstate the peak. Without a quantified limit or a space reservation the review stays open.
+
+Each chat inspects the same revision using its own fresh model turn. The first round shows only its own task and the shared goal and constraints. The next turn gets every proposal and the first combined check. Outpace checks the revised proposals together. Read the individual chats for their reasoning, concessions and suggested tests. This uses two model turns per subsystem and leaves the assembly unchanged.
+
+For a recorded power check on a STEP assembly, attach 4–16 compatible recordings. Set the reserved run ID under shared limits or add a line such as `Hold out: 12`. The chats see only development-run parameters. Outpace estimates additional voltage drop from their proposed current pulses with a first-order supply model. It compares the worst added drop with the lowest recorded voltage. This is a stress screen. It does not predict the exact event time, motor speed or throughput. Use **Review power study** for separate recorded evidence.
+
+A hold means a declared limit, evidence gap or potential performance regression remains. Even when the estimates fit, review the tradeoffs before requesting a preview. To check solid geometry or commit a revision, use the editable assembly workflow below.
+
 ## In Design chat on one Mac
 
 1. Open an editable assembly. Create a subsystem from the design tree or the **Subsystem** action. Each copy gets its own CAD, chat and model session. A single part needs no setup.

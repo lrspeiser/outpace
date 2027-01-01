@@ -111,6 +111,10 @@ def cli_arguments(
         config["mcp_servers.mccad.enabled_tools"] = list(PLACEMENT_LABELS)
         if directory := os.environ.get("MCCAD_STUDIO_DIR"):
             config["mcp_servers.mccad.env.MCCAD_STUDIO_DIR"] = directory
+    if (path / "review-role.json").is_file():
+        from .team_review import TOOLS
+
+        config["mcp_servers.mccad.enabled_tools"] = TOOLS
     config["model_reasoning_effort"] = (
         chosen.effort if chosen else (DEFAULT_EFFORT if model == DEFAULT_MODEL else "low")
     )

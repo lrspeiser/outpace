@@ -289,6 +289,10 @@ async def client_turn(request, path, executable, emit, *, workflow=None):
         tools = list(DISCOVERY_LABELS)
     elif request.workflow_review:
         tools = ["set_workflow_review", "search_project_pdf"]
+    if getattr(request.context, "team_role", False):
+        from .team_review import TOOLS
+
+        tools = list(TOOLS)
     session = None
     resumed = False
     research = request.agent_mode and request.research and request.context.goal_task is None

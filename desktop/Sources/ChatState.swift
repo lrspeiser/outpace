@@ -1390,7 +1390,8 @@ final class CADChatState: ObservableObject {
         if let goals=history.goalBrief, placement==nil {context["design_goals"]=goals.packet}
         // Dedicated review actions retain their scoped tools. Free chat is never
         // redirected into a questionnaire just because a brief was saved.
-        let agent = provider != .chatgpt && placement == nil && (history.mode == .agent || goalTask == .make) &&
+        let teamReview = ["work in parallel","/parallel"].contains(text.components(separatedBy:.newlines).first?.lowercased() ?? "")
+        let agent = !teamReview && provider != .chatgpt && placement == nil && (history.mode == .agent || goalTask == .make) &&
             goalTask != .discover && advance == nil
         let needsDecision = !agent && placement == nil && history.goalBrief != nil && history.revision == nil &&
             history.options.isEmpty && history.flowStudies?.isEmpty != false && history.operatingReview?.decision == nil
@@ -1826,6 +1827,16 @@ final class CADChatState: ObservableObject {
 
     // Only the native turn owning the tool can post. Keep the composer, selection
     // and normal assistant response in the conversation that started the work.
+    private static func validPostSequence(_ event:JSONObject,history:CADChatHistory,turn:String,topic:String,run:String?) -> Bool {
+        let previous=history.messages.filter { $0.postTurn == turn && $0.topicID == topic && $0.cadRun == run }
+        if event["event"] as? String == "team_post" {
+            guard ProjectConversation.validID(topic), let phase=event["phase"] as? Int,
+                  (1...2).contains(phase) else {return false}
+            return previous.count == phase-1
+        }
+        return previous.isEmpty
+    }
+
     static func threadPost(_ event: JSONObject, history: CADChatHistory, origin: String,
                            run: String?) -> CADChatMessage? {
         let diagram = SensorDiagram.receive(event["diagram"])
@@ -1839,7 +1850,7 @@ final class CADChatState: ObservableObject {
                ProjectConversation.validID(topic) && event["thread_title"] is String),
               let body = event["text"] as? String,
               !body.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty, body.count <= 16000,
-              !history.messages.contains(where:{ $0.postTurn == turn && $0.topicID == topic && $0.cadRun == run })
+              validPostSequence(event,history:history,turn:turn,topic:topic,run:run)
         else { return nil }
         let name=ProjectConversation.validID(topic) ? event["thread_title"] as? String :
             ProjectThreads.title(event["thread_title"] as? String,for:.topic(topic))
@@ -1861,8 +1872,8 @@ final class CADChatState: ObservableObject {
                   placement == nil || post.work?.tool == "placement_fit" || post.work?.tool == "placement_wiring" || post.work?.tool == "run_simulator" else { return }
             history.messages.append(post)
             if !persist() { history.messages.removeLast() }
-        case "thread_post":
-            guard running, let post = Self.threadPost(message,history:history,origin:turnTopic,run:verifiedRun(message)) else { return }
+        case "thread_post", "team_post":
+            guard running, !stopRequested, let post = Self.threadPost(message,history:history,origin:turnTopic,run:verifiedRun(message)) else { return }
             let previous=history.customChats
             if ProjectConversation.validID(post.topicID) {
                 guard let name=post.threadTitle, history.registerChat(id:post.topicID,name:name) else {return}

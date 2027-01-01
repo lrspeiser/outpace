@@ -532,6 +532,12 @@ def guide_turn(request: Prompt) -> Prompt:
 
 
 async def run(request: Prompt | EditPreview, executable: str | None):
+    if isinstance(request, Prompt):
+        from . import team_constraints, team_review
+
+        review = team_constraints.parse(request.text)
+        if review:
+            return await team_review.run(request, executable, review)
     request = route_guide(request)
     making_guide = isinstance(request, Prompt) and request.context.goal_task == "make"
     if making_guide:

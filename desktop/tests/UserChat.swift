@@ -271,6 +271,12 @@ import CryptoKit
                     result["attached"]=true
                 } catch { result["rejected"]="Open a STEP and attach a supported test dataset." }
             }
+            if let title=input["resume_step"] as? String {
+                let matches=workspace.recent.filter { $0.title == title }
+                if matches.count == 1 {
+                    workspace.request("resume",id:matches[0].id)
+                } else {result["rejected"]="Choose a unique assembly in Projects."}
+            }
             if let file=input["import_step"] as? String,
                file == (file as NSString).lastPathComponent, ["step","stp"].contains((file as NSString).pathExtension.lowercased()) {
                 let url=output.appendingPathComponent(file)

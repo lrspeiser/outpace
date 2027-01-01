@@ -986,6 +986,17 @@ enum ProjectChatsCheck {
         precondition(WorkspacePanel.destination("testing",placement:false) == .checks)
         precondition(WorkspacePanel.destination("purchasing",placement:true) == nil)
         precondition(posted(["turn":"old"]) == nil && posted(["project":"other"]) == nil)
+        var phase:JSONObject = ["event":"team_post","phase":1,"topic":"custom-"+String(repeating:"a",count:32),"thread_title":"Drive review"]
+        let proposal=posted(phase)!
+        design.messages.append(proposal)
+        precondition(posted(phase)==nil)
+        phase["phase"]=2
+        precondition(posted(phase.merging(["turn":"old"]) { _,new in new })==nil)
+        design.messages.append(posted(phase)!)
+        precondition(posted(phase)==nil)
+        phase["phase"]=3
+        precondition(posted(phase)==nil)
+        design.messages.removeLast(2)
         precondition(posted(["branch":"main"]) == nil && posted(["text":"  "]) == nil)
         precondition(posted(["topic":"files"]) == nil && posted([:],"checks") == nil)
         precondition(posted(["topic":"design"],"checks") == nil)

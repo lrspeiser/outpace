@@ -351,6 +351,10 @@ SOURCE_GUIDANCE = (
 
 
 def instructions(request):
+    if getattr(request.context, "team_role", False):
+        from .team_review import INSTRUCTIONS
+
+        return INSTRUCTIONS
     from .mount_move import guidance
 
     return (

@@ -28,6 +28,9 @@
 | [8. Connect your shop](https://outpace.is/#shop) | Prepare a sample for Bambu and Formlabs |
 | [9. Exchange CAD with Onshape](https://outpace.is/#cad) | Review a STEP copy both ways |
 | [10. Share with GitHub](https://outpace.is/#github) | Choose what to share and sync |
+| [11. Fix a tight bend](https://outpace.is/#reroute) | Mark the bend, reroute it and check the result |
+| [12. Recover a version](https://outpace.is/#restore) | Compare two designs and restore one safely |
+| [13. Shop drawings](https://outpace.is/#drawings) | Inspect the PDF and get the full-size DXF |
 
 [Get the game manual from FIRST](https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf) · [Robot STEP](https://outpace.is/assets/REBUILT.step) · [Recording notes](docs/homepage-videos.md)
 

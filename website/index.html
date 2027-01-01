@@ -7,9 +7,9 @@
   <meta name="description" content="Design mechanical parts and assemblies with ChatGPT, Claude or Gemini in Outpace for Mac and Windows. Mark up the 3D model, check fit and motion, and prepare files for printing or machining.">
   <link rel="canonical" href="https://outpace.is/">
   <meta property="og:title" content="Outpace — CAD for Mac and Windows">
-  <meta property="og:description" content="Go from a conversation to a part you can make. Watch a phone lift take shape, from the first sketch to a centered print plate.">
-  <meta property="og:image" content="https://outpace.is/assets/robot-assembly.png">
-  <meta property="og:image:alt" content="A robot chassis with four drive modules, a battery and red bumpers">
+  <meta property="og:description" content="Go from a conversation to a part you can make. Follow nine narrated lessons about a 2026 robotics project, from the game manual to the shop.">
+  <meta property="og:image" content="https://outpace.is/assets/rebuilt-robot.jpg">
+  <meta property="og:image:alt" content="Power routes on the REBUILT robot with two front pickup rollers and a rear electronics deck">
   <meta property="og:url" content="https://outpace.is/">
   <meta property="og:type" content="website">
   <meta name="theme-color" content="#071215">
@@ -43,7 +43,7 @@
         <p class="intro">Design with ChatGPT, Claude or Gemini in Outpace. Circle a change on the model, check how parts fit, and prepare files for your printer or machine shop.</p>
         <div class="actions">
           <a class="button" href="https://github.com/lrspeiser/outpace/releases/download/mac-v0.19.136/Outpace.zip"><svg aria-hidden="true"><use href="#download"/></svg>Download for Mac</a>
-          <a class="watch" href="#tutorials" data-film="lift"><svg aria-hidden="true"><use href="#play"/></svg>Watch tutorial <span>2:20</span></a>
+          <a class="watch" href="/assets/rebuilt-manual.mp4" data-film="manual"><svg aria-hidden="true"><use href="#play"/></svg>Watch lesson 1 <span>1:12</span></a>
         </div>
         <p class="requirements"><a href="https://github.com/lrspeiser/outpace/releases/tag/mac-v0.19.136">Preview 0.19.136</a> · Apple silicon · macOS 14 or later</p>
         <div class="windows-preview" id="windows-download">
@@ -53,24 +53,25 @@
       </div>
       <figure class="showcase">
         <div class="model">
-          <img src="/assets/robot-assembly.png" alt="A fitted swerve chassis with four drive modules, a strapped battery and removable bumpers" width="1040" height="672" fetchpriority="high">
-          <svg class="leaders" viewBox="0 0 1040 672" aria-hidden="true">
-            <path d="M279 304 164 189H92M530 270 726 74h156M780 438l132 132h67"/>
-            <circle cx="279" cy="304" r="7"/><circle cx="530" cy="270" r="7"/><circle cx="780" cy="438" r="7"/>
+          <img src="/assets/rebuilt-robot.jpg" alt="Power routes on the REBUILT robot with two front pickup rollers and a rear electronics deck" width="1420" height="1060" fetchpriority="high">
+          <svg class="leaders" viewBox="0 0 568 424" aria-hidden="true">
+            <path d="M155 213 88 146V93M318 132 424 26h48M344 292l72 72h86"/>
+            <circle cx="155" cy="213" r="4"/><circle cx="318" cy="132" r="4"/><circle cx="344" cy="292" r="4"/>
           </svg>
-          <a class="pin drive" href="/assets/chassis.mp4#t=40.083" data-film="chassis" data-time="40.083"><svg aria-hidden="true"><use href="#play"/></svg>Drive modules</a>
-          <a class="pin straps" href="/assets/chassis.mp4#t=65.083" data-film="chassis" data-time="65.083"><svg aria-hidden="true"><use href="#play"/></svg>Battery straps</a>
-          <a class="pin bumper" href="/assets/chassis.mp4#t=54.083" data-film="chassis" data-time="54.083"><svg aria-hidden="true"><use href="#play"/></svg>Bumpers</a>
+          <a class="pin drive" href="/assets/rebuilt-merge.mp4" data-film="merge"><svg aria-hidden="true"><use href="#play"/></svg>Subsystems</a>
+          <a class="pin straps" href="/assets/rebuilt-wiring.mp4" data-film="wiring"><svg aria-hidden="true"><use href="#play"/></svg>Power routes</a>
+          <a class="pin bumper" href="/assets/rebuilt-bom.mp4" data-film="bom"><svg aria-hidden="true"><use href="#play"/></svg>Parts &amp; cost</a>
         </div>
-        <figcaption><a href="https://github.com/lrspeiser/outpace/blob/main/EXAMPLES.md#build-the-swerve-base-with-controls-and-bumpers">Swerve chassis · View example files ↗</a></figcaption>
+        <figcaption><a href="/assets/REBUILT.step" download>REBUILT · Download the robot before wiring (STEP) ↓</a></figcaption>
       </figure>
     </section>
 
     <section class="band" id="tutorials" aria-labelledby="videos-title">
       <div class="shell section">
-        <p class="eyebrow">Video walkthroughs</p>
-        <h2 id="videos-title">What would you like to learn?</h2>
-        <p class="lead">Copy the prompts or try the sample files. These full-window recordings use a Mac development build with shorter waits. Some controls may differ in the download.</p>
+        <p class="eyebrow">Outpace lessons · 2026 FIRST Robotics Competition</p>
+        <h2 id="videos-title">Build a REBUILT robot with us.</h2>
+        <p class="lead">Can a robot carry a full load under the trench? Follow that question from the rulebook to a prototype. Try the prompts yourself, or <a href="/assets/rebuilt-agents.mp4" data-film="agents">connect your agent first</a>.</p>
+        <p class="film-note">Recorded in the Mac app using MCP. Waits are shortened. The designs still need physical testing.</p>
         <template id="lesson">
           <div class="lesson">
             <div class="lesson-controls">
@@ -87,211 +88,332 @@
         </template>
         <div class="cinema">
           <div class="screen">
-            <article data-player="lift">
-              <div class="lesson-topic">Research &amp; 3D printing</div>
-              <h3 class="question">Why won’t my phone charge in the car?</h3>
-              <video controls playsinline preload="none" poster="/assets/phone-lift.jpg" aria-label="From a charging problem to a centered print plate" src="/assets/phone-lift.mp4">
-                <track kind="captions" src="/assets/phone-lift.vtt" srclang="en" label="English">
-                <a href="/assets/phone-lift.mp4">Open the phone lift video</a>
+            <article data-player="manual">
+              <div class="lesson-topic">Lesson 01 / 09 · Start with the game manual</div>
+              <h3 class="question">Will a loaded robot fit under the trench?</h3>
+              <video controls playsinline preload="none" poster="/assets/rebuilt-manual.jpg" aria-label="Will a loaded robot fit under the trench?" src="/assets/rebuilt-manual.mp4">
+                <track kind="captions" src="/assets/rebuilt-manual.vtt" srclang="en" label="English">
+                <a href="/assets/rebuilt-manual.mp4">Watch Start with the game manual</a>
               </video>
-              <div class="chapters" role="group" aria-label="Phone lift chapters">
-                <button data-seek="0" data-tip="Start in Design. Include the phone, the car and what happens when you try to charge." data-prompt="My folding iPhone sits too low to charge in my Model Y. I don&#x27;t know the measurements. Can you look up how they fit and help me make a little lift I can print?">0:00 Describe the problem</button>
-                <button data-seek="7.667" data-tip="Check the reference dimensions and assumptions against your phone, case and tray.">0:08 Review the research</button>
-                <button data-seek="33.667" data-tip="Keep the phone and tray in the model as references. Ask for a removable support." data-prompt="Let&#x27;s try one removable bar. I don&#x27;t have a ruler. Pick a sensible first size for a test print and show me the model.">0:34 Choose a bar</button>
-                <button data-seek="56.333" data-tip="Check which surfaces touch before changing the geometry." data-prompt="Is that gap real or just rounding? Can you check it without changing the shape again?">0:56 Measure the gap</button>
-                <button data-seek="69.333" data-tip="Open Drawing → Mark up view. Circle the finger scoop with the pen and send this note with the drawing." data-prompt="Make this scoop a little deeper for my finger. Keep the phone at the same height.">1:09 Mark up the drawing</button>
-                <button data-seek="96.333" data-tip="Check for a 6 mm scoop and the same 16 mm lift at both ends.">1:36 Compare the scoop</button>
-                <button data-seek="117.333" data-tip="Ask for a print and open Make from the result. Verify the printer and the single selected part." data-prompt="Print it.">1:57 Prepare a print</button>
-                <button data-seek="132.583" data-tip="Choose Create centered 3MF. Review and slice the file in your slicer before printing.">2:13 Save the plate</button>
+              <div class="chapters" role="group" aria-label="Start with the game manual chapters">
+                <button data-seek="0" data-tip="Follow the blue route from the middle of the field back to the hub.">0:00 Start with a real trip</button>
+                <button data-seek="8.028" data-tip="Download the 2026 REBUILT game manual from FIRST. Start a new project and attach the PDF using the plus below the composer.">0:08 Attach the manual</button>
+                <button data-seek="19.221" data-tip="Paste this after the PDF appears in the conversation." data-prompt="We&#x27;re building a robot for REBUILT. Read the game manual and show us how to score, what the field looks like and which rules matter most. Can we collect balls and still fit under the trench? Show us a sketch with the page numbers.">0:19 Ask about the mission</button>
+                <button data-seek="27.394" data-tip="The nominal opening and the lowest field check differ. Open the linked source before choosing a target.">0:27 Check the tightest opening</button>
+                <button data-seek="39.358" data-tip="The picture is a concept. The two inches are static clearance at the proposed height.">0:39 Look inside the trench</button>
+                <button data-seek="49.901" data-tip="Use Try a loose ball on top. Retest the loaded robot with bounce and tilt before committing to this route.">0:50 Try a loose ball</button>
+                <button data-seek="60.285" data-tip="Use the Blue and Red controls to change the autonomous outcome. Check the active windows in the manual.">1:00 Check when points count</button>
               </div>
-              <p>The centered P1S plate contains one removable bar. You still need to slice it, test the fit and confirm charging. <a href="/assets/phone-lift.3mf" download>Unsliced plate ↓</a> · <a href="/assets/phone-lift.step" download>Lift STEP ↓</a></p>
-            </article>
-            <article data-player="daylight" hidden>
-              <div class="lesson-topic">Sensors, KiCad &amp; 3D printing</div>
-              <h3 class="question">Can a lamp dim itself when the sun comes out?</h3>
-              <video controls playsinline preload="none" poster="/assets/daylight.jpg" aria-label="Build a lamp that responds to daylight" src="/assets/daylight.mp4">
-                <track kind="captions" src="/assets/daylight.vtt" srclang="en" label="English">
-                <a href="/assets/daylight.mp4">Open the lamp walkthrough</a>
-              </video>
-              <div class="chapters" role="group" aria-label="Daylight chapters">
-                <button data-seek="0" data-tip="Start a project in Design. Ask for the Daylight template and inspect the first six parts." data-prompt="Use the Daylight lamp template. Build the base with the board, dial and display.">0:00 Base and controls</button>
-                <button data-seek="17.833" data-tip="Use the same chat. Look for the sensor at the top and the LED under the shade." data-prompt="Add the hollow arm, shade, LED and top sensor. Show me the wiring.">0:18 Arm and sensor</button>
-                <button data-seek="29.333" data-tip="Choose Open wiring &amp; build kit. Trace the green sensor pair through the hollow arm.">0:29 Ghost shell</button>
-                <button data-seek="40.333" data-tip="Return to chat. Set a 90% ceiling, check the board in KiCad and prepare the kit." data-prompt="Test auto-dimming at 90%, check the board in KiCad and prepare the build kit.">0:40 Test the lamp</button>
-                <button data-seek="60.167" data-tip="Open the latest lamp window. Find the sensor connector in Schematic.">1:00 Schematic</button>
-                <button data-seek="70.167" data-tip="Compare the signal route on the board with the connections in the schematic.">1:10 PCB layout</button>
-                <button data-seek="76.167" data-tip="In 3D wiring, compare Night, Office and Sunlight. Disable Auto-dim to test the manual limit.">1:16 Auto-dimming</button>
-                <button data-seek="95.167" data-tip="Run the local check and read the electrical, layout and schematic parity results.">1:35 KiCad checks</button>
-                <button data-seek="101.167" data-tip="In Build, drag Separation to inspect how the parts go together. Review BUILD.md before ordering.">1:41 Exploded view</button>
+              <div class="resources">
+                <a href="https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf">Get the REBUILT manual from FIRST (PDF) ↗</a>
+                <a href="/assets/rebuilt-manual.mp4" download>Download video ↓</a>
               </div>
-              <p><a href="/assets/daylight.html" target="_blank" rel="noopener">Try Daylight in your browser ↗</a> · <a href="/assets/daylight-kit.zip" download>Download the build kit ↓</a> · <a href="https://github.com/lrspeiser/outpace/blob/main/examples/daylight/BUILD.md">Build guide ↗</a></p>
-              <p>The template supplies the board, firmware and dimensions. Simulated output was 90%, 53% and 5%. KiCad 10.0.9 passed the board checks. The prototype still needs bench testing.</p>
-            </article>
-            <article data-player="chassis" hidden>
-              <div class="lesson-topic">Assembly fit</div>
-              <h3 class="question">Can the battery straps fit under the robot?</h3>
-              <video controls playsinline preload="none" poster="/assets/chassis.jpg" aria-label="A CAD study of a robot drive base and the straps that hold its battery." src="/assets/chassis.mp4">
-                <track kind="captions" src="/assets/chassis.vtt" srclang="en" label="English">
-                <a href="/assets/chassis.mp4">Play the video</a>
-              </video>
-              <div class="chapters" role="group" aria-label="Chassis chapters">
-                <button data-seek="0" data-tip="Describe the battery, straps and controls. Ask for a fit check and a way to reach the disconnect." data-prompt="Build a swerve drive base for a competition robot with a battery in the middle, two straps underneath, controls and bumpers. Check whether the braces get in the way and fix any clashes. Show me how I can reach the disconnect.">0:00 Design the base</button>
-                <button data-seek="9.083" data-tip="Follow the supplier model checks while the agent assembles the base.">0:09 Drive modules</button>
-                <button data-seek="40.083" data-tip="Inspect the space beneath the battery and both strap crossings.">0:40 Brace clearance</button>
-                <button data-seek="45.083" data-tip="Open the reach illustration in chat. Find the path over the rear bumper.">0:45 Disconnect access</button>
-                <button data-seek="59.083" data-tip="Check the difference between reaching the housing and operating the switch.">0:59 Bumpers</button>
-                <button data-seek="65.083" data-tip="Orbit underneath the base to inspect the supports. A steering envelope still needs a detailed sweep.">1:05 Battery straps</button>
-              </div>
-              <p>This layout cleared the braces. Check steering through a full rotation and try reaching the actual switch with a gloved hand. <a href="https://github.com/lrspeiser/outpace/blob/main/EXAMPLES.md#build-the-swerve-base-with-controls-and-bumpers">Related robot example ↗</a></p>
-            </article>
-            <article data-player="fixture" hidden>
-              <div class="lesson-topic">CAD conflicts</div>
-              <h3 class="question">How can we separate two overlapping plates?</h3>
-              <video controls playsinline preload="none" poster="/assets/fixture.jpg" aria-label="A CAD study of two overlapping sensor plates." src="/assets/fixture.mp4">
-                <track kind="captions" src="/assets/fixture.vtt" srclang="en" label="English">
-                <a href="/assets/fixture.mp4">Play the video</a>
-              </video>
-              <div class="chapters" role="group" aria-label="Fixture chapters">
-                <button data-seek="0" data-tip="Download the overlapping plates below, import the file and turn the model.">0:00 Open the STEP</button>
-                <button data-seek="9" data-tip="Ask Outpace to inspect both solids. Look for 1,152 mm³ of overlap." data-prompt="Can these two plates fit together like this? Show me where they collide.">0:09 Find the clash</button>
-                <button data-seek="25.667" data-tip="Keep the front plate fixed and ask Outpace to check the new position." data-prompt="Move the rear plate clear of the front one. Leave a small gap and check the fit again.">0:26 Request a gap</button>
-                <button data-seek="43.667" data-tip="Choose Preview move and inspect the proposed 4.5 mm shift in green.">0:44 Preview move</button>
-                <button data-seek="48.667" data-tip="Look at the joint from above. Apply the move, then verify the 0.5 mm gap in the saved file.">0:49 Check &amp; apply</button>
-              </div>
-              <p>Only the final position was checked. Compare the STEP files in Outpace. <a href="/assets/fixture-overlap.step" download>Overlapping plates ↓</a> · <a href="/assets/fixture-clear.step" download>Checked 0.5 mm gap ↓</a></p>
-            </article>
-            <article data-player="motion" hidden>
-              <div class="lesson-topic">Motion studies</div>
-              <h3 class="question">Will the roller pull a tube off the floor?</h3>
-              <video controls playsinline preload="none" poster="/assets/motion.jpg" aria-label="A side view of a pickup arm reaching for a tube." src="/assets/motion.mp4">
-                <track kind="captions" src="/assets/motion.vtt" srclang="en" label="English">
-                <a href="/assets/motion.mp4">Play the video</a>
-              </video>
-              <div class="chapters" role="group" aria-label="Motion chapters">
-                <button data-seek="0" data-tip="Start a new project and ask for an arm that picks up a tube from the floor." data-prompt="Build a robot pickup arm that rolls a hollow tube in from the floor. Show me how it moves and where it might jam.">0:00 Design a pickup</button>
-                <button data-seek="6.583" data-tip="Check whether the tube can enter under the roller and whether the closing motion reaches far enough.">0:07 Watch for jams</button>
-                <button data-seek="36.583" data-tip="Ask for less travel and consider the effect of mounting the arm on a different robot." data-prompt="Try a shorter swing. Would it still pick up the tube? What could go wrong if we moved the arm to a different robot?">0:37 Shorter swing</button>
-                <button data-seek="60.25" data-tip="Enlarge the illustration and compare starting lower with stopping early.">1:00 Compare endpoints</button>
-                <button data-seek="85.25" data-tip="Try the lowest setting. Check whether the tube can enter before the roller starts moving.">1:25 Change pivot height</button>
-                <button data-seek="100.25" data-tip="Inspect the assembly and plan a test of grip, retention and release.">1:40 Review the limits</button>
-              </div>
-              <p>A 78° swing kept the same endpoint when the arm started lower. The illustration assumes no slip. Grip needs a physical test. <a href="https://github.com/lrspeiser/outpace/blob/main/docs/intake-motion.md">Related motion study ↗</a></p>
-            </article>
-            <article data-player="wiring" hidden>
-              <div class="lesson-topic">Electrical wiring</div>
-              <h3 class="question">How do we get power from the base to the light?</h3>
-              <video controls playsinline preload="none" poster="/assets/wiring.jpg" aria-label="Routing two leads from a battery to a desk lamp." src="/assets/wiring.mp4">
-                <track kind="captions" src="/assets/wiring.vtt" srclang="en" label="English">
-                <a href="/assets/wiring.mp4">Play the video</a>
-              </video>
-              <div class="chapters" role="group" aria-label="Wire a desk lamp chapters">
-                <button data-seek="0" data-tip="Import the unwired STEP below. Find the battery, light and book.">0:00 Open the lamp</button>
-                <button data-seek="9" data-tip="Describe the route you want and the space to keep clear." data-prompt="The lamp looks right, but there’s nothing connecting the battery on the base to the light under the shade. Can you add both wires to this model? Keep them close to the stand and out of the way of my book. Show me the route in 3D and flag anything I should check.">0:09 Ask for both leads</button>
-                <button data-seek="39.917" data-tip="Open Sensors &amp; wiring and compare the proposed route with manual connections.">0:40 Find the proposal</button>
-                <button data-seek="50.917" data-tip="Inspect the routed copy and read the warnings about joins.">0:51 Open routed CAD</button>
-                <button data-seek="56.917" data-tip="Choose Before for the original model, then Paths to examine the ten wire sections.">0:57 Before and paths</button>
-                <button data-seek="64.917" data-tip="Show the return and supply leads one at a time. Confirm pins, strain relief and motion clearance.">1:05 Isolate each lead</button>
-              </div>
-              <p><a href="/assets/Desk-lamp.step" download>Unwired STEP ↓</a> · <a href="/assets/Desk-lamp-routed.step" download>Routed STEP ↓</a> · <a href="/assets/Desk-lamp-sections.csv" download>Wire sections ↓</a> · Terminal positions are inferred. Verify connectors and slack throughout the lamp’s travel.</p>
+              <details class="transcript">
+                <summary>Read the narration</summary>
+                <p><strong>0:00</strong> Our robot needs to collect balls in the middle of the field, get back under that narrow trench, and score. How low do we need to build it?</p>
+                <p><strong>0:08</strong> Start a new project. Use the plus beside the chat controls, choose Attach document or image, and select the game manual. Look for the file name in chat.</p>
+                <p><strong>0:19</strong> Ask what the robot has to do. Give Outpace the problem in your own words, and ask for page numbers so you can check the answer.</p>
+                <p><strong>0:27</strong> The manual says twenty two and a quarter inches. Outpace also finds a field checklist that allows twenty two. We use that smaller opening for our first check.</p>
+                <p><strong>0:39</strong> Click Trench and intake. The teal line is our proposed loaded height. With one layer of balls down in the tray, we have two inches to spare at rest.</p>
+                <p><strong>0:50</strong> Now try a loose ball on top. See the red mark? The frame fits, but the load hits the bar. That gives us a reason to add a cover.</p>
+                <p><strong>1:00</strong> Finally, open Scoring clock. The hubs take turns being active. A fast return only helps if we can shoot when ours counts. That’s what we’ll compare next.</p>
+              </details>
+              <a class="next-lesson" data-film="sim" href="/assets/rebuilt-sim.mp4">Next · Test different approaches →</a>
             </article>
             <article data-player="sim" hidden>
-              <div class="lesson-topic">Simulation tools</div>
-              <h3 class="question">Why does the pedal stop too soon?</h3>
-              <video controls playsinline preload="none" poster="/assets/sim.jpg" aria-label="A pottery wheel pedal that runs out of travel." src="/assets/sim.mp4">
-                <track kind="captions" src="/assets/sim.vtt" srclang="en" label="English">
-                <a href="/assets/sim.mp4">Play the video</a>
+              <div class="lesson-topic">Lesson 02 / 09 · Test different approaches</div>
+              <h3 class="question">Does a bigger hopper actually score faster?</h3>
+              <video controls playsinline preload="none" poster="/assets/rebuilt-sim.jpg" aria-label="Does a bigger hopper actually score faster?" src="/assets/rebuilt-sim.mp4">
+                <track kind="captions" src="/assets/rebuilt-sim.vtt" srclang="en" label="English">
+                <a href="/assets/rebuilt-sim.mp4">Watch Test different approaches</a>
               </video>
-              <div class="chapters" role="group" aria-label="Simulate a foot pedal chapters">
-                <button data-seek="0" data-tip="Start a new project and ask to see all three cases together. Use example dimensions." data-prompt="I’m making a foot pedal for my pottery wheel. It hits the stop before I can tip my foot far enough. Would pushing harder help, or should I lower the stop? Can you simulate it and show me the pedals moving side by side? Use example sizes so I can see the idea.">0:00 Compare two changes</button>
-                <button data-seek="9.833" data-tip="Allow the verified simulator when prompted. Keep the original pedal as the comparison.">0:10 Run the simulation</button>
-                <button data-seek="24.833" data-tip="Open the interactive illustration. Watch the first two pedals reach the same angle.">0:25 Compare travel</button>
-                <button data-seek="38.833" data-tip="Compare the third pedal with the first two. Check the final angle.">0:39 Lower the stop</button>
-                <button data-seek="50.833" data-tip="Drag back to the same instant. Look for the pedal that reaches its stop first.">0:51 Scrub the replay</button>
+              <div class="chapters" role="group" aria-label="Test different approaches chapters">
+                <button data-seek="0" data-tip="Ask for two editable versions. Hold the pickup and shooting locations constant." data-prompt="Show us two different robots. Try a low one that fits under the trench and a taller one that carries more balls. Build both versions in editable CAD and run the same simulated scoring trip for each. Show us the race side by side and tell us what to try on the field.">0:00 Give both robots the same task</button>
+                <button data-seek="11.784" data-tip="Look at the two option cards on the left and the working CAD on the right.">0:12 Watch the first CAD take shape</button>
+                <button data-seek="21.763" data-tip="Use the version controls above the CAD to inspect the loaded height.">0:22 Check the low version</button>
+                <button data-seek="32.421" data-tip="The revision has about four millimeters of estimated underside clearance in a side view. Test the full crossing.">0:32 Check the high version</button>
+                <button data-seek="43.933" data-tip="The model assumes a slower bump crossing and 80% accuracy. Timing and accuracy need measured inputs.">0:44 Race the full loads</button>
+                <button data-seek="59.322" data-tip="Compare expected points per second, then measure travel time and lost balls. This race models timing and leaves wheel contact unverified.">0:59 Choose a prototype</button>
               </div>
-              <p>The harder push reaches the same 7.7° stop sooner. Lowering the stop permits 15.5° in this example. Real linkages and controller limits can change the result. <a href="https://github.com/lrspeiser/outpace/blob/main/mccad/simulators.md">Simulator guide ↗</a></p>
+              <div class="resources">
+                <a href="/assets/rebuilt-sim.mp4" download>Download video ↓</a>
+              </div>
+              <details class="transcript">
+                <summary>Read the narration</summary>
+                <p><strong>0:00</strong> What if we give up the shortcut and carry more balls? Ask Outpace to build two versions and run the same scoring trip. The important part is giving both robots the same start and finish.</p>
+                <p><strong>0:12</strong> The first model has a recessed pickup. The orange shapes belong to the field. That lets us check where the robot and the field touch while the rest of the design is still taking shape.</p>
+                <p><strong>0:22</strong> Low Runner carries twelve balls in two layers. Loaded, it stands twenty inches tall. The model clears the trench with two inches to spare.</p>
+                <p><strong>0:32</strong> High Load carries eighteen, but it hits the arm. It has to take the bump. Outpace adjusts the bumper and axle spacing. There’s still very little room underneath.</p>
+                <p><strong>0:44</strong> Click Race. This is a timed estimate with the same pickup and shooting rates. Watch the teal robot return under the trench. It finishes in about thirteen seconds. Orange takes twenty, including the slower ride over the bump.</p>
+                <p><strong>0:59</strong> Orange scores more per trip. Divide by trip time and they’re almost tied at point seven points a second. I’d try the lower robot first, then time five loaded runs to see if the choice holds up.</p>
+              </details>
+              <a class="next-lesson" data-film="wiring" href="/assets/rebuilt-wiring.mp4">Next · Wire the robot →</a>
+            </article>
+            <article data-player="wiring" hidden>
+              <div class="lesson-topic">Lesson 03 / 09 · Wire the robot</div>
+              <h3 class="question">Will the rollers snag a wire?</h3>
+              <video controls playsinline preload="none" poster="/assets/rebuilt-wiring.jpg" aria-label="Will the rollers snag a wire?" src="/assets/rebuilt-wiring.mp4">
+                <track kind="captions" src="/assets/rebuilt-wiring.vtt" srclang="en" label="English">
+                <a href="/assets/rebuilt-wiring.mp4">Watch Wire the robot</a>
+              </video>
+              <div class="chapters" role="group" aria-label="Wire the robot chapters">
+                <button data-seek="0" data-tip="Find the two rollers and the electronics deck.">0:00 Find the moving parts</button>
+                <button data-seek="10.304" data-tip="Include the moving parts in the request." data-prompt="Can you wire our robot? Lay out the power from the battery through the main breaker and distribution hub to our drive and intake motors. Show the wires on the actual robot and test for tight spots near the rollers. Tell us what still needs a bench check.">0:10 Ask for a physical route</button>
+                <button data-seek="19.918" data-tip="Follow the retries in chat.">0:20 See where it gets stuck</button>
+                <button data-seek="31.121" data-tip="Choose Open routed CAD to inspect the proposal.">0:31 Open the routed model</button>
+                <button data-seek="42.336" data-tip="Compare the bare deck with the proposed paths.">0:42 Look behind the wires</button>
+                <button data-seek="51.49" data-tip="Trace a single lead, then compare it with the bundle.">0:51 Isolate one circuit</button>
+                <button data-seek="59.484" data-tip="Review bend limits and connector details before building.">0:59 Read the failed checks</button>
+              </div>
+              <div class="resources">
+                <a href="/assets/REBUILT.step">Download the robot STEP ↗</a>
+                <a href="/assets/rebuilt-wiring.mp4" download>Download video ↓</a>
+              </div>
+              <details class="transcript">
+                <summary>Read the narration</summary>
+                <p><strong>0:00</strong> Look at the front of our robot. Those two rollers grab the balls. A loose wire could get pulled in. We need to see the path all the way back to the battery.</p>
+                <p><strong>0:10</strong> Ask Outpace to lay out the power wires on this assembly. Name the parts that move and ask what you’ll still need to check on the bench.</p>
+                <p><strong>0:20</strong> The first pass found room for ten of thirteen runs. Watch the chat. Outpace tries a tighter spacing to find a path for the last three.</p>
+                <p><strong>0:31</strong> Click Open routed CAD. The colored lines are proposed wire paths. Getting all thirteen paths on screen is only the first check.</p>
+                <p><strong>0:42</strong> Switch to Before, then bring the paths back. Follow them past the edge of the deck. That’s a good place to look for rubbing.</p>
+                <p><strong>0:51</strong> Select the positive battery lead to see it by itself. Bring back the other wires and look for tight turns where they come together.</p>
+                <p><strong>0:59</strong> Neither roller hit a wire in the sampled positions. But every route missed the bend target, and the terminals are unconfirmed. I’d revise the paths before trying a mockup.</p>
+              </details>
+              <a class="next-lesson" data-film="merge" href="/assets/rebuilt-merge.mp4">Next · Merge two subsystems →</a>
+            </article>
+            <article data-player="merge" hidden>
+              <div class="lesson-topic">Lesson 04 / 09 · Merge two subsystems</div>
+              <h3 class="question">Can two people change one robot without overwriting each other?</h3>
+              <video controls playsinline preload="none" poster="/assets/rebuilt-merge.jpg" aria-label="Can two people change one robot without overwriting each other?" src="/assets/rebuilt-merge.mp4">
+                <track kind="captions" src="/assets/rebuilt-merge.vtt" srclang="en" label="English">
+                <a href="/assets/rebuilt-merge.mp4">Watch Merge two subsystems</a>
+              </video>
+              <div class="chapters" role="group" aria-label="Merge two subsystems chapters">
+                <button data-seek="0" data-tip="Start each variation from the same design. Give the work a name.">0:00 Give each team a variation</button>
+                <button data-seek="11.674" data-tip="Ask for one change and state what to keep." data-prompt="I&#x27;m working on the hopper. Give the balls a little more protection by making the tray sides taller. Keep the rest of the robot as it is and show me the updated CAD.">0:12 Hopper team</button>
+                <button data-seek="21.362" data-tip="Give the intake its own scope." data-prompt="I&#x27;m working on the intake. Make the front ramp a bit wider so we catch balls coming in off center. Leave the rest of the robot alone. Show me the new CAD and check that it fits.">0:21 Intake team</button>
+                <button data-seek="30.691" data-tip="Compare against the current main version.">0:31 Compare the first change</button>
+                <button data-seek="40.379" data-tip="Review open checks before merging into the working preview.">0:40 Review before merging</button>
+                <button data-seek="51.559" data-tip="Resolve the title, then check the combined design.">0:52 Resolve the shared title</button>
+                <button data-seek="62.769" data-tip="Choose Merge as working preview after checking the result.">1:03 Read the combined check</button>
+                <button data-seek="75.179" data-tip="Recheck the loaded robot after merging. The STEP below contains both edits.">1:15 Inspect both edits</button>
+              </div>
+              <div class="resources">
+                <a href="/assets/REBUILT-merged.step">Download the merged robot ↗</a>
+                <a href="/assets/rebuilt-merge.mp4" download>Download video ↓</a>
+              </div>
+              <details class="transcript">
+                <summary>Read the narration</summary>
+                <p><strong>0:00</strong> We keep losing balls at two different places. Open Versions and give each team a variation of this robot. I’m using separate Outpace sessions to play both roles.</p>
+                <p><strong>0:12</strong> The hopper team wants the balls to stay in the tray. In their chat, they ask for taller sides. Everything else should stay put.</p>
+                <p><strong>0:21</strong> Meanwhile, the intake team wants to catch balls coming in off center. They widen the front ramp in a separate chat. Both teams can keep working.</p>
+                <p><strong>0:31</strong> Back on the main robot, click Compare for the hopper. Read the change list. The tray walls got taller. Now check the combined design.</p>
+                <p><strong>0:40</strong> The first check found no solid overlaps. We’ll take the hopper as a working preview. That leaves the real question, whether it keeps balls in, open for testing.</p>
+                <p><strong>0:52</strong> Now compare the intake. Both teams changed the title. Keep the current name. The independent changes to the tray and ramp stay together. Check the combination again.</p>
+                <p><strong>1:03</strong> Here are the three views. Current robot, intake changes, and the result. The combined check found no solid overlaps. We can merge this one as a working preview too.</p>
+                <p><strong>1:15</strong> Both variations are still in Versions. Back on main, we have taller tray walls and guides on a wider ramp. Next, repeat the loaded clearance and pickup tests.</p>
+              </details>
+              <a class="next-lesson" data-film="bom" href="/assets/rebuilt-bom.mp4">Next · Build the parts list →</a>
             </article>
             <article data-player="bom" hidden>
-              <div class="lesson-topic">Purchasing &amp; BOM</div>
-              <h3 class="question">What should we buy for ten flower presses?</h3>
-              <video controls playsinline preload="none" poster="/assets/bom.jpg" aria-label="Cut and buy lists for a class set of flower presses." src="/assets/bom.mp4">
-                <track kind="captions" src="/assets/bom.vtt" srclang="en" label="English">
-                <a href="/assets/bom.mp4">Play the video</a>
+              <div class="lesson-topic">Lesson 05 / 09 · Build the parts list</div>
+              <h3 class="question">What should we buy and what can we make at school?</h3>
+              <video controls playsinline preload="none" poster="/assets/rebuilt-bom.jpg" aria-label="What should we buy and what can we make at school?" src="/assets/rebuilt-bom.mp4">
+                <track kind="captions" src="/assets/rebuilt-bom.vtt" srclang="en" label="English">
+                <a href="/assets/rebuilt-bom.mp4">Watch Build the parts list</a>
               </video>
-              <div class="chapters" role="group" aria-label="Build a parts list (BOM) chapters">
-                <button data-seek="0" data-tip="Describe the boards and hardware. Let Outpace pick a starting size." data-prompt="I want to make a little press for drying flowers. Just two wooden boards with four bolts, washers and wing nuts, one in each corner. Show me a simple 3D model. Pick a size I can try at home.">0:00 Design the press</button>
-                <button data-seek="26.333" data-tip="Inspect the four corner holes and the two 210 × 160 mm boards.">0:26 Check the boards</button>
-                <button data-seek="31.333" data-tip="Keep the same project. Ask for a visual bill of materials with separate cut and buy lists." data-prompt="Can you show me a visual bill of materials for one press and for ten? Separate what to cut from what to buy. Leave the flowers and paper out of the parts count. Don’t place an order.">0:31 One or ten</button>
-                <button data-seek="55.5" data-tip="Open the visual list in chat. Count two washers for each bolt.">0:56 Inspect the list</button>
-                <button data-seek="70.5" data-tip="Review the suggested hardware purchases. Unpriced items still need supplier quotes.">1:11 Parts &amp; cost</button>
-                <button data-seek="76.5" data-tip="Choose ten builds. Check for 20 boards, 40 bolts, 80 washers and 40 wing nuts.">1:17 Ten presses</button>
+              <div class="chapters" role="group" aria-label="Build the parts list chapters">
+                <button data-seek="0" data-tip="Ask for one robot and exclude the field." data-prompt="What would it cost to build one of these? Make a bill of materials from our CAD. Show us what we could make at school and what we&#x27;d buy, with suppliers and rough prices. Leave the field and game pieces off the shopping list.">0:00 Budget one robot</button>
+                <button data-seek="11.337" data-tip="Check the suggested process and supplier for each part.">0:11 Read the shopping plan</button>
+                <button data-seek="22.859" data-tip="Use the component list to work through the CAD.">0:23 Open the component list</button>
+                <button data-seek="33.93" data-tip="Select the corner bridge and check how each estimate was made.">0:34 Compare ways to make it</button>
+                <button data-seek="43.252" data-tip="Check the quantity and the unpriced rows.">0:43 Change the quantity</button>
+                <button data-seek="53.876" data-tip="Treat this as an early budget. Check current prices and stock.">0:54 Check supplier assumptions</button>
+                <button data-seek="67.888" data-tip="Save BOM.csv and keep the purchasing notes with it.">1:08 Take the list with you</button>
               </div>
-              <p>Ten presses use 180 pieces. The stock hardware needs supplier prices. No order was placed. <a href="/assets/Flower-press-sourcing.csv" download>One press CSV ↓</a> · <a href="#assembly">Next, assemble the press →</a></p>
+              <div class="resources">
+                <a href="/assets/REBUILT-BOM.csv">Download CAD quantities ↗</a>
+                <a href="/assets/rebuilt-bom.mp4" download>Download video ↓</a>
+              </div>
+              <details class="transcript">
+                <summary>Read the narration</summary>
+                <p><strong>0:00</strong> We want a budget for one robot. The orange frame belongs to the field. Ask for a bill of materials that leaves that out, and separates what we’ll make from what we’ll buy.</p>
+                <p><strong>0:11</strong> Here’s the split. We can make the plates and hopper in the school shop. Motors and the power distribution hub go on the shopping list. The links lead to suppliers.</p>
+                <p><strong>0:23</strong> Open Parts and cost. Select a real component to see its options. Let’s look at a corner bridge, the little block that joins two rails.</p>
+                <p><strong>0:34</strong> For one bridge, compare making it here with getting a quote. The material, setup time and amount of finishing can change which option makes sense.</p>
+                <p><strong>0:43</strong> Try ten, then switch back to one. Look for unpriced items. A subtotal with missing prices can make the robot look much cheaper than it is.</p>
+                <p><strong>0:54</strong> Open Order Parts for the supplier breakdown. This particular plan allows roughly thirty four hundred to forty four hundred dollars, assuming school labor. Confirm the exact parts and team pricing first.</p>
+                <p><strong>1:08</strong> Under Generated files, save the C S V. It gives us counts from the model. Keep the supplier notes alongside it for prices, missing hardware and parts that still need a fit check.</p>
+              </details>
+              <a class="next-lesson" data-film="shop" href="/assets/rebuilt-shop.mp4">Next · Connect your shop →</a>
             </article>
-            <article data-player="assembly" hidden>
-              <div class="lesson-topic">Assembly instructions</div>
-              <h3 class="question">Which way do the bolts go?</h3>
-              <video controls playsinline preload="none" poster="/assets/assembly.jpg" aria-label="Illustrated steps for assembling a flower press." src="/assets/assembly.mp4">
-                <track kind="captions" src="/assets/assembly.vtt" srclang="en" label="English">
-                <a href="/assets/assembly.mp4">Play the video</a>
+            <article data-player="shop" hidden>
+              <div class="lesson-topic">Lesson 06 / 09 · Connect your shop</div>
+              <h3 class="question">Can we try one part before making the whole robot?</h3>
+              <video controls playsinline preload="none" poster="/assets/rebuilt-shop.jpg" aria-label="Can we try one part before making the whole robot?" src="/assets/rebuilt-shop.mp4">
+                <track kind="captions" src="/assets/rebuilt-shop.vtt" srclang="en" label="English">
+                <a href="/assets/rebuilt-shop.mp4">Watch Connect your shop</a>
               </video>
-              <div class="chapters" role="group" aria-label="Follow assembly steps chapters">
-                <button data-seek="0" data-tip="Use the same flower press project. Ask for the tools, entry direction and seating checks for each step." data-prompt="I’m new to this. Show me how to assemble one flower press. Show just the parts and tools for each step. Which side does each piece go in from? Check that I can reach it and tell me how to tell when it’s seated.">0:00 Continue the press</button>
-                <button data-seek="24.75" data-tip="Check the board holes, then raise the bottom board for access.">0:25 Open the guide</button>
-                <button data-seek="39.75" data-tip="Fit the bolts from below with a washer against each head.">0:40 Insert bolts</button>
-                <button data-seek="48.75" data-tip="Lower the top board for a dry fit. Add a washer above each corner.">0:49 Fit the top</button>
-                <button data-seek="59.75" data-tip="Start each nut by hand. Check finger clearance before tightening.">1:00 Start wing nuts</button>
-                <button data-seek="76.75" data-tip="Tighten opposite corners gradually. Use scrap paper to check for even pressure.">1:17 Test the grip</button>
-                <button data-seek="85.75" data-tip="Read the open check. Compare the boards and hardware in Parts &amp; cost with the guide.">1:26 Review checks</button>
+              <div class="chapters" role="group" aria-label="Connect your shop chapters">
+                <button data-seek="0" data-tip="Pick one small part that answers a design question.">0:00 Pick a fit sample</button>
+                <button data-seek="9.003" data-tip="Check the profile against the physical printer.">0:09 Read the Bambu profile</button>
+                <button data-seek="23.098" data-tip="Verify that the local sample slice succeeds.">0:23 Test and save</button>
+                <button data-seek="31.486" data-tip="Ask for one part and stop for review." data-prompt="Let&#x27;s start smaller. Print one corner bridge as a fit sample on my Bambu. Please make the actual file for review, just the one part, and don&#x27;t send it.">0:31 Prepare one bridge</button>
+                <button data-seek="41.535" data-tip="Check the plate and slice in Bambu Studio.">0:42 Find the print file</button>
+                <button data-seek="54.364" data-tip="Check the printer and resin in PreForm.">0:54 Find the resin printer</button>
+                <button data-seek="62.915" data-tip="Wait for the local setup check to finish.">1:03 Run the PreForm test</button>
+                <button data-seek="71.256" data-tip="Make a single-part preview without changing its dimensions." data-prompt="Make a standalone editable CAD preview of just one of those corner bridges so we can test the fit. Keep it exactly the same size and shape as in the robot. Don&#x27;t include any other parts.">1:11 Isolate the part</button>
+                <button data-seek="81.489" data-tip="Name the saved printer in chat." data-prompt="Print it on my Form Studio 1.">1:21 Ask for a print</button>
+                <button data-seek="91.683" data-tip="Review time and material, then open Review and send.">1:32 Check time and resin</button>
+                <button data-seek="103.972" data-tip="Send only after reviewing the setup and checking the machine.">1:44 Stop before sending</button>
               </div>
-              <p>The 21-step guide is a draft. Dry-fit the four corners and check the pressure with paper. <a href="#bom">Start with the parts list →</a></p>
+              <div class="resources">
+                <a href="/assets/REBUILT-bridge.3mf">Download the unsliced 3MF ↗</a>
+                <a href="/assets/rebuilt-shop.mp4" download>Download video ↓</a>
+              </div>
+              <details class="transcript">
+                <summary>Read the narration</summary>
+                <p><strong>0:00</strong> Before making a whole frame, let’s try one corner bridge. It’s the block between two rails. We want to check the fit, so we’ll make one sample.</p>
+                <p><strong>0:09</strong> In Equipment, choose Bambu. Click Check Studio settings. We’re looking for the printer, nozzle and material we actually have. If they’re wrong, update Bambu Studio first.</p>
+                <p><strong>0:23</strong> Test and save runs a tiny slice on this Mac. That time is for the connection test. We haven’t sliced the bridge yet.</p>
+                <p><strong>0:31</strong> Back in chat, ask for one bridge for the Bambu. Be specific about which part. A fit sample is a quick way to catch a mismatch.</p>
+                <p><strong>0:42</strong> Open Generated files. The three M F file is ready for Bambu Studio. Open it there, check orientation and supports, then slice the plate before you consider sending it.</p>
+                <p><strong>0:54</strong> For a resin sample, go back to All printers and choose Formlabs. Find the printer through PreForm, then check the selected resin and layer thickness.</p>
+                <p><strong>1:03</strong> Click Test and save. This checks that PreForm can prepare a sample locally. We’ll use the saved printer in the robot chat.</p>
+                <p><strong>1:11</strong> Our first request from the full assembly didn’t give us the supported file we needed. Here’s what worked. Ask for one bridge in its own preview, at the original size.</p>
+                <p><strong>1:21</strong> With that preview open, I can simply say, print it on my Form Studio one. Outpace hands that part to PreForm to check its orientation and generate supports.</p>
+                <p><strong>1:32</strong> PreForm estimates two hours and fifty three minutes, and two hundred fifty one milliliters including supports. That’s a lot for a fit test. I’d compare it with the filament option.</p>
+                <p><strong>1:44</strong> Here’s where you check the actual supports, printer and resin before sending. We’ll stop here. Neither printer has received a job.</p>
+              </details>
+              <a class="next-lesson" data-film="cad" href="/assets/rebuilt-cad.mp4">Next · Exchange CAD with Onshape →</a>
+            </article>
+            <article data-player="cad" hidden>
+              <div class="lesson-topic">Lesson 07 / 09 · Exchange CAD with Onshape</div>
+              <h3 class="question">How do we bring the robot in and send changes back?</h3>
+              <video controls playsinline preload="none" poster="/assets/rebuilt-cad.jpg" aria-label="How do we bring the robot in and send changes back?" src="/assets/rebuilt-cad.mp4">
+                <track kind="captions" src="/assets/rebuilt-cad.vtt" srclang="en" label="English">
+                <a href="/assets/rebuilt-cad.mp4">Watch Exchange CAD with Onshape</a>
+              </video>
+              <div class="chapters" role="group" aria-label="Exchange CAD with Onshape chapters">
+                <button data-seek="0" data-tip="Choose Connect CAD and select Onshape.">0:00 Connect CAD</button>
+                <button data-seek="8.916" data-tip="Keep your login private. In Onshape, export the Assembly or Part Studio as STEP and download the file.">0:09 Keep sign-in private</button>
+                <button data-seek="17.287" data-tip="Choose the STEP you downloaded or use the sample below." data-prompt="Can I import our robot from Onshape?">0:17 Ask for the import</button>
+                <button data-seek="26.627" data-tip="Review the filename and size. Use Add to project to grant access, or Open as separate assembly to inspect the file.">0:27 Review one file</button>
+                <button data-seek="36.948" data-tip="The imported snapshot opens in its own workspace. Return to an editable project to send a revised version.">0:37 Inspect the geometry</button>
+                <button data-seek="50.137" data-tip="Check the destination before choosing Share STEP. This recording stops before uploading anything." data-prompt="Export our robot to Onshape.">0:50 Export a reviewed version</button>
+              </div>
+              <div class="resources">
+                <a href="/assets/REBUILT.step">Download the robot STEP ↗</a>
+                <a href="/assets/rebuilt-cad.mp4" download>Download video ↓</a>
+              </div>
+              <details class="transcript">
+                <summary>Read the narration</summary>
+                <p><strong>0:00</strong> Suppose a teammate already built our robot in Onshape. Start with Connect CAD on the setup screen. You can also find this control later in Connections.</p>
+                <p><strong>0:09</strong> Sign in to Onshape with your own account. Outpace keeps the browser session separate from the model. You decide which file the project gets.</p>
+                <p><strong>0:17</strong> In chat, ask to import the robot from Onshape. You can open the site here. For this lesson, we’ll use the robot STEP file linked below the player.</p>
+                <p><strong>0:27</strong> Click Choose STEP. Check the filename and destination. Adding a copy lets the agent use it in chat. I’ll open it as a separate assembly to look it over first.</p>
+                <p><strong>0:37</strong> Here’s the top view. Check the motors, tray and electronics deck. A STEP file carries the shape. The original feature history stays in Onshape, and later changes need another export.</p>
+                <p><strong>0:50</strong> Back in our editable robot project, ask to export to Onshape. Check the version and destination. Open the document and choose Import, or save a copy. We’ll stop here before sharing the file.</p>
+              </details>
+              <a class="next-lesson" data-film="github" href="/assets/rebuilt-github.mp4">Next · Share with GitHub →</a>
+            </article>
+            <article data-player="github" hidden>
+              <div class="lesson-topic">Lesson 08 / 09 · Share with GitHub</div>
+              <h3 class="question">Who owns the robot, and how does a teammate get a copy?</h3>
+              <video controls playsinline preload="none" poster="/assets/rebuilt-github.jpg" aria-label="Who owns the robot, and how does a teammate get a copy?" src="/assets/rebuilt-github.mp4">
+                <track kind="captions" src="/assets/rebuilt-github.vtt" srclang="en" label="English">
+                <a href="/assets/rebuilt-github.mp4">Watch Share with GitHub</a>
+              </video>
+              <div class="chapters" role="group" aria-label="Share with GitHub chapters">
+                <button data-seek="0" data-tip="Start with the main project you want to share.">0:00 Choose one project</button>
+                <button data-seek="10.536" data-tip="Choose the GitHub account that should own the private project.">0:11 Connect your account</button>
+                <button data-seek="23.969" data-tip="If your project is already linked, check its owner and sharing settings.">0:24 Check the scope</button>
+                <button data-seek="39.288" data-tip="Review attachments and automatic sync before creating the project.">0:39 Decide what travels</button>
+                <button data-seek="52.773" data-tip="After creation, use Look up, check the account, then Invite.">0:53 Give a teammate access</button>
+                <button data-seek="65.545" data-tip="Confirm the repository and device before approving access.">1:06 Open Project sync</button>
+                <button data-seek="78.415" data-tip="Sync can continue with the design closed. Keep Outpace open.">1:18 One project or the library</button>
+              </div>
+              <div class="resources">
+                <a href="https://github.com/lrspeiser/outpace/blob/main/docs/distribution-sharing.md#invite-someone">Read the invitation steps ↗</a>
+                <a href="/assets/rebuilt-github.mp4" download>Download video ↓</a>
+              </div>
+              <details class="transcript">
+                <summary>Read the narration</summary>
+                <p><strong>0:00</strong> We have a working robot and two variations. I want a teammate to help with the open checks. I’ll show the sharing settings and explain the invitation without sending one.</p>
+                <p><strong>0:11</strong> Open the Projects menu and choose Share project. Continue with GitHub and approve the sign in. If your Mac already has a GitHub command line login, you can use Other options.</p>
+                <p><strong>0:24</strong> Here’s the signed in view. This robot is still local. Create private project would put it in a private repository under your account. Sent chat, previews, design files and open checks travel together.</p>
+                <p><strong>0:39</strong> Open Advanced. We can include the original manual if teammates need it. Read this carefully. That choice includes future uploads too. Draft messages and account sign ins stay on this Mac.</p>
+                <p><strong>0:53</strong> After creating the project, look up your teammate by GitHub username. Verify the account before inviting them. An invitation grants write access. They’ll use their own AI account.</p>
+                <p><strong>1:06</strong> On the other Mac, open Project sync and accept the invitation. Check the device fingerprints together. The owner approves the device. For your own second Mac, use the same account.</p>
+                <p><strong>1:18</strong> The library switch is broader. It can also approve your other devices automatically. For one shared robot, leave that off. Keep both apps running and check for the latest chat and preview.</p>
+              </details>
+              <a class="next-lesson" data-film="agents" href="/assets/rebuilt-agents.mp4">Next · Connect your agent →</a>
+            </article>
+            <article data-player="agents" hidden>
+              <div class="lesson-topic">Lesson 09 / 09 · Connect your agent</div>
+              <h3 class="question">Which account will run the robot project?</h3>
+              <video controls playsinline preload="none" poster="/assets/rebuilt-agents.jpg" aria-label="Which account will run the robot project?" src="/assets/rebuilt-agents.mp4">
+                <track kind="captions" src="/assets/rebuilt-agents.vtt" srclang="en" label="English">
+                <a href="/assets/rebuilt-agents.mp4">Watch Connect your agent</a>
+              </video>
+              <div class="chapters" role="group" aria-label="Connect your agent chapters">
+                <button data-seek="0" data-tip="Choose an account with access to its coding client. A separate API key is optional.">0:00 Choose an account</button>
+                <button data-seek="11.088" data-tip="Choose Check connection and start. With Codex you can steer an active task.">0:11 ChatGPT and Codex</button>
+                <button data-seek="24.189" data-tip="Install Claude Code if needed and sign in with Claude. Verify Outpace chat before starting.">0:24 Claude Code</button>
+                <button data-seek="35.729" data-tip="Check your Google account has access to Antigravity CLI. Verification uses a short test message.">0:36 Gemini and Antigravity</button>
+                <button data-seek="47.572" data-tip="Return to lesson one with the manual ready. Provider usage limits apply.">0:48 Start designing</button>
+              </div>
+              <div class="resources">
+                <a href="https://github.com/lrspeiser/outpace/blob/main/docs/connect-agent.md">Read the agent setup guide ↗</a>
+                <a href="/assets/rebuilt-agents.mp4" download>Download video ↓</a>
+              </div>
+              <details class="transcript">
+                <summary>Read the narration</summary>
+                <p><strong>0:00</strong> Each person working on our robot brings their own AI account. On a new Mac, Outpace starts here. You can also get back from the Projects menu, under Connect agent.</p>
+                <p><strong>0:11</strong> Chat G P T is selected first. Install Codex if prompted, then sign in through the browser. Here, the two green checks mean Outpace found the app and the login.</p>
+                <p><strong>0:24</strong> Click Claude to use a Claude Code account. The last check sends a short test message, so it uses a little of your plan. It leaves the robot design out.</p>
+                <p><strong>0:36</strong> For Gemini, sign in with a Google account that has access to Antigravity. Claude and Gemini both support CAD. They queue your follow up until the current task finishes.</p>
+                <p><strong>0:48</strong> I’ll go back to Codex so I can change direction while the robot is building. Choose Check connection and start. Then attach the manual from lesson one.</p>
+              </details>
             </article>
           </div>
-          <nav class="playlist" aria-label="Choose a walkthrough">
-            <a href="/assets/phone-lift.mp4" data-film="lift" aria-current="true">
-              <img src="/assets/phone-lift.jpg" alt="" width="128" height="80">
-              <span><b>Research &amp; 3D printing</b><span class="example">Design a phone lift</span><small>2:20 · Narrated · CC</small></span>
+          <nav class="playlist" aria-label="Robot lessons">
+            <a href="/assets/rebuilt-manual.mp4" data-film="manual" aria-current="true">
+              <img src="/assets/rebuilt-manual.jpg" alt="" width="128" height="88" loading="lazy">
+              <span><b>01 · Start with the game manual</b><span class="example">Turn a rule into a design decision</span><small>1:12 · Narrated · CC</small></span>
             </a>
-            <a href="/assets/daylight.mp4" data-film="daylight">
-              <img src="/assets/daylight.jpg" alt="" width="128" height="80">
-              <span><b>Sensors &amp; KiCad</b><span class="example">Build an auto-dimming lamp</span><small>1:54 · Narrated · CC</small></span>
+            <a href="/assets/rebuilt-sim.mp4" data-film="sim">
+              <img src="/assets/rebuilt-sim.jpg" alt="" width="128" height="88" loading="lazy">
+              <span><b>02 · Test different approaches</b><span class="example">Race two routes against the clock</span><small>1:14 · Narrated · CC</small></span>
             </a>
-            <a href="/assets/chassis.mp4" data-film="chassis">
-              <img src="/assets/chassis.jpg" alt="" width="128" height="80">
-              <span><b>Assembly fit</b><span class="example">Fit a robot battery</span><small>1:18 · Narrated · CC</small></span>
+            <a href="/assets/rebuilt-wiring.mp4" data-film="wiring">
+              <img src="/assets/rebuilt-wiring.jpg" alt="" width="128" height="88" loading="lazy">
+              <span><b>03 · Wire the robot</b><span class="example">Route power and test moving parts</span><small>1:12 · Narrated · CC</small></span>
             </a>
-            <a href="/assets/fixture.mp4" data-film="fixture">
-              <img src="/assets/fixture.jpg" alt="" width="128" height="80">
-              <span><b>CAD conflicts</b><span class="example">Fix overlapping plates</span><small>1:04 · Narrated · CC</small></span>
+            <a href="/assets/rebuilt-merge.mp4" data-film="merge">
+              <img src="/assets/rebuilt-merge.jpg" alt="" width="128" height="88" loading="lazy">
+              <span><b>04 · Merge two subsystems</b><span class="example">Review the hopper and intake together</span><small>1:27 · Narrated · CC</small></span>
             </a>
-            <a href="/assets/motion.mp4" data-film="motion">
-              <img src="/assets/motion.jpg" alt="" width="128" height="80">
-              <span><b>Motion studies</b><span class="example">Test a pickup arm</span><small>1:46 · Narrated · CC</small></span>
+            <a href="/assets/rebuilt-bom.mp4" data-film="bom">
+              <img src="/assets/rebuilt-bom.jpg" alt="" width="128" height="88" loading="lazy">
+              <span><b>05 · Build the parts list</b><span class="example">Check quantities, suppliers and cost</span><small>1:22 · Narrated · CC</small></span>
             </a>
-            <a href="/assets/wiring.mp4" data-film="wiring">
-              <img src="/assets/wiring.jpg" alt="" width="128" height="80">
-              <span><b>Electrical wiring</b><span class="example">Route a desk lamp cable</span><small>1:19 · Narrated · CC</small></span>
+            <a href="/assets/rebuilt-shop.mp4" data-film="shop">
+              <img src="/assets/rebuilt-shop.jpg" alt="" width="128" height="88" loading="lazy">
+              <span><b>06 · Connect your shop</b><span class="example">Prepare a sample for Bambu and Formlabs</span><small>1:55 · Narrated · CC</small></span>
             </a>
-            <a href="/assets/sim.mp4" data-film="sim">
-              <img src="/assets/sim.jpg" alt="" width="128" height="80">
-              <span><b>Simulation tools</b><span class="example">Compare pedal stops</span><small>0:56 · Narrated · CC</small></span>
+            <a href="/assets/rebuilt-cad.mp4" data-film="cad">
+              <img src="/assets/rebuilt-cad.jpg" alt="" width="128" height="88" loading="lazy">
+              <span><b>07 · Exchange CAD with Onshape</b><span class="example">Review a STEP copy both ways</span><small>1:04 · Narrated · CC</small></span>
             </a>
-            <a href="/assets/bom.mp4" data-film="bom">
-              <img src="/assets/bom.jpg" alt="" width="128" height="80">
-              <span><b>Purchasing &amp; BOM</b><span class="example">Plan parts for ten presses</span><small>1:26 · Narrated · CC</small></span>
+            <a href="/assets/rebuilt-github.mp4" data-film="github">
+              <img src="/assets/rebuilt-github.jpg" alt="" width="128" height="88" loading="lazy">
+              <span><b>08 · Share with GitHub</b><span class="example">Choose what to share and sync</span><small>1:30 · Narrated · CC</small></span>
             </a>
-            <a href="/assets/assembly.mp4" data-film="assembly">
-              <img src="/assets/assembly.jpg" alt="" width="128" height="80">
-              <span><b>Assembly instructions</b><span class="example">Build a flower press</span><small>1:42 · Narrated · CC</small></span>
+            <a href="/assets/rebuilt-agents.mp4" data-film="agents">
+              <img src="/assets/rebuilt-agents.jpg" alt="" width="128" height="88" loading="lazy">
+              <span><b>09 · Connect your agent</b><span class="example">Codex, Claude Code and Google Gemini</span><small>0:57 · Narrated · CC</small></span>
             </a>
-            <details class="team-lesson" id="team">
-              <summary><b>Multi-user projects</b><span class="example">Invite someone to a design</span><small>Written guide · 3 steps</small></summary>
-              <ol>
-                <li>Open a saved native design on its main branch. Choose <strong>Projects → … → Share project</strong>.</li>
-                <li>Check the history and attachments before creating the private GitHub project. Invite your teammate and approve their device.</li>
-                <li>Have them connect their own AI account. Review competing changes together before integrating them.</li>
-              </ol>
-              <a href="https://github.com/lrspeiser/outpace/blob/main/docs/distribution-sharing.md#invite-someone">Read the sharing guide ↗</a>
-            </details>
           </nav>
         </div>
       </div>
@@ -299,23 +421,22 @@
 
     <section class="shell section" id="workflow" aria-labelledby="workflow-heading">
       <p class="eyebrow">Inside the workspace</p>
-      <h2 id="workflow-heading">Start with the problem.</h2>
-      <p class="lead">What if your phone sits too low to charge, but you have no idea how high to lift it? Follow one project from research to a printable file.</p>
+      <h2 id="workflow-heading">Three decisions to try.</h2>
       <div class="steps">
         <article>
-          <a href="/assets/phone-lift.mp4#t=28.667" data-film="lift" data-time="28.667"><img src="/assets/research.jpg" alt="Inspect the first phone lift in the Outpace window" width="1420" height="932" loading="lazy"><svg aria-hidden="true"><use href="#play"/></svg></a>
-          <h3>“Can you look up how they fit?”</h3>
-          <p>Check which dimensions come from sources and which are assumptions. Choose a first size for a removable bar.</p>
+          <a href="/assets/rebuilt-manual.mp4#t=39.358" data-film="manual" data-time="39.358"><img src="/assets/rebuilt-manual.jpg" alt="Will a loaded robot fit under the trench?" width="1600" height="1104" loading="lazy"><svg aria-hidden="true"><use href="#play"/></svg></a>
+          <h3>Can we get back under the bar?</h3>
+          <p>Try putting a loose ball on top of the hopper. Watch where it touches the trench.</p>
         </article>
         <article>
-          <a href="/assets/phone-lift.mp4#t=79.333" data-film="lift" data-time="79.333"><img src="/assets/sketch.jpg" alt="Circle the finger scoop in the drawing" width="1420" height="932" loading="lazy"><svg aria-hidden="true"><use href="#play"/></svg></a>
-          <h3>“Make this scoop a little deeper for my finger.”</h3>
-          <p>Circle the scoop on the drawing. Ask for more finger room and check that the phone stays at the same height.</p>
+          <a href="/assets/rebuilt-wiring.mp4#t=31.121" data-film="wiring" data-time="31.121"><img src="/assets/rebuilt-wiring.jpg" alt="Will the rollers snag a wire?" width="1600" height="1104" loading="lazy"><svg aria-hidden="true"><use href="#play"/></svg></a>
+          <h3>Where should the cables go?</h3>
+          <p>Trace the path from the battery and look for places where a moving roller could snag a wire.</p>
         </article>
         <article>
-          <a href="/assets/phone-lift.mp4#t=117.333" data-film="lift" data-time="117.333"><img src="/assets/slice.jpg" alt="Watch a plate being prepared for the lift" width="1420" height="932" loading="lazy"><svg aria-hidden="true"><use href="#play"/></svg></a>
-          <h3>“Print it.”</h3>
-          <p>Open <strong>Make</strong> from chat and check that only the bar is on the bed. Review your printer settings before slicing. You decide when to send the job.</p>
+          <a href="/assets/rebuilt-shop.mp4#t=71.256" data-film="shop" data-time="71.256"><img src="/assets/rebuilt-shop.jpg" alt="Can we try one part before making the whole robot?" width="1600" height="1104" loading="lazy"><svg aria-hidden="true"><use href="#play"/></svg></a>
+          <h3>Which part should we print?</h3>
+          <p>Check the machine and material in Outpace, then review the job in the printer software.</p>
         </article>
       </div>
     </section>
@@ -335,13 +456,13 @@
         </div>
         <ol class="onboarding">
           <li><h3>Open Outpace</h3><p>On Windows 11, run the installer and open Outpace from Start. On an Apple silicon Mac with macOS 14 or later, unzip the download and drag Outpace to Applications.</p></li>
-          <li><h3>Connect your account</h3><p>Start with ChatGPT via Codex, or choose Claude Code or Gemini via Antigravity. You need access to the client you choose. Click <strong>Install</strong> if offered, sign in through your browser, then click <strong>Check connection and start</strong>. <a href="https://github.com/lrspeiser/outpace/blob/main/docs/connect-agent.md#start-inside-outpace">Setup guide ↗</a></p></li>
-          <li><h3>Click + New and try this</h3>
+          <li><h3>Connect your account</h3><p><a data-film="agents" href="/assets/rebuilt-agents.mp4">Watch agent setup</a> or follow the prompts. Start with ChatGPT via Codex, or choose Claude Code or Gemini via Antigravity. You need access to the client you choose. Click <strong>Install</strong> if offered, sign in through your browser, then click <strong>Check connection and start</strong>. <a href="https://github.com/lrspeiser/outpace/blob/main/docs/connect-agent.md#start-inside-outpace">Setup guide ↗</a></p></li>
+          <li><h3>Click + New and attach the game manual</h3>
             <div class="prompt">
-              <p>My folding iPhone sits too low to charge in my Model Y. I don&#x27;t know the measurements. Can you look up how they fit and help me make a little lift I can print?</p>
+              <p>We&#x27;re building a robot for REBUILT. Read the game manual and show us how to score, what the field looks like and which rules matter most. Can we collect balls and still fit under the trench? Show us a sketch with the page numbers.</p>
               <button class="copy" hidden><svg aria-hidden="true"><use href="#copy"/></svg><span aria-live="polite">Copy prompt</span></button>
             </div>
-            <p class="hint">The first model can take longer while engineering libraries download.</p>
+            <p class="hint"><a href="https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf">Get the REBUILT manual from FIRST (PDF) ↗</a></p>
           </li>
         </ol>
       </div>

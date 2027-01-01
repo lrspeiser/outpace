@@ -1,0 +1,93 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:02.194
+We want a budget for one robot.
+
+00:00:02.485 --> 00:00:04.899
+The orange frame belongs to the field.
+
+00:00:05.190 --> 00:00:08.138
+Ask for a bill of materials that
+leaves that out,
+
+00:00:08.359 --> 00:00:11.249
+and separates what we’ll make from
+what we’ll buy.
+
+00:00:11.645 --> 00:00:16.207
+Here’s the split. We can make the
+plates and hopper in the school shop.
+
+00:00:16.811 --> 00:00:20.584
+Motors and the power distribution hub
+go on the shopping list.
+
+00:00:20.747 --> 00:00:22.859
+The links lead to suppliers.
+
+00:00:23.080 --> 00:00:25.321
+Open Parts and cost.
+
+00:00:25.716 --> 00:00:28.838
+Select a real component to see its
+options.
+
+00:00:29.234 --> 00:00:31.181
+Let’s look at a corner bridge,
+
+00:00:31.184 --> 00:00:33.842
+the little block that joins two rails.
+
+00:00:34.237 --> 00:00:37.801
+For one bridge, compare making it here
+with getting a quote.
+
+00:00:38.196 --> 00:00:41.746
+The material, setup time and amount of
+finishing can change which
+
+00:00:41.749 --> 00:00:43.060
+option makes sense.
+
+00:00:43.664 --> 00:00:46.497
+Try ten, then switch back to one.
+
+00:00:46.892 --> 00:00:48.784
+Look for unpriced items.
+
+00:00:48.947 --> 00:00:52.613
+A subtotal with missing prices can
+make the robot look much cheaper
+
+00:00:52.616 --> 00:00:53.614
+than it is.
+
+00:00:54.357 --> 00:00:57.201
+Open Order Parts for the supplier
+breakdown.
+
+00:00:57.364 --> 00:01:00.798
+This particular plan allows roughly
+thirty four hundred to forty four
+
+00:01:00.801 --> 00:01:03.273
+hundred dollars, assuming school
+labor.
+
+00:01:03.761 --> 00:01:07.626
+Confirm the exact parts and team
+pricing first.
+
+00:01:08.370 --> 00:01:11.667
+Under Generated files, save the C S V.
+
+00:01:12.062 --> 00:01:13.989
+It gives us counts from the model.
+
+00:01:14.384 --> 00:01:17.379
+Keep the supplier notes alongside it
+for prices,
+
+00:01:17.403 --> 00:01:21.426
+missing hardware and parts that still
+need a fit check.

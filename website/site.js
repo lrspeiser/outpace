@@ -21,13 +21,14 @@ function showFilm(name, time, autoplay) {
     else link.removeAttribute('aria-current');
   }
   const video = selected.querySelector('video');
+  selected.querySelector('.transcript').open = false;
   selected.querySelector('.resume').hidden = true;
   if (autoplay) {
     playAt(video, time);
     video.focus({preventScroll: true});
   } else {
     video.pause();
-    video.currentTime = time;
+    if (time || video.currentTime) video.currentTime = time;
   }
   screen.scrollIntoView({block: 'start'});
 }
@@ -45,7 +46,7 @@ function enableCopy(copy) {
       label.textContent = 'Copied';
     } catch {
       window.getSelection().selectAllChildren(prompt);
-      label.textContent = 'Text selected · press ⌘C';
+      label.textContent = 'Text selected · copy to clipboard';
     }
     timer = setTimeout(() => { label.textContent = 'Copy prompt'; }, 2500);
   });
@@ -78,6 +79,20 @@ for (const film of films) {
     video.tabIndex = 0;
   }, {once: true});
   frame.after(lesson);
+  const wide = document.createElement('button');
+  wide.type = 'button';
+  wide.className = 'wide';
+  wide.textContent = 'Widen video';
+  wide.setAttribute('aria-pressed', 'false');
+  film.querySelector('.lesson-topic').append(wide);
+  wide.addEventListener('click', () => {
+    const expanded = screen.parentElement.classList.toggle('wide-screen');
+    for (const control of screen.querySelectorAll('.wide')) {
+      control.textContent = expanded ? 'Show playlist' : 'Widen video';
+      control.setAttribute('aria-pressed', String(expanded));
+    }
+    screen.scrollIntoView({block: 'start'});
+  });
   const sample = lesson.querySelector('.sample');
   const resume = lesson.querySelector('.resume');
   const pause = lesson.querySelector('input');
@@ -150,6 +165,13 @@ function restoreFilm() {
   if (match && films.some(film => film.dataset.player === match[1])) {
     showFilm(match[1], Number(match[2] || 0), false);
   } else {
+    // Keep bookmarks to earlier tutorials useful, without carrying over unrelated times.
+    const legacy = {lift:'manual', daylight:'wiring', motion:'sim', chassis:'merge',
+      fixture:'sim', assembly:'shop', team:'github'};
+    if (match && Object.hasOwn(legacy, match[1])) {
+      showFilm(legacy[match[1]], 0, false);
+      return;
+    }
     for (const film of films) film.querySelector('video').pause();
   }
 }

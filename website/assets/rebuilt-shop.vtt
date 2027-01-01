@@ -1,0 +1,145 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:01.622
+Before making a whole frame,
+
+00:00:01.625 --> 00:00:03.306
+let’s try one corner bridge.
+
+00:00:03.309 --> 00:00:05.549
+It’s the block between two rails.
+
+00:00:06.037 --> 00:00:07.160
+We want to check the fit,
+
+00:00:07.163 --> 00:00:08.869
+so we’ll make one sample.
+
+00:00:09.358 --> 00:00:11.586
+In Equipment, choose Bambu.
+
+00:00:11.877 --> 00:00:14.129
+Click Check Studio settings.
+
+00:00:14.524 --> 00:00:16.054
+We’re looking for the printer,
+
+00:00:16.057 --> 00:00:18.854
+nozzle and material we actually have.
+
+00:00:19.459 --> 00:00:22.964
+If they’re wrong, update Bambu Studio
+first.
+
+00:00:23.452 --> 00:00:26.796
+Test and save runs a tiny slice on
+this Mac.
+
+00:00:27.086 --> 00:00:29.385
+That time is for the connection test.
+
+00:00:29.490 --> 00:00:31.486
+We haven’t sliced the bridge yet.
+
+00:00:31.707 --> 00:00:35.224
+Back in chat, ask for one bridge for
+the Bambu.
+
+00:00:35.248 --> 00:00:37.291
+Be specific about which part.
+
+00:00:38.197 --> 00:00:41.401
+A fit sample is a quick way to catch a
+mismatch.
+
+00:00:41.889 --> 00:00:47.519
+Open Generated files. The three M F
+file is ready for Bambu Studio.
+
+00:00:47.682 --> 00:00:51.014
+Open it there, check orientation and
+supports,
+
+00:00:51.119 --> 00:00:54.276
+then slice the plate before you
+consider sending it.
+
+00:00:54.671 --> 00:00:55.690
+For a resin sample,
+
+00:00:55.693 --> 00:00:58.351
+go back to All printers and choose
+Formlabs.
+
+00:00:58.375 --> 00:01:00.253
+Find the printer through PreForm,
+
+00:01:00.256 --> 00:01:02.972
+then check the selected resin and
+layer thickness.
+
+00:01:03.077 --> 00:01:05.038
+Click Test and save.
+
+00:01:05.527 --> 00:01:08.591
+This checks that PreForm can prepare a
+sample locally.
+
+00:01:08.696 --> 00:01:11.284
+We’ll use the saved printer in the
+robot chat.
+
+00:01:11.448 --> 00:01:14.521
+Our first request from the full
+assembly didn’t give us the supported
+
+00:01:14.524 --> 00:01:17.194
+file we needed. Here’s what worked.
+
+00:01:17.357 --> 00:01:19.815
+Ask for one bridge in its own preview,
+
+00:01:19.818 --> 00:01:21.454
+at the original size.
+
+00:01:21.745 --> 00:01:23.019
+With that preview open,
+
+00:01:23.022 --> 00:01:24.238
+I can simply say,
+
+00:01:24.241 --> 00:01:26.481
+print it on my Form Studio one.
+
+00:01:26.645 --> 00:01:30.264
+Outpace hands that part to PreForm to
+check its orientation and
+
+00:01:30.267 --> 00:01:31.648
+generate supports.
+
+00:01:31.939 --> 00:01:35.116
+PreForm estimates two hours and fifty
+three minutes,
+
+00:01:35.119 --> 00:01:38.753
+and two hundred fifty one milliliters
+including supports.
+
+00:01:39.148 --> 00:01:41.237
+That’s a lot for a fit test.
+
+00:01:41.458 --> 00:01:43.780
+I’d compare it with the filament
+option.
+
+00:01:44.384 --> 00:01:46.784
+Here’s where you check the actual
+supports,
+
+00:01:46.787 --> 00:01:49.120
+printer and resin before sending.
+
+00:01:49.725 --> 00:01:54.398
+We’ll stop here. Neither printer has
+received a job.

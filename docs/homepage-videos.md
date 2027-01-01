@@ -1,10 +1,22 @@
-# Rebuilding the Outpace homepage videos
+# Recording the Outpace robot lessons
 
-For new footage use [the full-window recording workflow](#record-all-nine-lessons-with-the-full-window).
+The [nine REBUILT lessons](https://outpace.is/#tutorials) use the same 2026 game and several design studies. The two capacity studies answer a field question. The more detailed three-ball robot is the example for wiring, team changes and purchasing. Keep those results separate. The site includes a [starting assembly](../website/assets/REBUILT.step), [merged assembly](../website/assets/REBUILT-merged.step), [quantity list](../website/assets/REBUILT-BOM.csv) and [unsliced sample](../website/assets/REBUILT-bridge.3mf).
 
-Start with the [playlist](https://outpace.is/#tutorials). Each of the nine films has a finished MP4, a JPEG poster and timed English narration in [website/assets](../website/assets). The [homepage](../website/index.html) holds the chapter times, shot instructions, copyable prompts and example links. The [player](../website/site.js) handles seeking, pause after each step, copying and deep links.
+The films show the native Outpace Mac views from the 0.19.136 codebase with the Mac app’s engine. We used the test user over MCP, recorded individual windows, shortened waits and added chapter headings, pointer cues and ElevenLabs narration. The filenames start with `rebuilt-`. Use the [homepage](../website/index.html) and the extraction command below to recover the current prompt, tip and narration for each chapter.
 
-The full-window films use the [recording tools](../tools/replays) and the [timed voice workflow](#narrate-the-full-window-films). The original Daylight renderer and older project observations are retained below for comparison.
+## What to reproduce
+
+1. Start with a fresh project and the [FIRST manual](https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf). Check the nominal opening against the field checklist. Test the extra ball and the scoring clock.
+2. Compare the low and high versions over a common trip. Show the assumptions alongside the timing. These are estimates from an interactive model.
+3. Import the starting assembly. Route power and examine both roller checks, missed bend targets and unconfirmed connections.
+4. Use two independent sessions for the hopper and intake roles. Compare variations, resolve the title, then review and merge each as a working preview. Verify the taller tray sides and the wider ramp in the resulting CAD and repeat clearance checks before building.
+5. Keep field elements out of the order. Check unpriced items. The CSV is a count from CAD. Supplier estimates are in the purchasing conversation.
+6. Run the local test for each printer. Review the Bambu 3MF in Studio and inspect the supported single-part job from PreForm. Stop before dispatch.
+7. Show the Onshape connection and transfer controls. Import the linked local STEP and stop before uploading to a cloud document.
+8. Demonstrate the sharing scope on a local robot project. Explain the invitation and device approval separately. This recording stops before creating a repository or inviting a teammate.
+9. Show the Codex, Claude Code and Gemini setup screens with an account for each provider. Verify the connection you intend to use.
+
+Start with [the native recording tools](../tools/replays) and the [timed voice workflow](#narrate-the-full-window-films). Check every shot for account names, private projects, login codes, local paths and machine identifiers before publishing. Keep raw recordings and credentials out of the site. The earlier examples below document the original capture process and use different project inputs.
 
 ## Recover every script, prompt and cut point
 
@@ -97,6 +109,8 @@ Use the copyable messages from the website briefs. These two projects lack copya
 For new footage, use the full-window procedure below. Distinguish generated illustrations from CAD measurements and simulation evidence. Keep raw sessions, private documents, credentials and supplier CAD out of the public film package. Cross-check the full MP4 decode, closed captions, chapter jumps, mobile layout and offline player before replacing a master.
 
 ## Record all nine lessons with the full window
+
+These commands describe the earlier set of examples. Use the REBUILT prompts above for the current series.
 
 Use this workflow for the next review or replacement of any homepage film. Keep the complete active Outpace window, including its title bar, throughout every scene. Enlarge an illustration with its own control inside Outpace. When Daylight opens its own window, follow that window. Keep the chat prompt, the result in context and the transition into any detail view. Do not insert a standalone render, a reconstructed screen, a simulated pointer or an offline copy of the viewer.
 

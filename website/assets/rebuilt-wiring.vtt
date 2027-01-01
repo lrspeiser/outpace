@@ -1,0 +1,84 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:01.996
+Look at the front of our robot.
+
+00:00:02.218 --> 00:00:04.458
+Those two rollers grab the balls.
+
+00:00:04.516 --> 00:00:06.803
+A loose wire could get pulled in.
+
+00:00:07.094 --> 00:00:10.216
+We need to see the path all the way
+back to the battery.
+
+00:00:10.612 --> 00:00:14.384
+Ask Outpace to lay out the power wires
+on this assembly.
+
+00:00:14.605 --> 00:00:18.852
+Name the parts that move and ask what
+you’ll still need to check on the
+
+00:00:18.855 --> 00:00:19.656
+bench.
+
+00:00:20.399 --> 00:00:23.951
+The first pass found room for ten of
+thirteen runs.
+
+00:00:24.347 --> 00:00:29.707
+Watch the chat. Outpace tries a
+tighter spacing to find a path for the
+
+00:00:29.710 --> 00:00:30.859
+last three.
+
+00:00:31.603 --> 00:00:34.598
+Click Open routed CAD.
+
+00:00:34.993 --> 00:00:38.081
+The colored lines are proposed wire
+paths.
+
+00:00:38.476 --> 00:00:42.074
+Getting all thirteen paths on screen
+is only the first check.
+
+00:00:42.818 --> 00:00:46.196
+Switch to Before, then bring the paths
+back.
+
+00:00:46.800 --> 00:00:48.970
+Follow them past the edge of the deck.
+
+00:00:49.459 --> 00:00:51.490
+That’s a good place to look for
+rubbing.
+
+00:00:51.711 --> 00:00:54.903
+Select the positive battery lead to
+see it by itself.
+
+00:00:55.507 --> 00:00:58.546
+Bring back the other wires and look
+for tight turns where they come
+
+00:00:58.549 --> 00:00:59.292
+together.
+
+00:00:59.896 --> 00:01:02.926
+Neither roller hit a wire in the
+sampled positions.
+
+00:01:03.414 --> 00:01:05.573
+But every route missed the bend
+target,
+
+00:01:05.596 --> 00:01:07.628
+and the terminals are unconfirmed.
+
+00:01:08.023 --> 00:01:11.628
+I’d revise the paths before trying a
+mockup.

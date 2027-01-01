@@ -12,27 +12,23 @@
 
 ## Watch the tutorial
 
-**[Design a phone lift from scratch](https://outpace.is/#tutorials)**. Follow a real Outpace session, starting with a charging problem and no measurements. See the sources, switch the proposed lift on and off, check contact in 3D and circle a change. Use Bambu Studio to slice the plate locally and review the result in Outpace.
+**[Build a 2026 REBUILT robot with Outpace](https://outpace.is/#manual)**. Follow the design from a field constraint to a prototype. Each recording includes narration, captions and chapter links. Choose **Pause after each step** to try the same actions. The project is a concept awaiting physical validation.
 
-[![The folded phone and its lift in Outpace](website/assets/phone-lift.jpg)](https://outpace.is/#lift)
+[![Review the loaded robot under the trench](website/assets/rebuilt-manual.jpg)](https://outpace.is/#manual)
 
-Choose **Pause after each step** to follow along. The player shows the words to copy into Outpace. This recording uses ChatGPT with Outpace 0.19.98. Waits are shortened. Your results may vary.
-
-### Try another walkthrough
-
-| Skill and example | What to look for |
+| Lesson | What to try |
 | --- | --- |
-| [Sensors and KiCad · Daylight lamp](https://outpace.is/#daylight) | [Rebuild it in three chat prompts](examples/daylight/README.md#rebuild-it-in-design-chat) in Design chat. To explore the finished sample, choose **File → Auto-dimming Lamp Example…**. [Try the lamp](https://outpace.is/assets/daylight.html) or [build a 5 V prototype](examples/daylight/BUILD.md). |
-| [Assembly fit · Robot battery](https://outpace.is/#chassis) | Check the straps against the chassis braces. |
-| [CAD conflicts · Sensor mount](https://outpace.is/#fixture) | Compare the interfering plates and the corrected model. |
-| [Motion studies · Pickup arm](https://outpace.is/#motion) | Watch the roller approach the tube and identify what still needs testing. |
-| [Electrical wiring · Desk lamp](https://outpace.is/#wiring) | [Open the unwired STEP file](https://outpace.is/assets/Desk-lamp.step). Ask for both leads and see what gets in the way of the book. |
-| [Simulation tools · Foot pedal](https://outpace.is/#sim) | Try pressing harder, then lower the stop. See which change gives the pedal more travel and check the Pymunk inputs. |
-| [Purchasing · Bill of materials](https://outpace.is/#bom) | Locate a washer in CAD, compare one press with ten and find the one-press CSV. |
-| [Assembly instructions · Flower press](https://outpace.is/#assembly) | Check the bolt entry side, tool choice, washer and seated wing nut. |
-| [Multi-user projects · Written guide](https://outpace.is/#team) | Share a design, invite a teammate and review changes. |
+| [1. Start with the game manual](https://outpace.is/#manual) | Turn a rule into a design decision |
+| [2. Test different approaches](https://outpace.is/#sim) | Race two routes against the clock |
+| [3. Wire the robot](https://outpace.is/#wiring) | Route power and test moving parts |
+| [4. Merge two subsystems](https://outpace.is/#merge) | Review the hopper and intake together |
+| [5. Build the parts list](https://outpace.is/#bom) | Check quantities, suppliers and cost |
+| [6. Connect your shop](https://outpace.is/#shop) | Prepare a sample for Bambu and Formlabs |
+| [7. Exchange CAD with Onshape](https://outpace.is/#cad) | Review a STEP copy both ways |
+| [8. Share with GitHub](https://outpace.is/#github) | Choose what to share and sync |
+| [9. Connect your agent](https://outpace.is/#agents) | Codex, Claude Code and Google Gemini |
 
-[Rebuild all homepage videos](docs/homepage-videos.md) · [Watch the MP4](https://outpace.is/assets/phone-lift.mp4) · [English captions](https://outpace.is/assets/phone-lift.vtt) · [Robot assembly](https://outpace.is/#chassis) · [Clearance check](https://outpace.is/#fixture) · [Motion study](https://outpace.is/#motion)
+[Get the game manual from FIRST](https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf) · [Robot STEP](https://outpace.is/assets/REBUILT.step) · [Recording notes](docs/homepage-videos.md)
 
 <img align="right" width="40%" src="website/assets/robot-assembly.png" alt="Example robot chassis showing the frame, wheel modules, battery and electronics">
 

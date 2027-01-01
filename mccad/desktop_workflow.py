@@ -34,6 +34,9 @@ def desktop_sign_out():
         with store.locked():
             (store.directory / "account.json").unlink(missing_ok=True)
 
+    from .openai_key import remove
+
+    remove()
     account = grotto_project(GrottoRequest(action="sign_out", confirm=True))
     if account.get("state") != "signed_out":
         raise ValueError("Could not disconnect GitHub. Try signing out again.")

@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 from uuid import UUID
 
 from . import design_research, design_team
@@ -174,6 +175,11 @@ def previous(request, account):
         return None
     try:
         record = json.loads((turn_path(request.agent_link) / "agent-session.json").read_text())
+        if record["account"] != account and (
+            account.startswith("api-") or record["account"].startswith("api-")
+        ):
+            # A new billing identity starts a fresh provider thread.
+            return None
         if (record["project"], record["branch"], record["account"]) != (
             request.context.project,
             request.context.branch,
@@ -329,6 +335,7 @@ class Server:
         self.covered = set()
         self.images = []
         self.cards = set()
+        self.secret = None
         self.meter = PlanMonitor("codex", emit)
 
     async def send(self, packet):
@@ -342,6 +349,8 @@ class Server:
                 raise ValueError(
                     "Codex stopped before the turn finished. Check your Codex installation and sign-in."
                 )
+            if self.secret:
+                line = line.replace(self.secret, b"[redacted]")
             event = json.loads(line)
             if event.get("method") == "account/rateLimits/updated":
                 self.meter.codex(event.get("params", {}))
@@ -479,6 +488,10 @@ class Server:
             if method == "turn/completed" and data["turn"]["id"] == self.turn:
                 turn = data["turn"]
                 if turn["status"] != "completed":
+                    if self.secret:
+                        from .openai_key import failure
+
+                        raise failure((turn.get("error") or {}).get("message"))
                     raise ValueError(
                         str((turn.get("error") or {}).get("message", "Codex turn interrupted"))[
                             :400
@@ -513,6 +526,9 @@ async def run_session(request, path, binary, env, config, workflow, emit):
     work = path / "scratch"
     work.mkdir(mode=0o700)
     flags = ["app-server", "--listen", "stdio://"]
+    api_key = env.pop("CODEX_API_KEY", None)
+    if api_key:
+        flags += ["--forced-login-method", "api", "-c", 'cli_auth_credentials_store="ephemeral"']
     overrides = {
         "default_permissions": "outpace_scratch",
         "permissions.outpace_scratch.filesystem": '{":minimal"="read",":workspace_roots"={"."="write"}}',
@@ -583,16 +599,26 @@ async def run_session(request, path, binary, env, config, workflow, emit):
         emit(event, **data)
 
     server = Server(child, progress, path)
+    if api_key:
+        server.secret = api_key.encode()
     try:
         async with asyncio.timeout(1500) as timer:
             await server.call(
                 "initialize", clientInfo={"name": "outpace", "title": "Outpace", "version": "1"}
             )
             await server.send({"method": "initialized"})
-            account = identity(await server.call("account/read", refreshToken=False))
-            await server.meter.refresh_codex(server)
-            if subscription_only(getattr(request, "quality", None)):
-                server.meter.check_available()
+            if api_key:
+                from .openai_key import login
+
+                await login(server, api_key)
+                account = "api-" + Path(env["CODEX_HOME"]).name
+                emit("plan_usage", provider="codex", windows={}, summary="API billing",
+                     detail="OpenAI charges this project key for usage.")
+            else:
+                account = identity(await server.call("account/read", refreshToken=False))
+                await server.meter.refresh_codex(server)
+                if subscription_only(getattr(request, "quality", None)):
+                    server.meter.check_available()
             prior = previous(request, account)
             server.usage = TurnUsage(fresh=not prior)
             mcp = {
@@ -679,7 +705,8 @@ async def run_session(request, path, binary, env, config, workflow, emit):
                 finally:
                     supervisor.cancel()
                     await asyncio.gather(supervisor, return_exceptions=True)
-            await server.meter.refresh_codex(server)
+            if not api_key:
+                await server.meter.refresh_codex(server)
     except TimeoutError as exc:
         raise ValueError("Codex timed out. The accepted design is unchanged.") from exc
     finally:

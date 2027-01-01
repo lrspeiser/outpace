@@ -1564,6 +1564,10 @@ class DesktopSession:
                 + {"codex": "Codex", "claude": "Claude Code", "gemini": "the Antigravity CLI"}[name]
                 + " for Windows, then try again.",
             }
+        from . import openai_key
+
+        if login and name == "codex" and openai_key.active():
+            return {"issue": "key", "status": "Remove the saved API key to use ChatGPT sign-in."}
         if login:
             try:
                 sign_in(notify, name)
@@ -1575,6 +1579,8 @@ class DesktopSession:
         notify({"event": "status", "text": "Checking your " + title + " connection…"})
         try:
             result = asyncio.run(verify(name))
+        except openai_key.KeyProblem as error:
+            return {"issue": "key", "status": str(error)}
         except Exception as error:  # noqa: BLE001 - never display raw client diagnostics or identifiers
             why = str(error).lower()
             if codex_login_needed(why) or any(
@@ -1632,6 +1638,22 @@ class DesktopSession:
                 "provider": name if name in PROVIDERS else "codex",
                 "automatic": not choice.get("signed_out", False),
             }
+        if action in ("activateKey", "removeKey"):
+            from . import openai_key
+
+            self.provider = None
+            try:
+                if action == "removeKey":
+                    openai_key.remove()
+                    return {"status": "API key removed from this PC. Choose an account to continue."}
+                if not client("codex"):
+                    return {"issue": "missing", "status": "Install Codex for Windows first."}
+                openai_key.activate(args.pop("key", None), args.get("model"))
+            except openai_key.KeyProblem as error:
+                return {"issue": "key" if openai_key.active() else "invalid", "status": str(error)}
+            except (OSError, ValueError):
+                return {"issue": "key", "status": "Couldn’t access Windows protected storage."}
+            return self.connect("codex", False, notify)
         if action == "disconnect":
             self.provider = None
             from .desktop_workflow import desktop_sign_out

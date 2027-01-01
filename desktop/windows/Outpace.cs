@@ -360,7 +360,7 @@ class Outpace : Form
                 return;
             ownsRequest = true;
             pending = true;
-            if (turns.Count > 0 && (op == "disconnect" || op == "signIn" || op == "account" || op == "restart"))
+            if (turns.Count > 0 && (op == "disconnect" || op == "signIn" || op == "account" || op == "activateKey" || op == "removeKey" || op == "restart"))
                 throw new Exception("Finish or stop project work first.");
             req.Remove("_path");
             if (op == "finish" && check != null)
@@ -388,7 +388,7 @@ class Outpace : Form
                 else Send(new { cancelled = true });
                 return;
             }
-            bool checking = op == "account" || op == "signIn";
+            bool checking = op == "account" || op == "signIn" || op == "activateKey" || op == "removeKey";
             if (checking || op == "startup" || op == "disconnect")
                 connected = false;
             else if (op != "clientHelp" && op != "updates" && (!connected || engine == null || engine.HasExited))
@@ -399,6 +399,9 @@ class Outpace : Form
             if (op == "clientHelp")
             {
                 var pages = new Dictionary<string,string> {
+                    { "apiKey", "https://platform.openai.com/api-keys" },
+                    { "apiPrices", "https://developers.openai.com/api/docs/pricing" },
+                    { "apiLimits", "https://platform.openai.com/settings/organization/limits" },
                     { "codex", "https://developers.openai.com/codex/cli/" },
                     { "claude", "https://code.claude.com/docs/en/quickstart" },
                     { "gemini", "https://antigravity.google/cli" }

@@ -1,4 +1,4 @@
-"""Use the local Codex CLI's ChatGPT sign-in for one scoped CAD turn."""
+"""Use the explicitly selected local Codex credential for one scoped CAD turn."""
 
 import asyncio
 import json
@@ -43,7 +43,7 @@ def codex_binary():
                 check=False,
                 capture_output=True,
                 text=True,
-                timeout=8,
+                timeout=25,
             )
             for folder in query.stdout.splitlines():
                 exe = Path(folder) / "app/resources/codex.exe"
@@ -201,6 +201,10 @@ async def signed_in_cli():
         for key, value in os.environ.items()
         if key not in {"OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN"}
     }
+    from . import openai_key
+
+    if key := openai_key.load():
+        return binary, openai_key.environment(env, key)
     status = await asyncio.create_subprocess_exec(
         binary,
         "login",
@@ -231,6 +235,11 @@ async def codex_turn(request, path, executable, emit, *, workflow=None):
     from .model_quality import selection
 
     binary, env = await signed_in_cli()
+    api = "CODEX_API_KEY" in env
+    if api != (getattr(request, "quality", "") or "").startswith("api_"):
+        raise ValueError("Your billing method changed. Restart this request from Outpace.")
+    if api:
+        emit("status", text="Using OpenAI API billing")
     quality = getattr(request, "quality", None)
     label = (
         (request.model or DEFAULT_MODEL)
@@ -256,7 +265,7 @@ async def codex_turn(request, path, executable, emit, *, workflow=None):
         emit("status", text=f"Starting {label} · Agent")
         from .quick_answer import eligible, first_answer
 
-        if not eligible(request):
+        if api or not eligible(request):
             return await run_session(request, path, binary, env, config, workflow, emit)
         quick = asyncio.create_task(first_answer(request, path, binary, env.copy(), emit))
         try:
@@ -327,17 +336,27 @@ async def codex_turn(request, path, executable, emit, *, workflow=None):
             # Give both conversation modes the full turn budget. Stop still
             # cancels the child process group immediately.
             while line := await child.stdout.readline():
+                if api:
+                    line = line.replace(env["CODEX_API_KEY"].encode(), b"[redacted]")
                 event = json.loads(line)
                 if event["type"] == "turn.started":
                     emit("status", text="Waiting for model response")
                 elif event["type"] == "turn.completed":
                     complete = True
                 elif event["type"] == "error":
+                    if api:
+                        from .openai_key import failure
+
+                        raise failure(event.get("message"))
                     emit("provider_error", text=str(event.get("message", ""))[:600])
                 report_item(event, emit)
                 if event["type"] == "item.completed":
                     inspections.completed(event.get("item", {}))
             if await child.wait() or not complete:
+                if api:
+                    from .openai_key import failure
+
+                    raise failure("")
                 raise ValueError(
                     "ChatGPT through Codex did not complete. Open the trace for details."
                 )

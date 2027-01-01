@@ -1,10 +1,10 @@
 # In-app chat on Mac
 
-[Connect your client](connect-agent.md) before starting a project. Outpace 0.19.93 offers three in-app choices. Use the client installed on your Mac with your own account and billing settings.
+[Connect your client](connect-agent.md) before starting a project. Outpace supports three in-app providers. Use the client installed on your Mac with your own account and billing settings.
 
 | Provider | How the conversation runs |
 | --- | --- |
-| ChatGPT | The [Codex CLI](https://developers.openai.com/codex/cli/) checks for ChatGPT sign-in. Agent mode supports project sessions and steering a running turn. |
+| ChatGPT | The [Codex CLI](https://developers.openai.com/codex/cli/) uses ChatGPT sign-in or an explicitly activated [OpenAI project key](connect-agent.md#use-your-own-api-key). Agent mode supports project sessions and steering a running turn. |
 | Claude | The unmodified [Claude Code CLI](https://code.claude.com/docs/en/headless) runs one turn with project-specific Outpace MCP tools. See Anthropic’s [integration terms](https://code.claude.com/docs/en/legal-and-compliance). |
 | Gemini | The [Antigravity CLI](https://antigravity.google/docs/cli/headless/) runs the request using its configured model. Select Gemini in that client. See Google’s [runtime terms](https://antigravity.google/terms/). |
 

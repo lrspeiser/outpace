@@ -1,4 +1,4 @@
-"""Local setup for official Mac clients. Never read, copy or return credentials."""
+"""Local setup for official Mac clients. API activation accepts a secret only over stdin."""
 
 import hashlib
 import json
@@ -220,6 +220,10 @@ def inspect_client(provider, install_missing=False):
     binary = install(CLIENTS[provider]) if install_missing else find(provider)
     if not binary:
         return {"state": "missing"}
+    from . import openai_key
+
+    if provider == "codex" and openai_key.active():
+        return {"state": "keyReady", "path": str(binary)}
     try:
         state = account(provider, binary)[0]
     except (OSError, subprocess.SubprocessError, ValueError):
@@ -229,6 +233,24 @@ def inspect_client(provider, install_missing=False):
 
 def main():
     action, provider = sys.argv[1:]
+    if provider == "codex" and action in ("activateKey", "removeKey"):
+        from . import openai_key
+
+        try:
+            if action == "activateKey":
+                if not find(provider):
+                    raise openai_key.KeyProblem("Install Codex first, then retry.")
+                packet = json.loads(sys.stdin.buffer.read(2048))
+                openai_key.activate(packet.get("key"), packet.get("model"))
+                print(json.dumps({"state": "keyReady"}))
+            else:
+                openai_key.remove()
+                print(json.dumps({"state": "removed"}))
+        except openai_key.KeyProblem as exc:
+            print(json.dumps({"error": str(exc)}))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            print(json.dumps({"error": "Couldn’t access secure storage. Please retry."}))
+        return
     if provider not in CLIENTS or action not in ("status", "install", "login"):
         raise SystemExit(2)
     try:

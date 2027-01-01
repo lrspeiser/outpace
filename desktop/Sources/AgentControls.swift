@@ -21,7 +21,7 @@ struct AgentControls: View {
                     .buttonStyle(.plain).accessibilityLabel("Conversation settings")
                     .popover(isPresented:$settings) { details }
             }
-            if agent && provider == .codex {
+            if agent && provider == .codex && ChatDestination.apiModel == nil {
                 Toggle("Parallel design", isOn: Binding(get: { chat.history.permitsTeam },
                                                        set: { chat.setParallelDesign($0) }))
                     .accessibilityIdentifier("outpace-parallel-design")
@@ -50,7 +50,9 @@ struct AgentControls: View {
             Toggle("Research new designs on the web", isOn: $research)
                 .disabled(chat.running || !chat.history.queue.isEmpty)
             Text("Search availability depends on the provider. Reference images load from the source site.").foregroundStyle(.secondary)
-            if provider == .codex {
+            if provider == .codex, let model = ChatDestination.apiModel {
+                Text("API billing · " + model.capitalized + " High. Parallel design, quick answers and personal Codex connections are off.").foregroundStyle(.secondary)
+            } else if provider == .codex {
             Toggle("Get quick answers with Luna", isOn: $quickAnswers)
                 .disabled(chat.running || !chat.history.queue.isEmpty)
             Text("In Astra Agent chats, design questions can use an extra Codex request for an early suggestion. Luna sees a short text summary and has no tools.").foregroundStyle(.secondary)

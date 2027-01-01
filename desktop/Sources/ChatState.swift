@@ -1477,8 +1477,9 @@ final class CADChatState: ObservableObject {
             packet["agent_mode"]=true
             packet["research"] = !sourceReview && UserDefaults.standard.object(forKey:"outpaceResearch") as? Bool != false
             packet["live_input"] = provider == .codex && goalTask == nil && !answering && newSketch == nil
-            packet["parallel_design"] = !sourceReview && provider == .codex && quality != .economy && quality != .includedMax && history.permitsTeam
-            if provider == .codex, !sourceReview, newSketch == nil, !answering, goalTask == nil, !discover,
+            let subscription = provider == .codex && ChatDestination.apiModel == nil
+            packet["parallel_design"] = !sourceReview && subscription && quality != .economy && quality != .includedMax && history.permitsTeam
+            if subscription, !sourceReview, newSketch == nil, !answering, goalTask == nil, !discover,
                quality != .economy, quality != .includedMax, quality != .fast, quality != .client || model.isEmpty || model == "gpt-6.3-astra",
                UserDefaults.standard.object(forKey:"outpaceQuickAnswers") as? Bool != false {
                 let visible = history.options.first { $0.id == viewing }
@@ -1488,7 +1489,7 @@ final class CADChatState: ObservableObject {
             let link=history.sessionLink(provider)
             packet["continued_turn"]=link != nil && link == history.turn
             packet["agent_link"]=link
-            packet["personal_context"]=provider == .codex && UserDefaults.standard.bool(forKey:"outpaceAgentPersonalContext")
+            packet["personal_context"]=subscription && UserDefaults.standard.bool(forKey:"outpaceAgentPersonalContext")
         }
         if let link = history.designLink {
             let focus = link.focus.map { " Focus on occurrence " + $0 + "." } ?? ""

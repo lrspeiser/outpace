@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 Quality = Literal[
-    "fast", "balanced", "best", "includedMax", "economy", "economy_light", "economy_routine"
+    "api_sol", "api_terra", "api_luna", "api_astra", "fast", "balanced", "best", "includedMax", "economy", "economy_light", "economy_routine"
 ]
 
 # Subscription mode keeps the provider's own credentials, MCP tools and project.
@@ -61,6 +61,10 @@ class Selection:
 
 
 def selection(provider: str, quality: Quality) -> Selection:
+    if quality.startswith("api_") and provider == "codex":
+        from .openai_key import MODELS
+
+        return Selection(MODELS[quality[4:]], "high")
     # Max is the deepest single-model setting. Ultra delegates additional work.
     if quality in ("includedMax", "economy", "economy_light", "economy_routine"):
         routine = quality in ("economy_light", "economy_routine")
@@ -144,6 +148,15 @@ def configured(request):
 
 def desktop_selection(request):
     """Resolve the signed-in Claude tier only for Outpace-managed Fable requests."""
+    if request.provider == "codex":
+        from . import openai_key
+
+        if openai_key.active():
+            quality = "api_" + openai_key.settings()["model"]
+            return request.model_copy(update={
+                "quality": quality, "model": selection("codex", quality).model,
+                "parallel_design": False, "quick_subject": None, "personal_context": False,
+            })
     request = configured(request)
     if (
         request.provider == "claude"

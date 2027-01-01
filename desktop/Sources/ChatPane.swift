@@ -731,7 +731,7 @@ struct CADChatPane: View {
         VStack(spacing:18) {
             Spacer(minLength:8)
             Button { switchClient?() } label: {
-                Label(provider.title,systemImage:"person.crop.circle")
+                Label(provider == .codex && ChatDestination.apiModel != nil ? "OpenAI API · Metered" : provider.title,systemImage:"person.crop.circle")
                     .font(.callout.weight(.medium)).foregroundStyle(OutpacePalette.teal)
             }.buttonStyle(.plain).help("Change provider or connect another app").accessibilityIdentifier("connected-client")
             Text("What do you want to build?").font(.system(size:29,weight:.semibold))
@@ -1026,7 +1026,11 @@ struct CADChatPane: View {
 
     private var modelPicker: some View {
         Group {
-            if provider == .chatgpt {
+            if provider == .codex, let model = ChatDestination.apiModel {
+                Button("API · " + model.capitalized + " High") { switchClient?() }
+                    .controlSize(.small).disabled(chat.running)
+                    .help("Metered OpenAI API billing. Change model or remove key.")
+            } else if provider == .chatgpt {
                 Text(provider.title).font(.caption)
             } else {
                 Menu {
@@ -1074,7 +1078,10 @@ struct CADChatPane: View {
                     ForEach(CADChatProvider.available) { option in Text(option.title).tag(option) }
                 }.disabled(chat.running)
             }
-            if provider != .chatgpt {
+            if provider == .codex, let model = ChatDestination.apiModel {
+                Text("OpenAI API · " + model.capitalized + " High · Metered").font(.callout.weight(.medium))
+                Link("Check API spending ↗",destination:URL(string:"https://platform.openai.com/usage")!)
+            } else if provider != .chatgpt {
                 if let quota = chat.allowance[provider.rawValue] {
                     VStack(alignment:.leading,spacing:3) {
                         Text("Remaining · " + quota.summary).font(.callout.weight(.medium))

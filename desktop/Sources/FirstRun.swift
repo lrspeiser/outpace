@@ -30,14 +30,14 @@ enum ChatDestination: String, CaseIterable {
     }
     var billingHint: String {
         switch self {
-        case .codex: return "Outpace chat requires ChatGPT sign-in. For API billing, use an external client with the Outpace connection below."
+        case .codex: return "Use a project key with Models read and Responses write permissions. OpenAI bills API usage separately from ChatGPT."
         case .claude: return "For metered billing, sign in to Claude Console through Claude Code, then return and refresh. Usage is billed to that account."
         case .gemini: return "For metered billing, configure Antigravity with a Google Cloud project. A Gemini API key alone does not sign you in. For key-only use, follow Google’s CLI instructions and connect externally below."
         }
     }
     var billingURL: URL {
         switch self {
-        case .codex: return URL(string:"https://developers.openai.com/codex/auth/")!
+        case .codex: return URL(string:"https://platform.openai.com/api-keys")!
         case .claude: return URL(string:"https://code.claude.com/docs/en/authentication")!
         case .gemini: return URL(string:"https://antigravity.google/docs/install/?tab=cli")!
         }
@@ -67,6 +67,11 @@ enum ChatDestination: String, CaseIterable {
         guard let value = json(record)["client"] as? String else { return nil }
         return value == "native" ? .codex : Self(rawValue: value)
     }
+    static var apiModel: String? {
+        let url = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/McCAD/OpenAI/credential")
+        return json(url)["model"] as? String
+    }
     static var signedOut: Bool { json(record)["signed_out"] as? Bool == true }
     static var returning: Bool {
         if signedOut { return false }
@@ -92,9 +97,9 @@ enum ChatDestination: String, CaseIterable {
     private var process: Process?
     private var generation = UUID()
     var busy: Bool { checking || job != nil }
-    var installed: Bool { ["ready", "signedOut", "api", "unknown"].contains(state) }
-    var canCheck: Bool { state == "ready" || state == "unknown" }
-    var ready: Bool { state == "ready" }
+    var installed: Bool { ["ready", "signedOut", "api", "unknown", "keyReady"].contains(state) }
+    var canCheck: Bool { ready || state == "unknown" }
+    var ready: Bool { state == "ready" || state == "keyReady" }
 
     func stopJob() {
         generation = UUID()
@@ -103,7 +108,7 @@ enum ChatDestination: String, CaseIterable {
         job = nil
     }
 
-    func run(_ action: String) {
+    func run(_ action: String, input: Data? = nil) {
         guard !busy, let binary = Bundle.main.executableURL else { return }
         let token = UUID()
         generation = token
@@ -114,7 +119,12 @@ enum ChatDestination: String, CaseIterable {
         child.executableURL = binary
         child.arguments = ["--provider-setup",action,destination.rawValue]
         child.environment = ChatDestination.clientEnvironment()
-        child.standardInput = FileHandle.nullDevice
+        if let input {
+            let source = Pipe()
+            child.standardInput = source
+            source.fileHandleForWriting.write(input)
+            source.fileHandleForWriting.closeFile()
+        } else { child.standardInput = FileHandle.nullDevice }
         child.standardError = FileHandle.nullDevice
         let pipe = Pipe()
         // Provider login opens its own browser and may print a one-time link.
@@ -125,16 +135,25 @@ enum ChatDestination: String, CaseIterable {
         child.terminationHandler = { [weak self] child in
             let ok = child.terminationStatus == 0
             var next = "failed"
+            var issue: String?
             if action != "login", ok, let bytes = try? pipe.fileHandleForReading.readToEnd(),
                let obj = try? JSONSerialization.jsonObject(with:bytes) as? JSONObject {
+                issue = obj["error"] as? String
                 next = obj["state"] as? String ?? "failed"
             }
-            let result = next
+            let result = next, problem = issue
             Task { @MainActor in
                 guard let self, self.generation == token else { return }
                 self.process = nil
                 self.job = nil
-                if action == "login" {
+                if let problem {
+                    self.error = problem
+                } else if result == "removed" {
+                    self.run("status")
+                } else if action == "activateKey" && result == "keyReady" {
+                    self.state = result
+                    await self.checkNative()
+                } else if action == "login" {
                     if ok { self.run("status") }
                     else { self.error = "Sign-in did not finish. Try again or sign in with the provider and refresh." }
                 } else {
@@ -284,6 +303,8 @@ struct FirstRunScreen: View {
     private let accent = OutpacePalette.teal
 
     @State private var billing = false
+    @State private var apiKey = ""
+    @State private var apiModel = ChatDestination.apiModel ?? "astra"
 
     var body: some View {
         ScrollView {
@@ -294,7 +315,7 @@ struct FirstRunScreen: View {
                     VStack(alignment:.leading,spacing:2) {
                         Text(resuming ? "Sign back in to Outpace" : "Connect your AI to Outpace").font(.system(size:25,weight:.semibold))
                         Text(resuming ? "You’re signed out. Choose an AI account to reopen your projects on this Mac." :
-                            "Use your own account. No API key or Terminal needed.").foregroundStyle(.secondary)
+                            "Sign in with your account or use an OpenAI API key.").foregroundStyle(.secondary)
                     }
                     Spacer()
                     if let dismiss { Button("Done",action:dismiss).keyboardShortcut(.cancelAction) }
@@ -314,7 +335,9 @@ struct FirstRunScreen: View {
                 HStack(spacing:10) {
                     ForEach(ChatDestination.allCases, id:\.self) { choice in choiceButton(choice) }
                 }
-                features
+                if setup.state == "keyReady" && setup.destination == .codex {
+                    Text("API billing is active. Remove your key to return to ChatGPT sign-in.").foregroundStyle(.secondary)
+                } else { features }
                 VStack(alignment:.leading,spacing:12) {
                     steps
                     if let message = setup.error {
@@ -324,11 +347,13 @@ struct FirstRunScreen: View {
                     if setup.linked { Text("External app connected. Verify chat here to continue.").foregroundStyle(accent) }
                 }.padding(18).frame(maxWidth:.infinity,alignment:.leading)
                     .background(.white.opacity(0.05),in:RoundedRectangle(cornerRadius:16))
-                DisclosureGroup("API billing and other sign-in options",isExpanded:$billing) {
+                if setup.destination != .codex {
+                    DisclosureGroup("API billing and other sign-in options",isExpanded:$billing) {
                     VStack(alignment:.leading,spacing:6) {
                         Text(setup.destination.billingHint + " Keep keys in your provider’s app.")
                         Link("Account instructions ↗",destination:setup.destination.billingURL)
                     }.padding(.vertical,6).frame(maxWidth:.infinity,alignment:.leading)
+                }
                 }
                 DisclosureGroup("Also work from " + setup.destination.detail,isExpanded:$advanced) {
                     ReviewHint("Connect the external app to work on these projects there too. Run the connection check to confirm access.")
@@ -343,7 +368,8 @@ struct FirstRunScreen: View {
         .background(OutpacePalette.surface)
         .sheet(isPresented:$examples) { ExampleGallery(request:ExampleQuery()) }
         .onAppear { setup.select(initial ?? .codex) }
-        .onDisappear { setup.cancel() }
+        .onChange(of: billing) { _, open in if !open { apiKey = "" } }
+        .onDisappear { apiKey = ""; setup.cancel() }
         .onReceive(Timer.publish(every:0.55,on:.main,in:.common).autoconnect()) { _ in
             if let client = setup.finishIfVerified() { connected(client) }
         }
@@ -365,6 +391,7 @@ struct FirstRunScreen: View {
         let selected = choice == setup.destination
         return Button {
             advanced = false
+            apiKey = ""
             billing = false
             if !selected { setup.select(choice) }
         } label: {
@@ -399,11 +426,56 @@ struct FirstRunScreen: View {
         }
     }
 
+    private var keySetup: some View {
+        VStack(alignment:.leading,spacing:9) {
+            if setup.state == "keyReady" {
+                HStack {
+                    Label("API billing · " + (ChatDestination.apiModel ?? "").capitalized + " High",systemImage:"key.fill")
+                    Spacer()
+                    Button("Remove key") {
+                        apiKey = ""
+                        setup.run("removeKey")
+                    }.accessibilityIdentifier("remove-openai-key")
+                }
+            }
+            DisclosureGroup(setup.state == "keyReady" ? "Replace key or change model" : "Use an OpenAI API key",isExpanded:$billing) {
+                VStack(alignment:.leading,spacing:9) {
+                    Text(ChatDestination.codex.billingHint).fixedSize(horizontal:false,vertical:true)
+                    HStack(spacing:15) {
+                        Link("Get an API key ↗",destination:ChatDestination.codex.billingURL)
+                        Link("Billing and limits ↗",destination:URL(string:"https://platform.openai.com/settings/organization/limits")!)
+                    }
+                    HStack {
+                        SecureField("Paste project key (sk-…)",text:$apiKey)
+                            .textFieldStyle(.roundedBorder).accessibilityIdentifier("openai-key")
+                        Picker("Model",selection:$apiModel) {
+                            Text("Sol 6.2 · High").tag("sol")
+                            Text("Terra 6.1 · High").tag("terra")
+                            Text("Luna 6 · High").tag("luna")
+                            Text("Astra 6.3 · High").tag("astra")
+                        }.labelsHidden().frame(width:151)
+                        Button(setup.job == "activateKey" ? "Verifying…" : "Activate API billing") {
+                            guard let payload = try? JSONEncoder().encode(["key":apiKey,"model":apiModel]) else { return }
+                            apiKey = ""
+                            setup.run("activateKey",input:payload)
+                        }.buttonStyle(.borderedProminent).tint(accent)
+                            .disabled(!setup.installed || apiKey.isEmpty || apiKey.utf8.count > 512)
+                            .accessibilityIdentifier("activate-openai-key")
+                    }
+                    Text("Checks model access without a prompt. Stores the key in Mac Keychain for Outpace Codex chats on this Mac. Re-enter your key to change models.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    Link("Compare model prices ↗",destination:URL(string:"https://developers.openai.com/api/docs/pricing")!)
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                }.padding(.top,7)
+            }.accessibilityIdentifier("openai-setup")
+        }.disabled(setup.busy)
+    }
+
     private var steps: some View {
         let choice = setup.destination
         let login = setup.job == "login"
         let verify = choice == .codex
-            ? "Check your ChatGPT sign-in. No message is sent."
+            ? (setup.state == "keyReady" ? "Verify API model access. Usage is metered." : "Check your ChatGPT sign-in. No message is sent.")
             : "Send one short test using your account. No design is shared."
         return VStack(alignment:.leading,spacing:13) {
             row(1,done:setup.installed,choice.detail,
@@ -419,7 +491,8 @@ struct FirstRunScreen: View {
                 }
             }
             Divider()
-            row(2,done:setup.ready,setup.ready ? "Signed in to " + choice.detail : choice.signInTitle,
+            if setup.state != "keyReady" {
+                row(2,done:setup.ready,setup.ready ? "Signed in to " + choice.detail : choice.signInTitle,
                 setup.ready ? "Using the account in " + choice.detail + "." :
                     login ? "Finish sign-in in your browser, then return here." :
                     setup.state == "api" ? "Codex is using API billing. Switching changes the account used by Codex on this Mac." :
@@ -430,6 +503,8 @@ struct FirstRunScreen: View {
                         .accessibilityIdentifier("signin-provider")
                 }
             }
+            }
+            if choice == .codex { keySetup }
             Divider()
             row(3,done:false,"Verify Outpace chat",verify) {
                 if setup.checking { ProgressView().controlSize(.small) }

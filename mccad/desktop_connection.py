@@ -42,6 +42,13 @@ async def verify(provider):
     from .codex_session import Server
 
     binary, env = await signed_in_cli()
+    if key := env.get("CODEX_API_KEY"):
+        from .openai_key import settings, validate
+
+        model = settings()["model"]
+        await asyncio.to_thread(validate, key, model)
+        return {"status": f"OpenAI API · {model.title()} High · Metered", "api": True, "model": model,
+                "detail": "OpenAI bills your project key separately from ChatGPT."}
     with tempfile.TemporaryDirectory() as cwd:
         child = await asyncio.create_subprocess_exec(
             binary,

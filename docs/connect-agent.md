@@ -16,6 +16,7 @@ On an Apple silicon Mac, start with your own provider account. You can finish th
 | Choice | Sign in with | What the check does |
 | --- | --- | --- |
 | ChatGPT via Codex | ChatGPT workspace with Codex access | Checks local ChatGPT login without sending a model message |
+| OpenAI API via Codex | Project key and API billing | Checks the selected model against the project's model list without sending a prompt |
 | Claude via Claude Code | Claude account with Claude Code access | Sends a short readiness message without any design data |
 | Gemini via Antigravity CLI | Google account with access to Antigravity | Sends the same readiness message without any design data |
 
@@ -134,19 +135,19 @@ agy mcp add outpace -- '/Applications/Outpace.app/Contents/MacOS/McCAD' --mcp
 
 ## Use your own API key
 
-Keep credentials in the official client. Outpace uses the account configured in Claude Code or Antigravity. To use API billing, first set it up in that client and check which account will be billed. The in-app Codex route checks for a ChatGPT login. To use an OpenAI API key, use external Codex with MCP. Registering the server does not change billing.
+### OpenAI on Mac and Windows
 
-For example, a new user with an OpenAI API key and [Codex CLI](https://developers.openai.com/codex/auth/) can run the following in the default macOS Terminal shell (zsh). This changes the active Codex login. Skip it if you want to keep using your ChatGPT sign-in. API usage is billed separately.
+1. Open **ChatGPT → Use an OpenAI API key** in Outpace setup. Existing users can open **Connect agent…** on Mac or **AI connection → Switch account** on Windows. Install the official [Codex client](https://developers.openai.com/codex/cli/) if prompted. You can leave your existing ChatGPT login in place.
+2. Select **Get an API key**. Sign in to the [OpenAI API platform](https://platform.openai.com/api-keys), choose the correct project and create a secret key. Restricted keys need permission to list models and create Responses. Make sure the project has API billing enabled. ChatGPT subscription usage is separate.
+3. Set a [monthly hard spending limit](https://developers.openai.com/api/docs/guides/spend-limits) on the key and, for a team, the project. An alert alone allows spending to continue. Enforcement can lag. For a team, invite members to the project so each member can create their own key. Keep personal keys private.
+4. Paste the key in the masked field. Choose Astra 6.3, Sol 6.2, Terra 6.1 or Luna 6. The API route uses High reasoning for the selected model. Check [model prices](https://developers.openai.com/api/docs/pricing) and select **Activate API billing**. Outpace checks model access. Your first real request can still fail if billing, spending limits or write permissions prevent it.
+5. Check the API label in chat before sending. The key applies to Outpace Codex chats on that computer. Parallel design, speculative Luna replies and personal Codex connections stay off. Existing project files and messages remain available. View [API usage](https://platform.openai.com/usage) to track spending.
 
-```zsh
-read -rs 'outpace_key?OpenAI API key (hidden): ' && printf '%s\n' "$outpace_key" | codex login --with-api-key
-unset outpace_key
-codex login status
-```
+The key stays in Mac Keychain or Windows current-user protected storage and is excluded from project sync. Set up each computer separately. To change models, re-enter the key and choose another model. To return to ChatGPT, use **Remove key** in connection settings and check your ChatGPT sign-in. Removing a key from Outpace or signing out removes the local copy. Revoke the key in the OpenAI dashboard to stop its use on all devices.
 
-Type the key only at the hidden local prompt. Codex manages the credential. Then run the [Codex connection command](#codex) once and use the [test prompt](#continue-in-your-other-app) in a new **Codex** conversation. If already connected, only the sign-in and test are needed. To return to subscription use, sign back in with ChatGPT in Codex.
+### External clients
 
-Claude Code and Antigravity users should manage authentication in those clients. A provider key is specific to that provider. Never add a secret to the Outpace command, the MCP JSON, a GitHub issue or a chat message.
+External Codex, Claude Code and Antigravity use their own authentication and billing settings. Never put secrets in a project, MCP configuration, issue, or chat message.
 
 ## Make the first design appear
 

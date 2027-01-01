@@ -180,6 +180,8 @@ function rpc(action, args = {}) {
     [
       'disconnect',
       'signIn',
+      'activateKey',
+      'removeKey',
       'account',
       'restart',
       'trash',
@@ -419,7 +421,46 @@ function finish() {
     $(id).disabled = false;
   stopping = false;
 }
-async function connect(provider, action, reason) {
+function apiSetup(buttons, saved, expanded) {
+  const panel = el(buttons, 'details', null, 'apiSetup');
+  el(panel, 'summary', saved ? 'Replace key or change model' : 'Use an OpenAI API key');
+  panel.open = expanded;
+  el(panel, 'p', 'OpenAI bills this project separately from ChatGPT. Allow Models read and Responses write. Windows protects your key on this PC.');
+  const links = row(panel);
+  btn(links, 'Get an API key ↗', () => rpc('clientHelp', { provider: 'apiKey' }));
+  btn(links, 'Limits ↗', () => rpc('clientHelp', { provider: 'apiLimits' }));
+  btn(links, 'Prices ↗', () => rpc('clientHelp', { provider: 'apiPrices' }));
+  const input = el(panel, 'input');
+  input.type = 'password';
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.maxLength = 512;
+  input.placeholder = 'Paste project key (sk-…)';
+  input.setAttribute('aria-label', 'OpenAI API key');
+  const controls = row(panel);
+  const model = chooser(controls, [
+    ['sol', 'Sol 6.2 · High'],
+    ['terra', 'Terra 6.1 · High'],
+    ['luna', 'Luna 6 · High'],
+    ['astra', 'Astra 6.3 · High'],
+  ]);
+  model.setAttribute('aria-label', 'API model');
+  model.value = saved?.model || 'astra';
+  const activate = btn(controls, 'Activate API billing', () => {
+    const key = input.value.trim();
+    input.value = '';
+    return connect('codex', 'activateKey', null, { key, model: model.value });
+  }, 'accent');
+  activate.disabled = true;
+  input.oninput = () => { activate.disabled = !input.value.trim(); };
+  input.onkeydown = (e) => { if (e.key === 'Enter') activate.click(); };
+  panel.ontoggle = () => {
+    if (panel.open) input.focus();
+    else { input.value = ''; activate.disabled = true; }
+  };
+  el(panel, 'small', 'Activation checks model access without a prompt. All Outpace Codex chats on this PC use the selected model until you remove the key.');
+}
+async function connect(provider, action, reason, credentials) {
   lock();
   const choice = $('client');
   choice.value = provider;
@@ -443,7 +484,8 @@ async function connect(provider, action, reason) {
       action === 'signIn' ? 'Continue in your browser.' : 'Connecting to ' + name + '…';
     btn(buttons, 'Cancel', cancel);
     try {
-      result = await rpc(action, { provider });
+      result = await rpc(action, { provider, ...credentials });
+      credentials = null;
     } catch (e) {
       result = { status: e.stopped ? 'Check cancelled.' : e.message };
     } finally {
@@ -452,6 +494,7 @@ async function connect(provider, action, reason) {
     buttons.replaceChildren();
     if (result.connected) {
       connection = result;
+      $('quality').hidden = !!result.api;
       $('provider').value = provider;
       $('account').textContent = result.status;
       $('account').title = result.detail || result.status;
@@ -469,16 +512,24 @@ async function connect(provider, action, reason) {
   notice.textContent = result?.status || 'Choose the account you want to use for design work.';
   const check = () => connect(provider, 'account'),
     login = () => connect(provider, 'signIn');
-  if (result?.issue === 'login') {
+  const saved = provider === 'codex' && (result?.api || result?.issue === 'key') ? result : null;
+  if (saved) {
+    btn(buttons, 'Check saved key', check, 'accent');
+    btn(buttons, 'Remove key', () => connect('codex', 'removeKey'));
+  } else if (result?.issue === 'login') {
     btn(buttons, 'Sign in with ' + name, login, 'accent');
     btn(buttons, 'Check again', check);
   } else {
-    btn(buttons, result ? 'Try again' : 'Check connection', check, 'accent');
+    btn(buttons, result?.issue ? 'Try again' : 'Check connection', check, 'accent');
     if (result?.issue !== 'missing') btn(buttons, 'Sign in with ' + name, login);
   }
   if (result?.issue === 'missing')
     btn(buttons, 'Get ' + name, () => rpc('clientHelp', { provider }));
   btn(buttons, 'Updates', () => updatePanel());
+  if (provider === 'codex' && result?.issue !== 'missing') {
+    apiSetup(buttons, saved, action === 'activateKey');
+    $('privacy').textContent = 'Your Codex login stays unchanged. API billing runs one model at a time. Re-enter your key to change models.';
+  }
   buttons.firstChild.focus();
   return false;
 }
@@ -512,7 +563,8 @@ function accountPanel() {
   if (connection.detail) el(p, 'p', connection.detail);
   const r = row(p);
   btn(r, 'Check connection', () => connect(connection.provider, 'account'), 'accent');
-  btn(r, 'Switch account', () => connect(connection.provider));
+  btn(r, connection.api ? 'Manage API key' : 'Switch account', () =>
+    connect(connection.provider, null, connection.api ? connection : null));
   btn(r, 'Disconnect', async () => {
     const provider = connection.provider;
     await rpc('disconnect');

@@ -451,7 +451,8 @@ iframe {
   flex-wrap: wrap;
 }
 #connectActions button {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: max-content;
   padding: 10px;
 }
 #activity {
@@ -894,4 +895,26 @@ iframe {
 }
 .jobStop {
   color: #ffc5b6;
+}
+
+.apiSetup {
+  flex: 1 0 100%;
+  border-top: 1px solid #344955;
+  padding-top: 14px;
+  margin-top: 8px;
+}
+.apiSetup summary {
+  cursor: pointer;
+  color: #71e0cd;
+  font-weight: 600;
+}
+.apiSetup input {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+  box-sizing: border-box;
+}
+.apiSetup small {
+  display: block;
+  margin-top: 10px;
 }

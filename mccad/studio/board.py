@@ -171,6 +171,33 @@ def bodies(key, index):
     return pieces
 
 
+def display_triangles(shape):
+    """Preserve face order and winding without allocating a CAD vector per vertex."""
+    from OCP.BRep import BRep_Tool
+    from OCP.TopAbs import TopAbs_REVERSED
+    from OCP.TopLoc import TopLoc_Location
+
+    shape.mesh(0.38, 0.48)
+    points, triangles = [], []
+    for face in shape.Faces():
+        location = TopLoc_Location()
+        poly = BRep_Tool.Triangulation_s(face.wrapped, location)
+        if poly is None:
+            continue
+        base = len(points) - 1
+        transform = location.Transformation()
+        for i in range(1, poly.NbNodes() + 1):
+            point = poly.Node(i).Transformed(transform)
+            points.append((point.X(), point.Y(), point.Z()))
+        reverse = face.wrapped.Orientation() == TopAbs_REVERSED
+        for i in range(1, poly.NbTriangles() + 1):
+            a, b, c = poly.Triangle(i).Get()
+            if reverse:
+                b, c = c, b
+            triangles.append((base + a, base + b, base + c))
+    return points, triangles
+
+
 def meshes(key, index):
     """One tessellation per unique definition, shared by repeated occurrences."""
     import cadquery as cq
@@ -188,19 +215,37 @@ def meshes(key, index):
         return info
     binary = bytearray()
     definitions = {}
+    total = len({str(row["ref"]) for row in index["items"]})
+    next_update = 0.0
+
+    def progress():
+        nonlocal next_update
+        if total < 10 or (len(definitions) < total and time.monotonic() < next_update):
+            return
+        next_update = time.monotonic() + 0.25
+        try:
+            save(
+                dest / "display-progress.json",
+                {"at": time.time(), "done": len(definitions), "total": total},
+            )
+        except OSError:
+            pass  # Progress reporting must not interrupt the CAD import.
+
+    progress()
     for row, piece in zip(index["items"], bodies(key, index), strict=True):
         ref = str(row["ref"])
         if ref in definitions:
             continue
         raw = piece.located(cq.Location())
-        vertices, triangles = raw.tessellate(0.38, 0.48)
+        vertices, triangles = display_triangles(raw)
         if not triangles:
             raise ValueError("This viewer needs solid or surface components")
-        points = np.asarray([v.toTuple() for v in vertices], dtype="<f4")
+        points = np.asarray(vertices, dtype="<f4")
         faces = np.asarray(triangles, dtype="<u4")
         definitions[ref] = [len(binary), len(points), faces.size]
         binary.extend(points.tobytes())
         binary.extend(faces.tobytes())
+        progress()
     payload = zlib.compress(binary, 3)
     with tempfile.TemporaryDirectory(dir=dest) as tempdir:
         new = Path(tempdir) / "mesh-v1.bin"

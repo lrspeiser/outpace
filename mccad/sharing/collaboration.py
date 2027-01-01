@@ -6,7 +6,7 @@ import re
 import shutil
 from contextlib import ExitStack
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import SpooledTemporaryFile, TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from grotto_sdk.crypto import encode, sha
@@ -24,13 +24,16 @@ from ..design_workflow import (
 from ..project_archive import read_archive, write_archive
 from ..project_chat import conversation_folder
 from ..revisions import Read, checked, ledger, set_head, write_record
+from . import packed
 from . import placements as boards
 from .github import LOGIN, Changed
 from .snapshot import Diverged, tip_or_none
 
 FORMAT = "outpace.workspace.2"
-MAX_PACK = 512 * 1024**2
 MAX_EXPANDED = 3 * 1024**3
+# Bound untrusted downloads by the existing expanded limit plus ZIP headers,
+# DEFLATE overhead, and the authentication tag. Do not cap projects at 512 MiB.
+MAX_WIRE = MAX_EXPANDED + 32 * 1024**2
 RUN = re.compile("[0-9a-f]{32}")
 DIGEST = re.compile("[0-9a-f]{64}")
 NAME = re.compile("[a-zA-Z0-9][a-zA-Z0-9_.-]{0,199}")
@@ -545,7 +548,12 @@ def export(project, branch, include, *, author=None):
             for row in (doc["chat"] or {}).get("messages", []):
                 if row["role"] == "user":
                     row.setdefault("sharedAuthor", author)
-    buf = io.BytesIO()
+    with SpooledTemporaryFile(max_size=packed.MEMORY) as buf:
+        _write_pack(bundle, branch, buf)
+        return packed.finish(buf), bundle["designs"][project]["revision"], marker(bundle)
+
+
+def _write_pack(bundle, branch, buf):
     written = set()
     total = 0
     with ZipFile(buf, "w") as z, TemporaryDirectory() as tmp:
@@ -559,8 +567,6 @@ def export(project, branch, include, *, author=None):
                 raise ValueError("Shared project exceeds the expanded project limit")
             z.writestr(ZipInfo(name), body, compress_type=ZIP_DEFLATED, compresslevel=3)
             written.add(name)
-            if buf.tell() > MAX_PACK - 28:
-                raise ValueError("Shared project exceeds the 512 MiB compressed limit")
 
         def asset(path, digest):
             if digest in written:
@@ -600,11 +606,10 @@ def export(project, branch, include, *, author=None):
                 )
                 for name, file_digest in manifest["sha256"].items():
                     asset(local(root / name), file_digest)
-    return buf.getvalue(), bundle["designs"][project]["revision"], marker(bundle)
 
 
 def inspect(data, expected_marker):
-    with ZipFile(io.BytesIO(data)) as z:
+    with ZipFile(packed.reader(data)) as z:
         if (
             len(z.infolist()) > 50000
             or len(set(z.namelist())) != len(z.namelist())
@@ -675,7 +680,7 @@ def stage(data, bundle, temp):
     placements = {}
     rows = {}
     remaining = MAX_EXPANDED
-    with ZipFile(io.BytesIO(data)) as z:
+    with ZipFile(packed.reader(data)) as z:
 
         def content(digest):
             if not DIGEST.fullmatch(digest):

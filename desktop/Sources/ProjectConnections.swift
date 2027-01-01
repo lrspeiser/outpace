@@ -205,7 +205,7 @@ struct ProjectSourcesView: View {
                     Text("Sign back in to GitHub to read the saved locations above.")
                         .font(.callout).foregroundStyle(OutpacePalette.teal)
                 }
-                Text("GitHub CLI requests access to private repositories, organizations and gists. After sign-in, new chats and CAD sync privately by default. You can turn this off in GitHub projects.").font(.callout).foregroundStyle(.secondary)
+                Text("GitHub CLI requests access to private repositories, organizations and gists. After sign-in, new chats and CAD sync privately by default. You can turn this off in Project sync.").font(.callout).foregroundStyle(.secondary)
                 HStack {
                     Button("Sign in with GitHub") { signIn("sign_in") }
                     Button("Use existing GitHub CLI sign-in") { signIn("sign_in",existing:true) }

@@ -31,6 +31,7 @@ struct CADChatProject: Identifiable, Equatable {
         revision = history.revision
         previewRun = history.pendingOption(viewing:history.viewedRun)?.id
             ?? history.viewedRun
+            ?? history.messages.last(where:{$0.iteration?.mesh_summary != nil})?.iteration?.id
             ?? history.flowStudies?.last?.checkpoint?.id
         // A shared or compacted example can lose its machine-local folder.
         // Resolve the original run against the example manifest and branch.

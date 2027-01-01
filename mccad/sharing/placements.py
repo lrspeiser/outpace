@@ -1,6 +1,5 @@
 """Portable STEP source, committed placements and chat. Never copy a cache or running job."""
 
-import io
 import json
 import os
 import re
@@ -119,7 +118,9 @@ def apply(data, bundle, stamp, expected, destination, reader):
     check(info)
     file = chat_file(thread)
     source = studio_file("imports/" + info["source"] + ".step")
-    with ZipFile(io.BytesIO(data)) as z:
+    from . import packed
+
+    with ZipFile(packed.reader(data)) as z:
         if z.getinfo(info["sha"]).file_size > 512 * 1024**2:
             raise ValueError("STEP exceeds the workspace limit")
         body = z.read(info["sha"])

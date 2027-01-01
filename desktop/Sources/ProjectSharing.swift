@@ -61,6 +61,10 @@ struct ProjectSharing: View {
     let messages: Int
     let previews: Int
     let received: (JSONObject) -> Void
+    let projectRows: [CADProjectKey:LibraryEntry]
+    let openSynced: (LibraryEntry) -> Void
+    let syncProblem: String
+    @State private var projectFilter = ""
     @Environment(\.dismiss) private var dismiss
     @State var joining = false
     @State private var session = JSONObject()
@@ -108,7 +112,7 @@ struct ProjectSharing: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Image(systemName:"person.2.badge.plus").font(.title2).foregroundStyle(.teal)
-                Text(!comparison.isEmpty ? "Review changes" : (joining ? "GitHub projects" : "Share project")).font(.title2.bold())
+                Text(!comparison.isEmpty ? "Review changes" : (joining ? "Project sync" : "Share project")).font(.title2.bold())
                 Spacer()
                 if signedIn {
                     Menu(account) { Button("Sign out of GitHub") { connect("sign_out") } }.fixedSize().disabled(!busy.isEmpty)
@@ -120,7 +124,7 @@ struct ProjectSharing: View {
             } else {
             Picker("Sharing", selection:$joining) {
                 Text("This design").tag(false)
-                Text("GitHub projects").tag(true)
+                Text("Project sync").tag(true)
             }.labelsHidden().pickerStyle(.segmented).disabled(!busy.isEmpty)
                 .onChange(of: joining) { _,_ in selectProject() }
             ScrollView {
@@ -183,7 +187,7 @@ struct ProjectSharing: View {
                 let what = wholeProject ? "sent chats, previews, checks, linked designs and saved CAD" : "accepted CAD and notes"
                 ask("Create a private GitHub project with " + what + (include ? " and brief attachments?" : "?"),"create",params)
             }.buttonStyle(.borderedProminent).accessibilityIdentifier("create-private-project")
-            Text("Next, invite a teammate or open GitHub projects on your other Mac.").font(.caption)
+            Text("Next, invite a teammate or open Project sync on your other Mac.").font(.caption)
             DisclosureGroup("Advanced") {
                 VStack(alignment:.leading,spacing:10) {
                     if revision != nil && key.branch == "main" {
@@ -200,9 +204,58 @@ struct ProjectSharing: View {
         }
     }
 
+    private func rowFor(_ item:JSONObject) -> LibraryEntry? {
+        guard let key = item["project"] as? String else { return nil }
+        return projectRows[CADProjectKey(project:key,branch:item["branch"] as? String ?? "main")]
+    }
+
+    private func titleFor(_ item:JSONObject) -> String {
+        if let title = rowFor(item)?.title { return title }
+        if let p = item["project"] as? String { return p }
+        return "Private project · " + String((item["repo"] as? String ?? "").suffix(6))
+    }
+
+    private var waiting:[JSONObject] { saved.filter { $0["state"] as? String == "pending" } }
+    private var reviews:[JSONObject] { saved.filter { $0["state"] as? String == "conflict" } }
+    private var visibleLinks:[JSONObject] {
+        saved.filter { rowFor($0) != nil && $0["state"] as? String == "synced" }
+    }
+
+    @ViewBuilder private func connectionRow(_ item:JSONObject) -> some View {
+        if let name = item["repo"] as? String {
+            HStack {
+                VStack(alignment:.leading,spacing:3) {
+                    Text(titleFor(item)).lineLimit(2)
+                    Text(linkStatus(item)).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if let row = rowFor(item) {
+                    Button("Open") { dismiss(); openSynced(row) }
+                }
+                Button(item["state"] as? String == "pending" ? "Check access" :
+                       (item["state"] as? String == "conflict" ? "Review" : "Manage")) { select(name) }
+            }.padding(10).background(.quaternary,in:RoundedRectangle(cornerRadius:8))
+        }
+    }
+
     @ViewBuilder private var joinPanel: some View {
+        if signedIn {
+            Label("\(visibleLinks.count) linked projects in Projects",systemImage:"icloud")
+                .font(.headline).foregroundStyle(.teal)
+            Text("Open your designs in the left sidebar. This screen manages private Outpace copies on GitHub and invitations. Other GitHub repositories stay separate.").font(.callout)
+            if !syncProblem.isEmpty { Text(syncProblem).foregroundStyle(.orange).font(.callout) }
+            if !reviews.isEmpty {
+                Text("Choose which edits to keep").font(.headline)
+                ForEach(reviews.indices,id:\.self) { i in connectionRow(reviews[i]) }
+            }
+            if !waiting.isEmpty {
+                Text("Waiting for access · \(waiting.count)").font(.headline)
+                Text("Only the projects below are waiting. Open Outpace on the device that first shared each project, or ask its owner to approve this Mac. The title is private until approval.").font(.callout).foregroundStyle(.secondary)
+                ForEach(waiting.indices,id:\.self) { i in connectionRow(waiting[i]) }
+            }
+        }
         if let id = session["id"] as? Int {
-            Toggle("Sync all my projects across Mac and Windows",isOn:Binding(get:{syncAll},set:{ value in
+            Toggle("Sync my Outpace projects automatically",isOn:Binding(get:{syncAll},set:{ value in
                 busy = "Updating project sync…"
                 Task {
                     defer { busy = "" }
@@ -212,7 +265,7 @@ struct ProjectSharing: View {
                     } catch { failed = true; message = error.localizedDescription }
                 }
             })).toggleStyle(.switch)
-            Text("Include existing and new designs, saved chats, CAD, previews and imported STEP assemblies. Automatically approve your other devices signed in to this GitHub account. Excludes Trash, unsent drafts and reference uploads. Turning this off keeps existing links.").font(.caption).foregroundStyle(.secondary)
+            Text("Keep Outpace running on both devices. Saved chats, CAD, previews and STEP assemblies sync, even when closed. This also approves your other devices signed in to this GitHub account. Drafts, Trash and original reference uploads stay local. Turning this off keeps existing links.").font(.caption).foregroundStyle(.secondary)
             if !syncAll {
             Toggle("Sync new projects privately",isOn:Binding(get:{ownSync},set:{ value in
                 ownSync = value
@@ -239,20 +292,19 @@ struct ProjectSharing: View {
             }
         }
         if busy.isEmpty && !failed && invites.isEmpty && available.isEmpty && saved.isEmpty {
-            Text("No GitHub projects yet. Start a design or open a local file.").foregroundStyle(.secondary)
+            Text("No shared designs yet. Start a design or open a local file.").foregroundStyle(.secondary)
         }
-        ForEach(saved.indices,id:\.self) { idx in
-            let item = saved[idx]
-            if let name = item["repo"] as? String {
-                Button { select(name) } label: {
-                    HStack {
-                        Text(projectName(item) ?? name).lineLimit(1)
-                        Spacer()
-                        Text(linkStatus(item)).font(.caption).foregroundStyle(.secondary)
-                        Image(systemName:"chevron.right").font(.caption)
-                    }.padding(10).contentShape(Rectangle()).background(.quaternary,in:RoundedRectangle(cornerRadius:8))
-                }.buttonStyle(.plain)
-            }
+        Button("Check for projects and invitations") { discover() }
+        DisclosureGroup("Manage individual projects") {
+            Text("Find a project to open it, change how it syncs or invite a teammate.").font(.caption)
+            TextField("Search by project or repository",text:$projectFilter).textFieldStyle(.roundedBorder)
+            let matches = saved.filter { item in
+                item["state"] as? String == "synced" && (projectFilter.isEmpty ||
+                titleFor(item).localizedCaseInsensitiveContains(projectFilter) ||
+                (item["repo"] as? String ?? "").localizedCaseInsensitiveContains(projectFilter))
+            }.sorted { titleFor($0).localizedStandardCompare(titleFor($1)) == .orderedAscending }
+            if matches.isEmpty { Text("No matching projects").foregroundStyle(.secondary) }
+            ForEach(matches.indices,id:\.self) { i in connectionRow(matches[i]) }
         }
         DisclosureGroup("Advanced") {
             if let id = session["id"] as? Int, ownSync, !syncAll {
@@ -276,6 +328,7 @@ struct ProjectSharing: View {
     }
 
     private func projectName(_ item: JSONObject) -> String? {
+        if let row = rowFor(item) { return row.title }
         guard let project = item["project"] as? String else { return nil }
         let key = CADProjectKey(project:project,branch:item["branch"] as? String ?? "main")
         return CADChatLibrary(workspace:AppPaths.workspace).history(key)?.projectName ?? project
@@ -285,11 +338,16 @@ struct ProjectSharing: View {
         if item["state"] as? String == "conflict" { return "Review edits" }
         if item["project"] == nil { return "Waiting for approval" }
         if item["auto_sync"] as? Bool != true { return "Paused" }
-        return item["scope"] as? String == "workspace" ? "Whole project" : "CAD only"
+        if rowFor(item) == nil { return "Outside Projects · check Trash or the local preview" }
+        let scope = item["scope"] as? String == "workspace" ? "Whole project" : "CAD only"
+        if let stamp = item["last_sync"] as? Double {
+            return scope + " · Last sync " + Date(timeIntervalSince1970:stamp).formatted(date:.abbreviated,time:.shortened)
+        }
+        return scope
     }
 
     @ViewBuilder private var projectPanel: some View {
-        if joining { Button("All GitHub projects") { selectProject() }.buttonStyle(.link) }
+        if joining { Button("Back to project sync") { selectProject() }.buttonStyle(.link) }
         Text(projectName(match ?? details) ?? repo).font(.headline)
         if details["scope"] as? String == "workspace" {
             Label("Whole project · chats, previews and open checks", systemImage:"bubble.left.and.bubble.right")
@@ -588,7 +646,7 @@ struct ProjectSharing: View {
 extension ProjectSharing {
     @ViewBuilder private var loginPanel: some View {
         Label("Share designs with GitHub", systemImage: "lock.shield").font(.headline)
-        Text("Sign in to sync new projects privately between your Macs. You can switch this off in GitHub projects or work locally without signing in.")
+        Text("Sign in to sync new projects privately between your Macs. You can switch this off in Project sync or work locally without signing in.")
         if pendingSignIn {
             if let code = session["code"] as? String {
                 Text("Enter this code on GitHub. If Mobile doesn’t respond, choose a passkey or password in the browser.").foregroundStyle(.secondary)
@@ -656,7 +714,7 @@ extension ProjectSharing {
             defer { busy="" }
             do {
                 let result=try await ShareCommand.grotto(["action":"shared"])
-                saved=result["local"] as? [JSONObject] ?? []
+                saved=accountProjects(["projects":result["local"] as? [JSONObject] ?? []])
                 available=result["projects"] as? [JSONObject] ?? []
                 invites=result["invitations"] as? [JSONObject] ?? []
                 failed=false

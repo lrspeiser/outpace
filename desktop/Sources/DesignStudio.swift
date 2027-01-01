@@ -41,6 +41,8 @@ class StudioWorkspace: ObservableObject {
     @Published var openFile = 0
     @Published var newFile = 0
     @Published var openingTitle: String?
+    private(set) var openingSource: String?
+    private(set) var openingThread: String?
     @Published var placementRevision = 0
     @Published var partCount = 0
     @Published var selectedPart: String?
@@ -86,6 +88,7 @@ class StudioWorkspace: ObservableObject {
         // An empty marker means the user deliberately selected a native design.
         // The prior Studio preview used its own defaults domain but the same CAD storage.
         if let id = saved ?? Self.legacyPlacement(), !id.isEmpty {
+            openingThread = id
             openingTitle = "Saved STEP"
             pending = ["op": "resume", "id": id]
             page = .assembly
@@ -144,6 +147,8 @@ class StudioWorkspace: ObservableObject {
                 message["title"] = String((title ?? file.lastPathComponent).prefix(300))
             } catch { problem = error.localizedDescription; return }
         }
+        openingSource = message["source"]
+        openingThread = id
         openingTitle = message["title"] ?? recent.first(where: { $0.id == id })?.title
             ?? (op == "sample" ? "Sample enclosure" : "FIRST KitBot 2026")
         pending = message

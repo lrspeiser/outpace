@@ -708,6 +708,7 @@ def test_workspace_sent_sketch_and_verified_chunks(working_pair, monkeypatch):
 
     switch, move, remote = working_pair
     monkeypatch.setattr(service, "MAX_BYTES", 512)
+    monkeypatch.setattr(service.packed, "MEMORY", 384)
     path = switch(1)
     chat = json.loads(path.read_bytes())
     ink = outputs() / "desktop/sketches" / ("b" * 32)
@@ -716,7 +717,11 @@ def test_workspace_sent_sketch_and_verified_chunks(working_pair, monkeypatch):
     chat["messages"][0]["sketch"] = _handle(ink)
     crypto.save(path, chat)
     assert move()["multipart"]
-    chunk = "objects/" + json.loads(remote.files[service.INDEX])["body"]["chunks"][0]
+    chunks = json.loads(remote.files[service.INDEX])["body"]["chunks"]
+    assert {f"objects/{name}" for name in chunks} == {
+        name for name in remote.files if name.startswith("objects/")
+    }
+    chunk = "objects/" + chunks[0]
     saved = remote.files[chunk]
     remote.files[chunk] = b"damaged"
     with pytest.raises(ValueError, match="chunk"):
@@ -1245,3 +1250,19 @@ def test_live_chat_on_an_older_option_then_new_preview(reverse):
     assert merge(doc(pinned, run, {**both, prior: "0" * 64})) is None
     assert merge(doc(pinned, prior, both)) is None
     assert merge(doc(pinned, run, both), doc(sent, "d" * 32)) is None
+
+
+def test_spooled_wire_compatibility_and_rejection(monkeypatch):
+    from mccad.sharing import packed
+
+    monkeypatch.setattr(packed, "MEMORY", 300)
+    monkeypatch.setattr(packed, "BLOCK", 100)
+    data, key, context = os.urandom(982), os.urandom(32), ["outpace-v1", 42]
+    with packed.encrypt(key, data, context) as payload:
+        assert crypto.decrypt(key, payload, context) == data
+    blob = crypto.encrypt(key, data, context)
+    with packed.decrypt(key, blob, context) as saved:
+        assert saved[:] == data
+    for value, scope in [(blob[:-1], context), (blob, ["outpace-v1", 43])]:
+        with pytest.raises(ValueError, match="authentication"):
+            packed.decrypt(key, value, scope)

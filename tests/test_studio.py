@@ -155,3 +155,16 @@ def test_archived_replay():
             assert all(v["iso"] and v["top"] for v in revisions)
             assert all(c["ok"] for c in revisions[-1]["plan"]["checks"])
             assert len(revisions[-1]["receipt"]["sha256"]) == 64
+
+
+def test_display_triangles_match_cadquery_and_winding():
+    import cadquery as cq
+
+    from mccad.studio.board import display_triangles
+
+    shape = cq.Workplane("XY").box(15, 12, 6).faces(">Z").workplane().hole(4).val()
+    shape = shape.translate((7, 2, 6)).rotate((0, 0, 0), (0, 1, 0), 15)
+    expected, tris = shape.tessellate(0.38, 0.48)
+    points, faces = display_triangles(shape)
+    assert points == [v.toTuple() for v in expected]
+    assert faces == tris

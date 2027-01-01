@@ -16,7 +16,7 @@ from pydantic import Field, model_validator
 from ..api import outputs
 from ..revisions import Branch, Project, Sha
 from ..validation import Strict
-from . import collaboration, link, snapshot
+from . import collaboration, link, packed, snapshot
 from . import crypto as c
 from .github import LOGIN, MAX_BYTES, REPOSITORY, Changed, GitHub, Offline
 
@@ -359,7 +359,7 @@ class ProjectSync:
         bundle = collaboration.inspect(plain, marker) if self.codec is collaboration else None
         fingerprints = collaboration.design_markers(bundle) if bundle else None
         key = os.urandom(32)
-        encrypted = c.encrypt(key, plain, ["outpace-v1", self.git.number])
+        encrypted = packed.encrypt(key, plain, ["outpace-v1", self.git.number])
         digest = c.sha(encrypted)
         scope = {"digest": digest, "repo": self.git.number}
         body = {
@@ -373,7 +373,7 @@ class ProjectSync:
         if self.codec is collaboration:
             body["scope"] = self.kind
         if len(encrypted) > MAX_BYTES:
-            if len(encrypted) > collaboration.MAX_PACK:
+            if len(encrypted) > collaboration.MAX_WIRE:
                 raise ValueError("Shared project is too large")
             body["chunks"] = []
             for start in range(0, len(encrypted), MAX_BYTES):
@@ -458,18 +458,20 @@ class ProjectSync:
             if (
                 self.codec is not collaboration
                 or not isinstance(chunks, list)
-                or not 2 <= len(chunks) <= collaboration.MAX_PACK // MAX_BYTES
+                or not 2 <= len(chunks) <= collaboration.MAX_WIRE // MAX_BYTES
             ):
                 raise ValueError("Invalid shared project chunk list")
-            parts = []
-            for name in chunks:
-                if not collaboration.DIGEST.fullmatch(name):
-                    raise ValueError("Invalid project chunk address")
-                part = self.git.download(name)
-                if not 0 < len(part) <= MAX_BYTES or c.sha(part) != name:
-                    raise ValueError("Invalid shared project chunk")
-                parts.append(part)
-            data = b"".join(parts)
+            from tempfile import TemporaryFile
+
+            with TemporaryFile() as target:
+                for name in chunks:
+                    if not isinstance(name, str) or not collaboration.DIGEST.fullmatch(name):
+                        raise ValueError("Invalid project chunk address")
+                    part = self.git.download(name)
+                    if not 0 < len(part) <= MAX_BYTES or c.sha(part) != name:
+                        raise ValueError("Invalid shared project chunk")
+                    target.write(part)
+                data = packed.finish(target)
             details.update(transport="github", bytes=len(data), sha256=self.scope["digest"])
         elif transport != "github":
             try:
@@ -487,7 +489,7 @@ class ProjectSync:
             details.update(transport="github", bytes=len(data), sha256=self.scope["digest"])
         if c.sha(data) != self.scope["digest"]:
             raise ValueError("Downloaded project hash does not match its signed index")
-        plain = c.decrypt(key, data, ["outpace-v1", self.git.number])
+        plain = packed.decrypt(key, data, ["outpace-v1", self.git.number])
         self.cache(data)
         return plain, details
 
@@ -513,6 +515,29 @@ class ProjectSync:
         if len(devices) > 64:
             raise ValueError("A project supports up to 64 devices")
         self.members = self.git.members()
+        # Grant access to the already signed, immutable multipart snapshot. An
+        # approval adds a recipient without publishing edits or uploading all
+        # the CAD a second time. Revocations still rotate the key and payload.
+        if request.action == "approve" and self.header.get("chunks"):
+            if any(d["uid"] not in self.members for d in devices.values()):
+                raise ValueError("Remove revoked devices before approving a new device")
+            team = self.signed_team(devices, self.team["epoch"] + 1)
+            body = {
+                **self.header,
+                "team": team,
+                "sequence": self.header["sequence"] + 1,
+                "author": self.fp,
+                "envelope": c.wrap(self.key(), devices, self.scope),
+            }
+            index = c.signed(body, self.signer)
+            etag = self.git.write(INDEX, c.encode(index), self.etag)
+            self.save(
+                etag=etag,
+                epoch=team["body"]["epoch"],
+                sequence=body["sequence"],
+                team_digest=c.sha(c.encode(team["body"])),
+            )
+            return {"state": "approved", "repo": self.git.repo, "multipart": True}
         # Re-encrypt the *published* version. An approval never publishes local drafts.
         plain, _ = self.fetch("github")
         if self.codec is collaboration:

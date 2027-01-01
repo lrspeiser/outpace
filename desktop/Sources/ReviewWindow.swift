@@ -730,7 +730,10 @@ struct ReviewWindow: View {
                 revision: chat.history.revision, title:chat.history.projectName,
                 canShare:!chat.noSelection && standaloneResult == nil && workspace.page == .design,
                 messages:chat.history.messages.count, previews:chat.history.options.count,
-                received:showSharedResult, joining:workspace.joinShared,startReview:openSyncReview)
+                received:showSharedResult, projectRows:syncRows, openSynced:{ row in
+                    guard canBrowseProjects, fileSnapshot.files.contains(where:{$0.id == row.id}) else {return}
+                    openEntry(row)
+                }, syncProblem:githubProjects.problem, joining:workspace.joinShared,startReview:openSyncReview)
         }
         .sheet(isPresented: $workspace.showLibraries) { LibraryManager() }
         .sheet(item:$chat.exampleQuery) { request in
@@ -926,7 +929,8 @@ struct ReviewWindow: View {
             }
             .overlay {
                 if let title = workspace.openingTitle {
-                    ProgressView("Opening " + title + "…")
+                    AssemblyOpening(title:title, source:workspace.openingSource, thread:workspace.openingThread)
+                        .id(workspace.openingSource ?? workspace.openingThread ?? title)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color(nsColor: .windowBackgroundColor))
                 }
@@ -1231,6 +1235,16 @@ struct ReviewWindow: View {
         }
     }
 
+    private var syncRows: [CADProjectKey:LibraryEntry] {
+        let entries = Dictionary(fileSnapshot.files.map{ ($0.id,$0) },uniquingKeysWith:{ first,_ in first })
+        var rows = [CADProjectKey:LibraryEntry]()
+        for p in projects { rows[p.id] = entries[LibraryEntry.design(p.id)] }
+        for board in workspace.recent {
+            rows[CADProjectKey(project:board.id)] = entries[LibraryEntry.board(workspace.placementKey(board.id))]
+        }
+        return rows
+    }
+
     private var projects: [SidebarProject] {
         let available = state.options.compactMap { item -> (CADProjectKey, ReviewItem)? in
             guard let project = item.editableProject else { return nil }
@@ -1250,7 +1264,17 @@ struct ReviewWindow: View {
             guard seen.insert(key).inserted else { return nil }
             return SidebarProject(id: key, title: item.title, item: item)
         }
-        return saved + other
+        // A synced native revision can have only a matching preview GLB and
+        // no conversation. Display that exact head without promoting a draft.
+        let restored = state.options.compactMap { item -> SidebarProject? in
+            guard !item.sample, !item.iteration, item.editableProject == nil,
+                  item.versionLabel != nil, let project = item.projectID,
+                  let revision = item.revision else { return nil }
+            let key = CADProjectKey(project:project, branch:item.branch)
+            guard githubProjects.syncedHeads[key] == revision, seen.insert(key).inserted else { return nil }
+            return SidebarProject(id:key, title:item.title, item:item)
+        }
+        return saved + other + restored
     }
 
     private func showChatProject() {
@@ -1275,7 +1299,14 @@ struct ReviewWindow: View {
             state.showProject(key, item:linkedItem(selected.id))
             showSituation = false
         } else {
-            state.showProject(key, item:preview ?? item ?? checkpoint ?? example)
+            let stage = chat.history.revision == nil && chat.history.options.isEmpty && item == nil
+                ? CADStage.timeline(chat.history,items:state.options).last : nil
+            if let stage, let step = stage.checkpoint, step.mesh_summary != nil, checkpoint == nil {
+                state.showProject(key, item:nil)
+                state.openRun(stage.id,iteration:step)
+            } else {
+                state.showProject(key, item:preview ?? item ?? checkpoint ?? example)
+            }
             if let focus = chat.history.designLink?.focus, state.model?.names.contains(focus) == true {
                 state.select(focus)
                 partCardOpen = true
@@ -1999,7 +2030,7 @@ struct ReviewWindow: View {
             .help("Allow chat to install reviewed, version-pinned simulator modules locally on demand.")
         Divider()
         Button("Open CAD…",systemImage:"folder",action:chooseCAD).disabled(!canChangeDesign)
-        Button("GitHub projects…",systemImage:"person.2") {
+        Button("Project sync…",systemImage:"person.2") {
             workspace.joinShared=true
             workspace.showSharing=true
         }.disabled(!libraryReady || syncingProject).accessibilityIdentifier("shared-with-me")
@@ -2137,11 +2168,12 @@ struct ReviewWindow: View {
                         Label(syncTitle, systemImage:syncNotice.isEmpty ? "icloud" : "exclamationmark.icloud")
                             .lineLimit(1).frame(maxWidth:.infinity,alignment:.leading)
                     }.buttonStyle(.plain).padding(.horizontal,16).padding(.bottom,6)
-                     .help(syncNotice.isEmpty ? githubProjects.problem : syncNotice)
+                     .help(!syncNotice.isEmpty ? syncNotice : (githubProjects.problem.isEmpty
+                        ? "Check sync for all projects. Open designs in the Projects list below." : githubProjects.problem))
                      .disabled(!libraryReady || syncingProject)
                     if chat.history.messages.isEmpty, chat.history.isDraft == true, !chat.noSelection,
                        let id = GitHubProjects.sessionID(), GitHubProjects.enabled(id) {
-                        Text("New chats sync privately to GitHub. Change this in GitHub projects.")
+                        Text("New chats sync privately to GitHub. Change this in Project sync.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                             .padding(.horizontal,16).padding(.bottom,6)
                     }
@@ -4984,4 +5016,53 @@ struct MoveUndoKeys: NSViewRepresentable {
     func makeNSView(context: Context) -> Listener { Listener() }
     func updateNSView(_ view: Listener, context: Context) { view.undoMove = undo }
     static func dismantleNSView(_ view: Listener, coordinator: ()) { view.stop() }
+}
+
+/// Read only the local, temporary display cache. No progress state is shared
+/// with the design, the user's conversation, or another device.
+private struct AssemblyOpening: View {
+    let title:String
+    let source:String?
+    let thread:String?
+    @State private var started = Date()
+    @State private var phase = "Reading the STEP assembly"
+    @State private var fraction: Double?
+
+    private var directory:URL? {
+        let store = DesignStudio.Bridge.storageLocation
+        var key = source
+        if key == nil,let thread,thread.range(of:"^[a-zA-Z0-9_-]{1,64}$",options:.regularExpression) != nil {
+            key = json(store.appendingPathComponent("boards/\(thread)/state.json"))["source"] as? String
+        }
+        guard let key, key.range(of:"^[a-f0-9]{32}$",options:.regularExpression) != nil else { return nil }
+        return store.appendingPathComponent("imports/\(key)")
+    }
+
+    var body: some View {
+        VStack(spacing:12) {
+            Text(title).font(.headline).lineLimit(2)
+            if let fraction {
+                ProgressView(value:fraction).frame(width:240)
+            } else { ProgressView().controlSize(.small) }
+            Text(phase).monospacedDigit().accessibilityIdentifier("assembly-opening-phase")
+            Text("Outpace saves the 3D view here so the next open is faster.")
+                .font(.caption).foregroundStyle(.secondary)
+        }.padding().task {
+            guard let folder = directory else {return}
+            let fm = FileManager.default
+            while !Task.isCancelled {
+                let info = json(folder.appendingPathComponent("display-progress.json"))
+                if fm.fileExists(atPath:folder.appendingPathComponent("mesh-v1.json").path) {
+                    fraction = nil
+                    phase = "Loading the 3D view"
+                } else if let stamp = info["at"] as? Double, stamp >= started.timeIntervalSince1970 - 1,
+                          let n = info["done"] as? Int, let total = info["total"] as? Int,
+                          total > 0, n >= 0, n <= total {
+                    fraction = Double(n)/Double(total)
+                    phase = n == total ? "Preparing the 3D view" : "Building the 3D view · \(n) of \(total) shapes"
+                }
+                do { try await Task.sleep(for:.milliseconds(300)) } catch { return }
+            }
+        }
+    }
 }

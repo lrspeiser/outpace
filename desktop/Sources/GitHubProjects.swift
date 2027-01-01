@@ -27,6 +27,7 @@ import SwiftUI
         }
         return result
     }
+    @Published private(set) var syncedHeads = [CADProjectKey:String]()
     @Published var problem = ""
     @Published var running = false
     @Published var saving = false
@@ -161,13 +162,13 @@ import SwiftUI
         guard !running, Date() >= next else { return }
         next = Date().addingTimeInterval(15)
         guard let id = Self.sessionID() else {
-            reviewCopies = [:]
+            reviewCopies = [:]; syncedHeads = [:]
             label = "Connect GitHub"; problem = ""; account = nil; remote = []; return
         }
         let pending = Self.pendingReviews(AppPaths.workspace.appendingPathComponent("sharing"),account:id)
         if reviewCopies != pending { reviewCopies = pending }
         if account != id {
-            account = id; remote = []; invitationCount = 0; nextDiscovery = .distantPast
+            account = id; syncedHeads = [:]; remote = []; invitationCount = 0; nextDiscovery = .distantPast
             errors.removeAll(); awaiting.removeAll(); label = "Checking GitHub…"
         }
         let defaults = UserDefaults.standard
@@ -193,6 +194,13 @@ import SwiftUI
                 guard Self.sessionID() == id else { return }
                 let all = list["projects"] as? [JSONObject] ?? []
                 let saved = all.filter { $0["uid"] as? Int == id }
+                var heads = [CADProjectKey:String]()
+                for row in saved where row["state"] as? String == "synced" {
+                    guard let project = row["project"] as? String, let revision = row["revision"] as? String,
+                          let branch = row["branch"] as? String, !revision.isEmpty else { continue }
+                    heads[CADProjectKey(project:project,branch:branch)] = revision
+                }
+                if syncedHeads != heads { syncedHeads = heads }
                 let names = Set(saved.compactMap { $0["repo"] as? String })
                 awaiting.formIntersection(names)
                 errors = errors.filter { !$0.key.contains("/") || names.contains($0.key) }
@@ -207,10 +215,11 @@ import SwiftUI
                         changed()
                     }
                     problem = changes.compactMap { $0["message"] as? String }.first ?? ""
+                    let waiting = saved.filter { $0["state"] as? String == "pending" }.count
                     if !problem.isEmpty { label = "Review sync" }
                     else if saved.contains(where:{$0["state"] as? String == "conflict"}) {label = "Review competing edits"}
-                    else if saved.contains(where:{$0["state"] as? String == "pending"}) {label = "Waiting for approval"}
-                    else { label = "GitHub projects" }
+                    else if waiting > 0 { label = "Project sync · \(waiting) waiting" }
+                    else { label = "Project sync" }
                     return
                 }
                 if Self.enabled(id), let project = candidate(id,saved:all) {
@@ -302,9 +311,9 @@ import SwiftUI
                 if saved.contains(where: { $0["state"] as? String == "conflict" }) { label = "Review competing edits" }
                 else if !errors.isEmpty { label = "Review sync" }
                 else if !awaiting.isEmpty { label = "Approve a Mac" }
-                else if !pending.isEmpty { label = "Waiting for approval" }
-                else if count > 0 { label = "GitHub projects (\(count))" }
-                else { label = "GitHub projects" }
+                else if !pending.isEmpty { label = "Project sync · \(pending.count) waiting" }
+                else if count > 0 { label = "Project sync (\(count))" }
+                else { label = "Project sync" }
             } catch {
                 label = "GitHub needs attention"
                 problem = error.localizedDescription

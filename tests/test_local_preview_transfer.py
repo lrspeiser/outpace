@@ -183,3 +183,20 @@ def test_older_option_stays_available_from_message(tmp_path):
         receipt = plan.destination / "desktop/chats" / chat["turn"] / f"option-{run}.json"
         path, *_ = verified_manifest(json.loads(receipt.read_bytes())["handle"])
         assert (path / "assembly.step").read_bytes() == b"older"
+
+
+def test_transfer_latest_checkpoint_when_chat_has_no_options(tmp_path):
+    plan = preview(tmp_path)
+    path = plan.source / "desktop/conversations/sample/main.json"
+    chat = json.loads(path.read_text())
+    del chat["viewedRun"]
+    chat["options"] = []
+    chat["messages"].append(
+        {"role": "assistant", "cadRun": plan.selected, "iteration": {"id": plan.selected}}
+    )
+    path.write_text(json.dumps(chat))
+    folder = plan.source / "desktop/chats" / chat["turn"]
+    (folder / f"option-{plan.selected}.json").rename(folder / f"iteration-{plan.selected}.json")
+    assert copy_project(plan, apply=True)["installed"]
+    saved = json.loads((plan.destination / path.relative_to(plan.source)).read_bytes())
+    assert saved["viewedRun"] == plan.selected and saved["messages"] == chat["messages"]

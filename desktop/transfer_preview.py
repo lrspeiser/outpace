@@ -204,10 +204,15 @@ def prepare(plan, key, source, stage):
     # After a follow-up, only the latest choices remain in chat.options.
     # Earlier versions still have signed option receipts and message links.
     linked_runs = {run_id(m["cadRun"]) for m in messages if m.get("cadRun")}
-    require(
-        plan.selected in previews and plan.selected == chat["viewedRun"],
-        "Check the active CAD version",
-    )
+    # An iteration-only chat has no option selection. Only accept the final
+    # checkpoint the app displayed, and verify its signed receipt below.
+    selected = chat.get("viewedRun")
+    if not selected and not chat.get("options"):
+        selected = next(
+            (m["iteration"]["id"] for m in reversed(messages) if m.get("iteration")), None
+        )
+    require(plan.selected in previews and plan.selected == selected, "Check the active CAD version")
+    chat["viewedRun"] = selected
     version = stage / "v2"
     version.mkdir()
     receipts = {}

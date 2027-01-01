@@ -375,3 +375,43 @@ def test_material_review_pinned_to_exact_bom(assembly, tmp_path):
     assert call("manufacturing_parts")["materials"] is None
     with pytest.raises(Exception, match="changed"):
         call("save_material_review", material_key=key, groups=[first, rest])
+
+
+def test_rebuild_and_make_in_one_agent_turn(assembly, tmp_path):
+    import shutil
+
+    _, prior = assembly
+    path = tmp_path / "turn"
+    path.mkdir()
+    save(path, "context.json", Context(project="desk", viewed_run=prior).model_dump())
+    save(path, "agent-mode.json", {"version": 1})
+    server = profile(path)
+
+    def call(name, **args):
+        return asyncio.run(server.call_tool(name, args))[1]
+
+    assert call("manufacturing_parts")["run"] == prior
+    root = tmp_path / "variant"
+    shutil.copytree(tmp_path / "v2" / prior, root)
+    (root / "manifest.json").unlink()
+    revision = "b" * 64
+    run = publish_files(root, {"project": "desk", "status": "preview", "revision": revision})["run"]
+    # Both versions use the same occurrence names. A checkpoint is not a new option.
+    receipt = {"id": run, "revision": revision}
+    save(path, f"iteration-{run}.json", receipt)
+    assert call("manufacturing_parts")["run"] == prior
+    save(path, f"option-{run}.json", receipt)
+    with pytest.raises(Exception, match="Read manufacturing_parts again"):
+        call("plan_manufacturing", process="print", occurrences=["left"])
+    with pytest.raises(Exception, match="Read manufacturing_parts again"):
+        call("manufacturing_export", choice={"part": "part:arm", "process": "print"})
+    assert call("manufacturing_parts")["run"] == run
+    plan = call("plan_manufacturing", process="print", occurrences=["left"])
+    assert (plan["run"], plan["revision"]) == (run, revision)
+    assert not (tmp_path / "desktop" / "manufacturing").exists()
+    save(path, f"option-{run}.json", {**receipt, "revision": "c" * 64})
+    with pytest.raises(Exception, match="does not match"):
+        call("manufacturing_parts")
+    save(path, f"option-{prior}.json", {"id": prior, "revision": "a" * 64})
+    with pytest.raises(Exception, match="Choose a CAD version"):
+        call("manufacturing_parts")

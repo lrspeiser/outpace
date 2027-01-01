@@ -830,10 +830,11 @@ async def run(request: Prompt | EditPreview, executable: str | None):
     if not agent:
         return
     if request.context.goal_task == "make" or (path / "make-draft.json").is_file():
-        from .make_guide import publish
+        from .make_guide import publish, target
 
+        guide_run = target(request.context, path).run
         receipt = publish(request.context, path)
-        emit("make_guide_ready", run=request.context.viewed_run, text=receipt)
+        emit("make_guide_ready", run=guide_run, text=receipt)
         return
     if assembly_post:
         emit("thread_post", **assembly_post)

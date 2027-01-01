@@ -513,8 +513,30 @@ def validate(guide, items, *, partial=False):
         raise ValueError("Missing assembly occurrences: " + ", ".join(sorted(missing)[:12]))
 
 
-def target(context):
-    return GuideTarget(project=context.project, branch=context.branch, run=context.viewed_run)
+def target(context, path=None):
+    """Follow a single completed option from this turn, even for a background project."""
+    options = list(path.glob("option-*.json")) if path is not None else []
+    if not options:
+        return GuideTarget(project=context.project, branch=context.branch, run=context.viewed_run)
+    if len(options) != 1:
+        raise ValueError("Choose a CAD version in Design before preparing these parts.")
+    receipt = options[0]
+    if receipt.is_symlink():
+        raise ValueError("Reopen the intended CAD version.")
+    option = json.loads(receipt.read_bytes())
+    request = GuideTarget(project=context.project, branch=context.branch, run=option["id"])
+    if receipt.name != f"option-{request.run}.json":
+        raise ValueError("The CAD preview receipt changed. Reopen the intended version.")
+    _, manifest = stored_result(request.run)
+    if (
+        manifest.get("revision") != option.get("revision")
+        or manifest.get("project") != request.project
+        or manifest.get("branch", "main") != request.branch
+        or manifest.get("status") != "preview"
+        or manifest.get("iteration_phase")
+    ):
+        raise ValueError("This preview does not match the current design. Reopen its CAD.")
+    return request
 
 
 def pin(data):
@@ -531,11 +553,10 @@ def pin(data):
 
 
 def register(server, context, path):
-    request = target(context)
-
     @server.tool()
     def read_make_parts() -> dict[str, object]:
         """Read exact BOM IDs, quantities, occurrences, fixed sourcing choices, matched concept and review limits for the visible model. Read before save_make_guide."""
+        request = target(context, path)
         data = snapshot(request)
         from .guide_illustrations import seats
 
@@ -579,6 +600,7 @@ def register(server, context, path):
         """Max 100 steps total. For large assemblies use section instead of guide. Supply sourcing instructions in the first section. Each operation specifies batches from sizing or install IDs and optional previously fitted context IDs. Set more=true to show validated pages immediately. Set append=true on subsequent sections. End with append=true, more=false for full coverage checks. Stage the draft for Make. Each items array uses exact BOM id strings. Cover every ID once in instructions. Group identical sourcing. Explain stock/material, process or purchase spec, and checks. Reference means gauge, tooling or context, not a purchase. Supplies are unmodeled consumables or tools only. Order steps by physical access and cover every non-reference ID. Include tools on EVERY step (including fixtures, counter-holds and gauges, [] only for hands alone). Give verified sizes or specify what must be measured. For a straight insertion specify insert_from as the starting CAD face, e.g. -Z from below, +Z from above. Derive this from the mating geometry, head/stop, bore and tool access, never exploded spacing. Name the same face in the action. For a turn, curved path or unknown approach omit insert_from and give a manual check. Specify requires for already fitted supports or prerequisites. Split opposite approaches into separate steps. Check the sequence in reverse for trapped parts and obstructed tools. Never claim a clear path solely from the assembled pose. Begin with a physical join. Keep preparation and fabrication in sourcing details unless requested separately. Use labeled callouts for the visible parts or features mentioned. Use a brief verb-led title, a concrete action with an orientation landmark and destination, and a visible or tactile check. Distinguish temporary fit tests from final placement. Use only relevant context and hardware in each illustration. For each step give exact occurrences from read_make_parts for the parts used in that step, including the specific copies of repeated hardware. Set add_occurrences to only the copies being fitted now, excluding supports and hardware already in position. Use [] when inspecting, preparing, printing, tightening or testing. Group repeated placements with the same approach when clear. Set print_step=true for each 3D printing step. Use machine-independent part files. Do not require a printer or invent presets. Describe needed orientation and fit checks. List unresolved dimensions, unsupported motion and safety limitations. Never invent tolerances, supplier numbers or verified results."""
         if not (path / "make-pin.json").is_file():
             raise ValueError("Read the current parts first")
+        request = target(context, path)
         data = snapshot(request)
         if pin(data) != json.loads((path / "make-pin.json").read_bytes()):
             raise ValueError("The design changed. Read the parts again.")
@@ -652,7 +674,7 @@ def publish(context, path):
     if not draft.is_file():
         raise ValueError("No build guide was saved. Retry from Make or check the parts list.")
     payload = json.loads(draft.read_bytes())
-    request = target(context)
+    request = target(context, path)
     data = snapshot(request)
     guide = Guide.model_validate(payload["guide"])
     review_illustrations(guide, data["items"], guide_plan(request.run))

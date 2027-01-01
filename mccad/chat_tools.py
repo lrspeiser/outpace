@@ -1090,7 +1090,7 @@ def profile(path: Path):
             from .make_guide import register as register_guide
             from .manufacture import register as register_manufacturing
 
-            register_manufacturing(server, context)
+            register_manufacturing(server, context, path)
             register_guide(server, context, path)
 
     from .design_evidence import register as register_evidence

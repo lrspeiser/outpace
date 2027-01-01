@@ -52,13 +52,14 @@ def basis(data):
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
-def register(server, request):
+def register(server, current):
     @server.tool()
     def save_material_review(
         material_key: str,
         groups: Annotated[list[Recommendation], Field(min_length=1, max_length=256)],
     ) -> dict[str, object]:
         """Show a Make materials review. Copy material_key and cover every part: ID from manufacturing_parts once. Group only identical needs. Supply short reasons linking job to properties and material. print_use covers typical filament printing for the actual job. Include a concrete check or missing spec. Suggestions only."""
+        request = current()
         data = snapshot(request, read_printer=False)
         if basis(data) != material_key:
             raise ValueError("Read manufacturing_parts again. The version, brief or guide changed.")

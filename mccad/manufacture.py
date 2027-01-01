@@ -369,16 +369,27 @@ def cutting_scenario(measured, count, rates):
     }
 
 
-def register(server, context):
+def register(server, context, path):
     from .material_review import register as register_materials
 
-    request = target(context)
-    register_materials(server, request)
+    seen = path / "manufacturing-parts-run.json"
+
+    def current():
+        request = target(context, path)
+        if request.run != context.viewed_run and (
+            not seen.is_file() or json.loads(seen.read_bytes()) != request.run
+        ):
+            raise ValueError("CAD changed. Read manufacturing_parts again before using Make.")
+        return request
+
+    register_materials(server, current)
 
     @server.tool()
     def manufacturing_parts() -> dict[str, object]:
-        """List modeled part IDs, occurrences and routes on the currently visible version. Select by exact occurrence or name."""
+        """Read parts for this turn's completed CAD preview or the starting version. Call again after rebuilding. Check the run before choosing occurrences."""
+        request = target(context, path)
         data = snapshot(request, read_printer=False)
+        save(path, seen.name, request.run)
         from .workshop import inventory
 
         return {
@@ -392,6 +403,7 @@ def register(server, context):
     @server.tool()
     def plan_manufacturing(process: Process, occurrences: list[str]) -> dict[str, object]:
         """Show one visual Make selection in chat. Use exact occurrence IDs from manufacturing_parts, including each requested copy. No export, slicing, printer connection or order."""
+        request = current()
         data = snapshot(request, read_printer=False)
         chosen = set(occurrences)
         if not chosen or len(chosen) != len(occurrences) or len(chosen) > 4096:
@@ -416,6 +428,7 @@ def register(server, context):
         part: str, cutting_rates: CuttingRates | None = None
     ) -> dict[str, object]:
         """Measure the solid and check flat-cut feasibility. Family-based sourcing scenarios are in cents. For a laser or waterjet comparison supply explicit USD cutting_rates. These replace inferred routes. No quotes."""
+        request = current()
         data = snapshot(request, read_printer=False)
         choice = Choice(part=part, process="supplier")
         row = next((r for r in data["items"] if r["id"] == part), None)
@@ -456,4 +469,4 @@ def register(server, context):
     @server.tool()
     def manufacturing_export(choice: Choice) -> dict[str, object]:
         """Generate local file cards in chat for this exact version. Supply part:ID from manufacturing_parts and process, or bom alone. Use only confirmed material, finish and tolerance text. Geometry only, no machine code."""
-        return export_manufacturing_files(Export(**request.model_dump(), choice=choice))
+        return export_manufacturing_files(Export(**current().model_dump(), choice=choice))

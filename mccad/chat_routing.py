@@ -62,7 +62,7 @@ TOOL_GROUPS = {
     "inline": """
         offer_direction propose_equipment start_design_team design_team_results design_team_preview
         assembly_edit cad_import refit_move change_preview clarify_design daylight_lamp design_schema drawing_preview
-        mesh_reuse mesh_search mesh_import mesh_compose feature_plan geometry_measure geometry_query image_to_cad image_trace iteration_preview
+        visual_compare mesh_reuse mesh_search mesh_import mesh_compose feature_plan geometry_measure geometry_query image_to_cad image_trace iteration_preview
         job_cancel job_events job_retry job_status placement_inspect placement_fit plate_preview
         write_project_chat read_project_discussions simulator_catalog project_sources
         post_design_update profile_compose project_configure remove_project_reference

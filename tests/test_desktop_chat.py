@@ -23,6 +23,7 @@ CHAT_TOOL_NAMES = frozenset(
         "project_sources",
         "mesh_search",
         "mesh_import",
+        "visual_compare",
         "mesh_reuse",
         "mesh_compose",
         "propose_design_goals",

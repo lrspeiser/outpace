@@ -26,6 +26,7 @@ NATIVE = frozenset(
         "drawing_preview",
         "mesh_compose",
         "mesh_import",
+        "visual_compare",
         "mesh_search",
         "mesh_reuse",
         "iteration_preview",

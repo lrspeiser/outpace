@@ -47,10 +47,23 @@ def mesh_search(
     data = json.loads(
         fetch(
             "https://archive.org/advancedsearch.php?"
-            + urlencode({"q": q, "fl[]": "identifier,title", "rows": limit, "output": "json"}),
+            + urlencode({"q": q, "fl[]": "identifier,title", "rows": 100, "output": "json"}),
             MB,
         )
     )
+    # Put short, literal title matches ahead of documents sharing only scattered words.
+    candidates = [
+        record for record in data["response"]["docs"]
+        if isinstance(record, dict) and isinstance(record.get("title"), str)
+        and isinstance(record.get("identifier"), str)
+        and re.fullmatch("thingiverse-[0-9]{1,10}", record["identifier"])
+    ]
+    phrase = " ".join(terms).casefold()
+
+    def rank(record):
+        words = re.findall(r"[^\W_]+", record["title"].casefold())
+        return (phrase not in " ".join(words), len(words))
+
     return {
         "results": [
             {
@@ -58,9 +71,8 @@ def mesh_search(
                 "title": r["title"][:155],
                 "source": "https://archive.org/details/" + r["identifier"],
             }
-            for r in data["response"]["docs"]
-            if re.fullmatch("thingiverse-[0-9]{1,10}", r["identifier"])
-        ]
+            for r in sorted(candidates, key=rank)
+        ][:limit]
     }
 
 
@@ -405,6 +417,9 @@ def ingest(folder, base, name, data):
         "consistent": bool(mesh.is_winding_consistent),
         "unit": "mm" if suffix == ".3mf" else "unitless, set height or longest dimension",
     }
+    from .visual_compare import planes
+
+    receipt["planar_regions"] = planes(mesh)
     store(folder, asset + ".bin", data)
     store(folder, asset + ".json", json.dumps(receipt).encode())
     return receipt

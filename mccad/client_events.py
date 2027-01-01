@@ -37,13 +37,25 @@ def with_turn_budget(name, result):
     return result
 
 
+PREVIEW_IMAGES = {
+    "mesh_compose", "iteration_preview", "change_preview", "plate_preview", "drawing_preview"
+}
+
+
 class ChatServer(FastMCP):
+    async def _call_with_views(self, name, arguments):
+        result = await super().call_tool(name, arguments)
+        add = getattr(self, "preview_images", None)
+        if add and name in PREVIEW_IMAGES:
+            return add(result)
+        return result
+
     async def call_tool(self, name, arguments):
         from .chat_tools import turn_path
 
         turn = os.getenv("OUTPACE_CHAT_EVENTS")
         if not turn:
-            return with_turn_budget(name, await super().call_tool(name, arguments))
+            return with_turn_budget(name, await self._call_with_views(name, arguments))
         from .chat_agent import DISCOVERY_LABELS, LABELS, PLACEMENT_LABELS
         from .codex_session import AGENT_TOOLS, publish_result
 
@@ -64,7 +76,7 @@ class ChatServer(FastMCP):
             ),
         )
         try:
-            result = await super().call_tool(name, arguments)
+            result = await self._call_with_views(name, arguments)
         except Exception:
             record("tool_finish", tool=name, call_id=call, outcome="failed")
             raise
@@ -75,7 +87,8 @@ class ChatServer(FastMCP):
         if (
             value is None
             and isinstance(result, list)
-            and len(result) == 1
+            and result
+            and (len(result) == 1 or name in PREVIEW_IMAGES)
             and getattr(result[0], "type", None) == "text"
         ):
             try:

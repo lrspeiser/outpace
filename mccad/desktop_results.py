@@ -40,6 +40,7 @@ PASSIVE = frozenset(
         "mesh_search",
         "mesh_reuse",
         "mesh_import",
+        "visual_compare",
         "project_chat_list",
         "project_chat_progress",
         "project_chat_read",

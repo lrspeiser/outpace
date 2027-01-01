@@ -1268,7 +1268,10 @@ if os.getenv("MCCAD_DESKTOP") == "1":
     from .sharing.live import project_chat_post
 
     from .mesh_library import register as register_mesh
+    from .visual_compare import register as register_visual
+
     register_mesh(server)
+    register_visual(server)
     server.tool()(project_versions)
     server.tool()(project_chat_post)
     server.tool()(project_chat_preview)

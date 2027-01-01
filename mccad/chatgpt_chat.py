@@ -109,12 +109,14 @@ async def turn(client, account, request, session, emit):
                 arguments = json.loads(call["arguments"])
             except (TypeError, ValueError):
                 arguments = None
-            result = await call_tool(session, call["name"], arguments, emit)
+            images = []
+            result = await call_tool(session, call["name"], arguments, emit, images)
+            text = json.dumps(result)
             payload["input"].append(
                 {
                     "type": "function_call_output",
                     "call_id": call["call_id"],
-                    "output": json.dumps(result),
+                    "output": [{"type": "input_text", "text": text}, *images] if images else text,
                 }
             )
     raise ValueError("ChatGPT reached the CAD tool limit for this turn.")

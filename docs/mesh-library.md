@@ -4,6 +4,14 @@ In Design chat, describe what you need and how the parts should fit. For example
 
 Outpace can search the public Internet Archive collection of Thingiverse files by title or follow a Thingiverse model link to its archived copy. Some items have no archive. For other sites supply a direct public HTTPS URL that ends in STL, OBJ, 3MF or ZIP. A listing page, image or link requiring sign-in is insufficient. Outpace does not purchase models. You are responsible for the rights to use the files.
 
+## Design from a photo
+
+Attach a photo in Design chat and say what the object should do. The agent can search public model titles using generic names, inspect the shapes it finds and compare them with the photo. The search sends words. Your photo goes to the model you selected for chat. A single view leaves scale and hidden surfaces uncertain. You can add another angle or give a known measurement.
+
+For a repeated shape, Outpace asks the agent to check a sample first. It can trim unwanted material, save the revision and reuse that corrected part. Use the preview arrows to revisit earlier choices. Tell chat what to preserve if the correction removes too much.
+
+The MCP tool `visual_compare` accepts the current project's imported `asset` or a preview `run`. Add `image_index` (starting at 1) to include the corresponding project photo. The tool renders the geometry from an adjustable angle, the reverse, above and underneath. Large flat regions are clues about shape, never automatic instructions to cut. The model interprets the images. There is no geometric proof of a match. The views omit materials and textures and handle up to two million triangles within a rendering budget.
+
 ## Review the result
 
 - Check the size. STL and OBJ do not record reliable units. Ask for a known overall height or longest dimension. A self-contained 3MF records units and placements. Materials, textures and slicer settings are ignored.

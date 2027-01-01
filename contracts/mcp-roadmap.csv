@@ -60,6 +60,7 @@ outpace_connect,desktop_only,Current,Project,write,APP-03,Verify the selected fi
 project_environment_check,desktop_only,Current,Analysis,read,CAD-08,Measure product gaps and contacts with external objects in one saved STEP position.
 project_chat_motion,desktop_only,Current,Analysis,artifact,CAD-08,Run a motion sweep on an exact chat preview with no rebuild.
 mesh_search,desktop_only,Current,Exchange,read,APP-03,Find downloadable public model listings by object name.
+visual_compare,desktop_only,Current,Exchange,inspect,APP-03,Compare multiple views of verified project geometry with an attached reference.
 mesh_import,desktop_only,Current,Exchange,import,APP-03,Inspect an archive or measure and hash selected public STL OBJ or 3MF geometry.
 mesh_reuse,desktop_only,Current,Exchange,read,APP-03,Recover a previous mesh recipe or reuse a native part STL in the same project.
 mesh_compose,desktop_only,Current,Exchange,preview,APP-03,Arrange and fuse real meshes and publish the verified preview and files.

@@ -277,7 +277,10 @@ def profile(path: Path):
 
     if not context.placement and context.goal_task in (None,"draft"):
         from .mesh_library import register as register_mesh
+        from .visual_compare import register as register_visual
+
         register_mesh(server,context,path)
+        register_visual(server, context, path)
 
     # This permission is local to this MCP session. Knowing another project's
     # upload hash or a report handle never authorizes measurements here.
@@ -1749,7 +1752,11 @@ def profile(path: Path):
         )
 
     if context.goal_task == "draft":
+        from .visual_compare import register
+
         draft = FastMCP("outpace-first-draft")
+        if not context.placement:
+            register(draft, context, path)
         draft.tool()(project_sources)
         if allow_posts:
             draft.tool()(post_design_update)

@@ -671,6 +671,7 @@ final class CADChatState: ObservableObject {
     @Published private(set) var projects: [CADChatProject]
     private(set) var presentation: CADChatPresentation? { get { session.presentation } set { session.presentation = newValue } }
     let previewRequests = PassthroughSubject<CADChatPresentation,Never>()
+    let stageJump = PassthroughSubject<String?,Never>()
 
     @discardableResult
     func viewChatPreview(_ run:String) -> Bool {

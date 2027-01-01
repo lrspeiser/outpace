@@ -1507,6 +1507,12 @@ def profile(path: Path):
         command, reference = profile_command(context, width_mm, thickness_mm)
         return stage(command, label, picture_reference=reference)
 
+    def feedback_stamp():
+        from hashlib import sha256
+
+        messages = path / "requests.json"
+        return sha256(messages.read_bytes() if messages.is_file() else b"").hexdigest()
+
     @server.tool()
     def iteration_preview(request: DraftWrite, label: str, phase: Phase) -> dict[str, object]:
         """Display actual working CAD. Use wireframe for initial geometry, placement after moving parts, or fit for measured checks. Checkpoints cannot be applied."""
@@ -1518,7 +1524,15 @@ def profile(path: Path):
             raise ValueError(
                 "32 checkpoints saved this turn. Stage the final version or continue in another turn."
             )
-        return stage(request, label, phase=phase)
+        before = feedback_stamp()
+        result = stage(request, label, phase=phase)
+        if not result.get("rejected"):
+            # Keep this local to the originating turn. Revalidate the request on
+            # promotion, including project/base, current checks and the full kernel.
+            draft = path / ("working-" + result["id"] + ".json")
+            if not draft.exists():
+                save(path, draft.name, {"request": request.model_dump(mode="json"), "feedback": before})
+        return result
 
     marker = path / "agent-mode.json"
     if marker.is_file() and json.loads(marker.read_bytes()).get("parallel_design") is True:
@@ -1663,9 +1677,22 @@ def profile(path: Path):
 
     @server.tool()
     def change_preview(
-        request: DraftWrite, label: str, tradeoffs: OptionTradeoffs | None = None
+        label: str,
+        request: DraftWrite | None = None,
+        tradeoffs: OptionTradeoffs | None = None,
+        checkpoint: Annotated[str, Field(pattern=r"^[a-f0-9]{32}$")] | None = None,
     ) -> dict[str, object]:
-        """Stage a named exact CAD option in the attached project and base for user review."""
+        """Finish the editable CAD preview. Pass either a request or the ID of a complete iteration_preview from this turn. After feedback show the revised checkpoint first."""
+        if (request is None) == (checkpoint is None):
+            raise ValueError("Provide a CAD request or a single working checkpoint ID.")
+        if checkpoint is not None:
+            draft = path / f"working-{checkpoint}.json"
+            if not draft.is_file() or not (path / f"iteration-{checkpoint}.json").is_file():
+                raise ValueError("Choose a successful CAD checkpoint from this turn.")
+            stored = json.loads(draft.read_bytes())
+            if stored["feedback"] != feedback_stamp():
+                raise ValueError("New feedback arrived. Update the design and show a new checkpoint first.")
+            request = DraftWrite.model_validate(stored["request"] | {"key": uuid4().hex})
         return stage(request, label, tradeoffs)
 
     @server.tool()

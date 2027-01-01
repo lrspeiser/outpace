@@ -768,6 +768,25 @@ enum ProjectChatsCheck {
         precondition(ProjectPreview.design(legacy.key,visible:unrelated,selected:alternate,saved:nil) == nil)
         precondition(ProjectPreview.design(legacy.key,visible:nil,selected:prototype,saved:preview) == prototype)
         precondition(ProjectPreview.design(legacy.key,visible:preview,selected:prototype,saved:nil) == preview)
+        var stagesHistory = CADChatHistory(project:legacy.project,branch:legacy.key.branch)
+        let checked = try JSONDecoder().decode(CADIteration.self,from:JSONSerialization.data(
+            withJSONObject:oldStep.merging(["id":fit.id]) { _, value in value }))
+        stagesHistory.messages = [
+            CADChatMessage(role:"assistant",text:"Printer",suggestedMachines:[],cadRun:prototype.id),
+            CADChatMessage(role:"assistant",text:"Study",visual:"diagram",cadRun:prototype.id),
+            CADChatMessage(role:"assistant",text:"Other",cadRun:alternate.id),
+            CADChatMessage(role:"assistant",text:"Outside",cadRun:unrelated.id),
+            CADChatMessage(role:"user",text:"Revise",cadRun:prototype.id),
+            CADChatMessage(role:"assistant",text:"Fit",cadRun:fit.id,iteration:checked),
+            CADChatMessage(role:"assistant",text:"Preview",cadRun:prototype.id),
+            CADChatMessage(role:"assistant",text:"Already shown",cadRun:prototype.id)]
+        let timeline = CADStage.timeline(stagesHistory, items:[prototype,alternate,fit,unrelated])
+        precondition(timeline.map(\.id) == [fit.id,prototype.id])
+        precondition(timeline.first?.kind == "Check fit")
+        precondition(timeline.first?.entryID == ChatEntry.local(stagesHistory.messages[5]).id)
+        precondition(timeline.last?.entryID == ChatEntry.local(stagesHistory.messages[6]).id)
+        precondition(CADStage.timeline(stagesHistory,items:[prototype]).isEmpty)
+        print("Verified live CAD stage order, restored previews, non-CAD messages and branch isolation.")
         let versions = ChatWorkspace.versions([prototype,fit,unrelated,alternate,preview],key:legacy.key)
         precondition(versions.map(\.id) == [preview.id,prototype.id])
         precondition(versions.last?.versionLabel == "Local prototype")

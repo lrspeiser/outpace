@@ -640,6 +640,10 @@ import CryptoKit
             result["mode"]=chat.history.mode.rawValue
             result["parallel_design"]=chat.history.permitsTeam
             result["visibleCAD"]=partView(host) != nil
+            result["displayedCAD"]=workspace.sketchReview?.active?.id
+            result["stages"]=CADStage.timeline(chat.history,items:workspace.sketchReview?.options ?? []).map { ["run":$0.id,"label":$0.name,"kind":$0.kind] }
+            result["lastUser"]=chat.history.messages.last(where:{$0.role=="user"})?.text
+            result["lastReply"]=chat.history.messages.last(where:{$0.role=="assistant"})?.text.prefix(400).description
             result["linked"]=chat.history.agentLink != nil
             result["liveReply"]=chat.canSteer
             result["pendingReplies"]=chat.history.queue.count

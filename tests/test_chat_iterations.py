@@ -88,6 +88,12 @@ def test_visible_iteration_preserves_signed_checks_and_editable_candidate(monkey
                     "request": metadata | {"key": "first", "source": source(9)},
                 },
             )
+            save(folder, "requests.json", ["Move it away from the rail"])
+            for checkpoint, message in [(first["id"], "New feedback"), (uuid4().hex, "this turn")]:
+                stale = await session.call_tool(
+                    "change_preview", {"checkpoint": checkpoint, "label": "Stale"}
+                )
+                assert stale.isError and message in stale.content[0].text
             second = await call(
                 "iteration_preview",
                 {
@@ -100,7 +106,7 @@ def test_visible_iteration_preserves_signed_checks_and_editable_candidate(monkey
                 "change_preview",
                 {
                     "label": "Staged final",
-                    "request": metadata | {"key": "final", "source": source(12)},
+                    "checkpoint": second["id"],
                 },
             )
             independent=await call("assembly_verify",{"run":final["id"]})

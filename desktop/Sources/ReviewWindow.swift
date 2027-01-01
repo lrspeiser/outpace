@@ -269,6 +269,7 @@ struct ReviewWindow: View {
     @StateObject private var placementWorkflow = WorkflowState()
     @StateObject private var timeline = ProjectTimelineState()
     @State private var reviewingHistory = false
+    @State private var pausedAtStage: String?
     @State private var assemblyStep: GuideStepView?
     private var showsAssemblyBook: Bool {
         workspace.panel == .assembly && workspace.guideOpen && !workspace.details && !workspace.drawingMode
@@ -489,7 +490,9 @@ struct ReviewWindow: View {
     }
 
     private func followChatPreview() {
-        guard let view = chat.presentation, state.followAgent, chatWorkspace, workspace.panel != .files else { return }
+        guard let view = chat.presentation, state.followAgent, chatWorkspace, workspace.panel != .files,
+              pausedAtStage == nil, !workspace.drawingMode, !workspace.inspectingSTEP,
+              state.comparison == nil, !state.delta.contains(where: { $0 != 0 }) else { return }
         // Reading a sibling chat during a build must not strand the viewport
         // on a temporary checkpoint. Keep the selected thread and its draft.
         let finishPreview = view.completes(chat.history, over:state.active) && !reviewingHistory &&
@@ -610,6 +613,7 @@ struct ReviewWindow: View {
             // Switching away from a running chat is not a completion in the new one.
             guard (current ?? previous) == chat.history.key, workspace.page == .design else { return }
             let running = current != nil
+            if running { pausedAtStage = nil }
             if running, chat.turnTopic == chat.topic, chat.buildingChoice != nil, state.active == nil, !workspace.drawingMode {
                 workspace.navigate(.design)
             }
@@ -689,6 +693,7 @@ struct ReviewWindow: View {
                     }
                 }
             }
+            if pausedAtStage != state.active?.id { pausedAtStage = nil }
             chat.rememberView(state.active)
             vendorFit = state.active.flatMap { item in
                 let file = item.folder.appendingPathComponent("vendor-fit.json")
@@ -995,6 +1000,7 @@ struct ReviewWindow: View {
                                         showSituation=false
                                         reviewingHistory=false
                                         state.openRun(run,iteration:iteration)
+                                        if state.active?.id == run && chat.running { pausedAtStage = run }
                                         if state.active?.isFlowLayout == true { showOptions() }
                                         else if state.active?.id == run { workspace.navigate(.design) }
                                     } else {openDesign(run)}
@@ -1081,6 +1087,24 @@ struct ReviewWindow: View {
         return SensorCanvas(review:review,model:model).id(model.map(ObjectIdentifier.init))
     }
 
+    @ViewBuilder private var stageControls: some View {
+        let stages = CADStage.timeline(chat.history,items:state.options)
+        if let index = stages.firstIndex(where: { $0.id == state.active?.id }) {
+            CADStageBar(stages:stages,current:index,building:chat.running,liveReply:chat.canSteer,
+                        paused:pausedAtStage != nil) { stage, follow in
+                guard stage.item.projectID == chat.history.project, stage.item.branch == chat.history.key.branch else {return}
+                let historical = stage.checkpoint == nil && !isCurrent(stage.item)
+                state.openRun(stage.id, iteration:stage.checkpoint, historical:historical)
+                guard state.active?.id == stage.id else {return}
+                reviewingHistory = historical
+                pausedAtStage = chat.running && !follow ? stage.id : nil
+                if follow { state.followAgent = true }
+                chat.stageJump.send(follow ? nil : stage.entryID)
+                showSituation = false
+            }.disabled(state.operation != nil || state.delta.contains(where: { $0 != 0 }))
+        }
+    }
+
     private var designCanvas:some View {
         let session=checkSession
         let separate=separatePage(session)
@@ -1096,6 +1120,9 @@ struct ReviewWindow: View {
                 CanvasTabs(model:"Shared CAD" + version,topic:separate,detail:detail,current:page) { workspace.canvasPage=$0 }
             } else if !shared && separate != nil && detail != nil {
                 CanvasTabs(model:nil,topic:separate,detail:detail,current:page) { workspace.canvasPage=$0 }
+            }
+            if shared, page == .model, chat.topic == "design", !workspace.inspectingSTEP {
+                stageControls
             }
             if page == .detail, let link=workspace.result {
                 resultPage(link)

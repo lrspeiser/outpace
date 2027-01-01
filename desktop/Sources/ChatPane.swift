@@ -20,6 +20,7 @@ struct CADChatPane: View {
     var arrivals=Set<String>()
     var reviewMotion:((String)->Void)?
     @State private var targetUpdate:String?
+    @State private var stageEntry:String?
     @State private var targetTicket=UUID()
     var openCustom:((String)->Void)? = nil
     @State private var teamReview = false
@@ -714,6 +715,13 @@ struct CADChatPane: View {
             case .failure(let error): workflow.error = error.localizedDescription
             }
         }
+        .onReceive(chat.stageJump) { entry in
+            stageEntry = entry ?? thread.last?.id
+            targetTicket = UUID()
+        }
+        .onChange(of: visibleRun) { _,_ in
+            if let stageEntry, !thread.contains(where: { $0.id == stageEntry }) { self.stageEntry = nil }
+        }
         .onReceive(chat.previewRequests) { item in select(item.id,item.iteration) }
         .onAppear { if provider == .chatgpt { chat.checkChatGPT() } }
         .onChange(of: provider) { _, value in if value == .chatgpt { chat.checkChatGPT() } }
@@ -914,13 +922,13 @@ struct CADChatPane: View {
                 let index=fresh.firstIndex(of:targetUpdate ?? first) ?? 0
                 HStack {
                     Button {
-                        targetUpdate=fresh[index];targetTicket=UUID()
+                        stageEntry=nil;targetUpdate=fresh[index];targetTicket=UUID()
                     } label: {
                         Label(fresh.count==1 ? "Go to new update" : "New update \(index+1) of \(fresh.count)",systemImage:"arrow.down.to.line")
                     }.buttonStyle(.plain).foregroundStyle(OutpacePalette.teal)
                     Spacer()
                     if fresh.count>1 {
-                        Button("Next new") {targetUpdate=fresh[(index+1)%fresh.count];targetTicket=UUID()}
+                        Button("Next new") {stageEntry=nil;targetUpdate=fresh[(index+1)%fresh.count];targetTicket=UUID()}
                     }
                 }.padding(.horizontal,16).padding(.vertical,6).controlSize(.small)
                  .accessibilityIdentifier("unread-updates")
@@ -947,7 +955,7 @@ struct CADChatPane: View {
                 Spacer()
             } else {
                 ChatTranscript(identity:identity, entries:rows,
-                    jump:fresh.contains(targetUpdate ?? "") ? targetUpdate:fresh.first,ticket:targetTicket,references:workflow.key == chat.history.key ? workflow.document.attachments : [], action:openAttachment, toggleReply:expandReply, makeModel:tools?.makeModel, expand:tools?.expand,
+                    jump:stageEntry ?? (fresh.contains(targetUpdate ?? "") ? targetUpdate:fresh.first),ticket:targetTicket,references:workflow.key == chat.history.key ? workflow.document.attachments : [], action:openAttachment, toggleReply:expandReply, makeModel:tools?.makeModel, expand:tools?.expand,
                     reuse:chat.draft.isEmpty && !filesOnly ? { chat.draft = $0 } : nil,
                     choose:{ key, label in
                         chat.prefer(key,label:label,provider:provider,model:selectedModel,

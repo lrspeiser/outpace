@@ -28,7 +28,7 @@ def pad_plane(p, normal, direction):
     return cq.Plane(origin=tuple(p), xDir=tuple(across), normal=tuple(normal))
 
 
-def pad(p, normal, direction, height, radius, host):
+def pad(p, normal, direction, height, radius, host, setback=1.2):
     plane = pad_plane(p, normal, direction)
     width = 2 * radius + 7
     # A 0.1 mm witness must sit entirely inside the host, including near holes.
@@ -36,7 +36,7 @@ def pad(p, normal, direction, height, radius, host):
     expected = width * 12 * 0.1
     if abs(witness.intersect(host).Volume() - expected) > 0.001:
         return None
-    h = height - radius - 1.2 - 6 * abs(direction @ normal)
+    h = height - radius - setback - 6 * abs(direction @ normal)
     if h < 4.7:
         return None
     stock = bed(plane, width, 12, h)
@@ -85,7 +85,7 @@ def fixture_candidate(names):
     )
 
 
-def supports(scene, report):
+def supports(scene, report, *, rerouted=None):
     excluded = {k for d in report["devices"] for k in d["members"]}
     # Explicit harnesses can have unrecognized devices. Do not place a tie base on
     # a connector, motor or other pin host just because the catalog missed it.
@@ -107,6 +107,10 @@ def supports(scene, report):
         if "blocked" in row:
             continue
         radius = row["od_mm"] / 2
+        # Keep a new tie base outside the full clearance envelope after rerouting.
+        setback = (
+            max(1.2, report["settings"]["clearance_mm"] + 0.5) if row["name"] == rerouted else 1.2
+        )
         spans = scene.spans[row["name"]]
         sites = []
         candidates = proposals(scene, spans, radius, np.array(allowed))
@@ -114,7 +118,7 @@ def supports(scene, report):
             if any(norm(q - v) < 100 for v in sites):
                 continue
             try:
-                shape = pad(p, normal, direction, gap, radius, scene.body(key))
+                shape = pad(p, normal, direction, gap, radius, scene.body(key), setback)
                 if shape is None:
                     continue
                 lo, hi = bbox(shape)
@@ -146,7 +150,7 @@ def supports(scene, report):
                     "width_mm": 2 * radius + 7,
                     "normal": normal.tolist(),
                     "slot_mm": [4.4, 2.1],
-                    "height_mm": round(gap - radius - 1.2 - 6 * abs(direction @ normal), 2),
+                    "height_mm": round(gap - radius - setback - 6 * abs(direction @ normal), 2),
                 }
             )
             sites.append(q)

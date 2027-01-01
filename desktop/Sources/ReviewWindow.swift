@@ -3744,6 +3744,7 @@ struct ReviewWindow: View {
                            cameraChanged: state.synchronizeCamera,
                            edges: state.visibleCADEdges, edgeSelected: state.pickEdge)
                     .accessibilityLabel("3D CAD viewport")
+                    .overlay { WireMarkup(state:state) }
                 VStack {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {

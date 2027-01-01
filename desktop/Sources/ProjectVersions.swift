@@ -20,6 +20,7 @@ struct ProjectVersions: View {
     @State private var focus = ""
     @State private var confirmation = false
     @State private var overviewOnly = false
+    @State private var historyOnly = false
     private var rows:[JSONObject] { page["variations"] as? [JSONObject] ?? [] }
     private var options:[JSONObject] { page["options"] as? [JSONObject] ?? [] }
     private var conflicts:[JSONObject] { review["conflicts"] as? [JSONObject] ?? [] }
@@ -75,9 +76,15 @@ struct ProjectVersions: View {
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             Divider()
+            if review.isEmpty && !previous.isEmpty {
+                Picker("Versions",selection:$historyOnly) {
+                    Text("Variations").tag(false)
+                    Text("Earlier versions").tag(true)
+                }.pickerStyle(.segmented).labelsHidden()
+            }
             ScrollView {
                 VStack(alignment:.leading,spacing:14) {
-                    if review.isEmpty { overview } else { comparison }
+                    if review.isEmpty { if historyOnly {historyList} else {overview} } else { comparison }
                 }.frame(maxWidth:.infinity,alignment:.leading).padding(3)
             }
             if !error.isEmpty {
@@ -130,8 +137,9 @@ struct ProjectVersions: View {
             Button("Create variation") { send("create",["name":name,"note":purpose]) }.buttonStyle(.borderedProminent)
                 .disabled(name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || (options.count>1 && option.isEmpty))
         }
+    }
+    @ViewBuilder private var historyList: some View {
         if !previous.isEmpty {
-            Divider()
             Text("Earlier versions").font(.headline)
             Text("Compare with the current CAD. Restoring adds a new version and keeps your later work.").foregroundStyle(.secondary)
             ForEach(previous.indices,id:\.self) { i in

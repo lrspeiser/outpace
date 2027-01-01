@@ -708,6 +708,25 @@ final class ReviewScene {
         for point in crossings {marker(xyz(point),hit)}
     }
 
+    func previousWire(_ points:[[Double]]) {
+        let ball=SCNSphere(radius:0.0021)
+        ball.segmentCount=8
+        let ink=SCNMaterial()
+        ink.lightingModel = .constant
+        ink.diffuse.contents=NSColor.systemOrange
+        ink.readsFromDepthBuffer=false
+        ink.writesToDepthBuffer=false
+        ball.materials=[ink]
+        for p in points.prefix(70) where p.count==3 {
+            let n=SCNNode(geometry:ball)
+            n.simdPosition=SIMD3(Float(p[0]),Float(p[2]),-Float(p[1]))/1000
+            n.renderingOrder=8
+            n.categoryBitMask=2
+            scene.rootNode.addChildNode(n)
+            shortcutNodes.append(n)
+        }
+    }
+
     func showMount(_ post:String,plates:Set<String>,selected:String?) {
         let keep=Set(selected.map {[$0]} ?? Array(plates)).union([post])
         emphasize(post)

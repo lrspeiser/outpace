@@ -254,6 +254,7 @@ from .tolerance import ToleranceEvaluate
 from .tolerance import tolerance_evaluate as evaluate_tolerances
 from .travel import Travel, analyze
 from .video import video_inspect, video_replay, video_track
+from .wire_repair import reroute_wire
 from .wiring import harness_assembly
 
 if os.getenv("MCCAD_DESKTOP") == "1":
@@ -299,6 +300,7 @@ server.tool()(mechanism_review)
 server.tool()(mechanism_video)
 server.tool()(robot_subsystems)
 server.tool()(wire_assembly)
+server.tool()(reroute_wire)
 server.tool()(robot_field)
 server.tool()(robot_mount_check)
 server.tool()(robot_articulate)

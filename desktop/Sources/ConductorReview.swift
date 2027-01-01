@@ -58,6 +58,15 @@ struct ConductorPlan: Decodable {
             }
         }
     }
+    struct Repair:Decodable {
+        let wire,original:String
+        let old_bend_mm,bend_mm,old_gap_mm,rechecked_gap_mm:Double?
+        let length_mm,old_length_mm:Double
+        let poses,remaining, tested:Int
+        let clear:Bool
+        let old_trace_mm:[[Double]]
+    }
+    let repair:Repair?
     let source:String
     let routes:[Run]
     let service:CableStudy.Service?
@@ -144,7 +153,11 @@ struct ConductorReview:View {
                     .textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
             }.id(selected)
         } else { connections }
-        }.onDisappear {
+        }.onAppear {
+            if let proof=plan.repair, let route=plan.routes.first(where:{$0.id==proof.wire}) {focus(route,"Route")}
+        }.disabled(review.wireMark?.run==run)
+        .onDisappear {
+            if review.wireMark?.run==run {review.wireMark=nil}
             if review.active?.id == run { review.model?.clearCableStyle() }
         }
     }
@@ -199,6 +212,15 @@ struct ConductorReview:View {
                 Button(key) {focus(r,key)}.tint(view==key ? teal : .secondary)
             }
         }.buttonStyle(.bordered)
+        if let proof=plan.repair,proof.wire==r.id {
+            result(proof,r)
+        }
+        if let trace=r.trace_mm,trace.count>2, r.blocked==nil {
+            Button("Circle a problem",systemImage:"lasso") {
+                if view=="Inspect" {focus(r,"Route")}
+                review.wireMark=WireMark(run:run,wire:r.id,trace:trace)
+            }.buttonStyle(.borderedProminent).tint(teal)
+        }
         if let blocked=r.blocked {Text("No route · "+blocked).foregroundStyle(.orange)}
         Text(view=="Obstacle" ? "X-ray · white shortcut · red obstruction · teal wire" : "X-ray · teal wire · gold tie pads").font(.caption)
         if let direct=r.direct {
@@ -246,6 +268,31 @@ struct ConductorReview:View {
                 }
             }
         }
+    }
+    private func result(_ proof:ConductorPlan.Repair,_ r:ConductorPlan.Run)->some View {
+        VStack(alignment:.leading,spacing:6) {
+            Text(proof.clear ? "This wire passed the geometry checks" : "This route still needs work")
+                .font(.headline).foregroundStyle(proof.clear ? teal : .orange)
+            if let old=proof.old_bend_mm,let new=proof.bend_mm {
+                Text("Bend radius   "+mm(old)+" → "+mm(new))
+            }
+            if let old=proof.old_gap_mm,let new=proof.rechecked_gap_mm {
+                Text("Gap to part   "+mm(old)+" → "+mm(new))
+            }
+            Text("Wire length   "+mm(proof.old_length_mm)+" → "+mm(proof.length_mm))
+            Text("\(proof.tested) paths tried · \(proof.poses) poses checked · \(proof.remaining) other wires flagged").font(.callout)
+            Text("Confirm the pins, tie access and unplugging slack on the bench.").font(.caption)
+            Button(view=="Compare" ? "Hide previous path" : "Overlay previous path") {
+                let show=view != "Compare"
+                focus(r,"Route")
+                if show {
+                    view="Compare"
+                    review.model?.previousWire(proof.old_trace_mm)
+                }
+            }.buttonStyle(.bordered)
+            if view=="Compare" {Text("Orange dots · previous path     Teal · revision").font(.caption)}
+        }.padding(10).frame(maxWidth:.infinity,alignment:.leading)
+        .background(teal.opacity(0.09),in:RoundedRectangle(cornerRadius:8))
     }
     @ViewBuilder private func limits(_ r:ConductorPlan.Run)->some View {
         Text("Fit and slack").font(.headline)

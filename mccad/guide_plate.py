@@ -198,6 +198,57 @@ def prepare_print_step(request: PrintStep) -> dict[str, object]:
     return _prepare(request)
 
 
+def verify_studio_metadata(plate):
+    """Some Studio versions emit unescaped list quotes in auto-oriented object metadata."""
+    name = "Metadata/model_settings.config"
+    with zipfile.ZipFile(plate) as archive:
+        original = archive.read(name)
+        try:
+            ET.fromstring(original)
+            return
+        except ET.ParseError:
+            # Only fix the two known malformed settings, never interpret arbitrary XML.
+            fixed = re.sub(
+                rb'(<metadata key="(?:compatible_printers|print_extruder_variant)" value=")("[^<>\r\n]*?")("\s*/>)',
+                lambda match: match[1] + match[2].replace(b'"', b"&quot;") + match[3],
+                original,
+            )
+            ET.fromstring(fixed)
+        copy = plate.with_suffix(".verified.3mf")
+        with zipfile.ZipFile(copy, "w") as clean:
+            for item in archive.infolist():
+                clean.writestr(item, fixed if item.filename == name else archive.read(item))
+    os.replace(copy, plate)
+
+
+def studio_setup(folder, profiles, objects, names, shared):
+    """Use the physical printer profile and Studio's own pose and layout in the exported file."""
+    try:
+        print_bed.run_cli(folder, profiles, objects, filenames=names, auto_orient=True)
+    except ValueError:
+        # Only use the largest flat contact face if Studio could not slice.
+        # Never reuse a failed plate or skip the profile and part checks below.
+        (folder / "plate.3mf").unlink(missing_ok=True)
+        original = objects
+        objects = {}
+        orientation = {}
+        for key, raw in original.items():
+            objects[key], orientation[key] = orient(raw)
+            orientation[key]["method"] = "Flat face fallback"
+        extra = {}
+        if shared and profiles["machine"].get("printable_area"):
+            from .workshop import bed_area, positioned
+
+            _, extra["transforms"] = positioned(
+                objects,
+                {k: row["size_mm"] for k, row in orientation.items()},
+                bed_area(profiles["machine"]),
+            )
+        print_bed.run_cli(folder, profiles, objects, filenames=names, auto_orient=False, **extra)
+        return objects, orientation
+    return objects, {k: {"method": "Bambu Studio auto-orient and arrange"} for k in objects}
+
+
 def _prepare(request):
     data = snapshot(request)
     options = plate_selection(request, data)
@@ -206,10 +257,7 @@ def _prepare(request):
     profile = data["printer_profile"]
     if print_bed.saved_profile(profiles) != profile:
         raise ValueError("The selected printer settings changed. Reopen Make.")
-    objects = {}
-    orientation = {}
-    for key, raw in print_bed.inputs(root, manifest, options.occurrences).items():
-        objects[key], orientation[key] = orient(raw)
+    objects = print_bed.inputs(root, manifest, options.occurrences)
     label = (
         re.sub(r"[^a-zA-Z0-9_.-]+", "-", next(iter(objects)))[:50]
         if len(objects) == 1
@@ -227,19 +275,11 @@ def _prepare(request):
                 f"{i + 1:02d}-{re.sub('[^a-zA-Z0-9_.-]+', '-', k)[:60]}.stl"
                 for i, k in enumerate(objects)
             ]
-            extra = {}
-            if isinstance(request, MakePlate) and profiles["machine"].get("printable_area"):
-                from .workshop import bed_area, positioned
-
-                _, extra["transforms"] = positioned(
-                    objects,
-                    {k: row["size_mm"] for k, row in orientation.items()},
-                    bed_area(profiles["machine"]),
-                )
-            print_bed.run_cli(
-                folder, profiles, objects, filenames=names, auto_orient=False, **extra
+            objects, orientation = studio_setup(
+                folder, profiles, objects, names, isinstance(request, MakePlate)
             )
             plate = folder / "plate.3mf"
+            verify_studio_metadata(plate)
             with zipfile.ZipFile(plate) as archive:
                 info = print_bed.report(archive, objects, options, filenames=names)
                 config = json.loads(archive.read("Metadata/project_settings.config"))
@@ -263,6 +303,8 @@ def _prepare(request):
                 or print_bed.settings() != profiles
             ):
                 raise ValueError("Parts or printer settings changed. Reopen Make.")
+            if any(row["method"] == "Flat face fallback" for row in orientation.values()):
+                warnings.append("Studio auto orientation failed. Review the flat face fallback.")
             if isinstance(request, MakePlate):
                 return make_receipt(folder, plate, info, request, warnings, orientation)
             digest = sha(preview)

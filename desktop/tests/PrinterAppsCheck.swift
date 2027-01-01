@@ -19,11 +19,11 @@ import Foundation
         let draft = ManufacturingReceipt(run:"run",revision:"rev",folder:"x",label:"Form Studio 1",
             process:"preform",warning:"Review the supports.",part:nil,
             files:[.init(filename:"Supported-model.form",sha256:"",bytes:3)],needsAttention:true)
-        precondition(draft.isForm && draft.primary?.ext == "form" && draft.formAction == "Fix in PreForm")
+        precondition(draft.isForm && draft.primary?.ext == "form" && draft.formAction == "Review issues…")
         precondition(draft.printerApp != .bambu && draft.summary.contains("Nothing sent"))
         var checked = draft
         checked.needsAttention = false
-        precondition(checked.formAction == "Review in PreForm")
+        precondition(checked.formAction == "Review & send…")
         let encoded = try JSONEncoder().encode(CADChatMessage.export(checked,from:"design"))
         let decoded = try JSONDecoder().decode(CADChatMessage.self,from:encoded)
         precondition(decoded.postedFrom == "design" && decoded.manufacturing == checked)

@@ -49,6 +49,10 @@ def main():
     action = request.pop("action")
     if action == "desktop_sign_out" and request.get("confirm") is True:
         result = desktop_sign_out()
+    elif action == "form_job":
+        from .form_queue import job
+
+        result = job(request)
     elif action == "examples":
         from .example_gallery import gallery
 

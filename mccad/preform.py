@@ -71,6 +71,7 @@ ALLOWED = {
     "scene/open",
     "scene/model/import",
     "scene/model/auto-support",
+    "scene/model/auto-orient",
     "scene/model/auto-layout",
     "scene/save",
     "scene/calculate-print-time",
@@ -203,7 +204,7 @@ def source(run, name, branch):
     )
 
 
-def choose(devices, target, types):
+def choose(devices, target, types, *, selected=None):
     candidates = [
         d
         for d in devices
@@ -219,6 +220,8 @@ def choose(devices, target, types):
             else "I couldn’t find that Formlabs printer. Check power and Wi-Fi or USB, then ask again."
         )
     device = candidates[0]
+    if selected is not None:
+        selected["printer_id"] = device["id"]
     tank = device.get("tank_material_code")
     cartridges = {
         row["cartridgeMaterialCode"]
@@ -288,10 +291,11 @@ def problems(values):
 def build(client, target, file, folder, status):
     types = call(client, "print-setting/list")["printer_types"]
     # Let the new server finish finding physical printers on the LAN.
+    selected = {}
     for n in range(6):
         devices = call(client, "device/list")["devices"]
         try:
-            printer, material, settings = choose(devices, target, types)
+            printer, material, settings = choose(devices, target, types, selected=selected)
             break
         except PreparationError:
             if n == 5:
@@ -299,6 +303,67 @@ def build(client, target, file, folder, status):
             time.sleep(1)
     label = f"{printer} · {material} · {settings['layer_thickness_mm']:g} mm"
     status("Checking the selected CAD with " + label)
+    candidates = []
+    for automatic in (True, False):
+        title = "PreForm orientation" if automatic else "Original orientation"
+        status(
+            "Trying " + title.lower().replace("preform", "PreForm") + " on a separate print plate."
+        )
+        with tempfile.TemporaryDirectory(dir=folder) as work:
+            directory = Path(work)
+            try:
+                report = candidate(client, settings, label, file, directory, status, automatic)
+            except (PreparationError, httpx.HTTPError) as error:
+                if not automatic and not candidates:
+                    raise
+                status(
+                    title
+                    + " could not be verified. "
+                    + (
+                        str(error)
+                        if isinstance(error, PreparationError)
+                        else "The slicer did not respond."
+                    )
+                )
+                continue
+            report["orientation"] = title
+            issues = ", ".join(report["issues"]) or "checks passed"
+            status(f"{title} · {issues} · {report['ml']:.1f} mL including supports.")
+            if not candidates or rank(report) < min(map(rank, candidates)):
+                for name in ("Supported-model.form", "Review.png"):
+                    dest = folder / name
+                    dest.unlink(missing_ok=True)
+                    if (directory / name).is_file():
+                        (directory / name).replace(dest)
+            candidates.append(report)
+    best = min(candidates, key=rank)
+    alternatives = [
+        {
+            key: r[key]
+            for key in ("orientation", "ml", "estimate_seconds", "issues", "angles", "trials")
+        }
+        for r in candidates
+    ]
+    return {**best, **selected, "comparisons": alternatives}
+
+
+def rank(report):
+    # Never trade build validity for speed or resin. Prefer lower material use
+    # among equally supported candidates. Time only breaks material ties.
+    result = report["after"]
+    return (
+        bool(report["issues"]),
+        not result["in_bounds"],
+        not result["is_manifold"],
+        result["cup_count"],
+        result["minima_count"],
+        result["percent_unsupported"],
+        round(report["ml"], 1),
+        report["estimate_seconds"] or float("inf"),
+    )
+
+
+def candidate(client, settings, label, file, folder, status, automatic):
     scene_id = call(client, "scene/create", **settings)["scene_id"]
     call(
         client,
@@ -308,29 +373,71 @@ def build(client, target, file, folder, status):
         units="MILLIMETERS",
         repair_behavior="ERROR",
     )
+    if automatic:
+        call(client, "scene/model/auto-orient", scene_id=scene_id)
     before, start = check(client, scene_id)
     if not start["is_manifold"]:
         raise PreparationError("The mesh needs repair. I left the original CAD unchanged.")
     count = start["minima_count"]
     status(
         (f"Found {count} unsupported low points. " if count else "")
-        + "Generating supports without rotating the model."
+        + "Generating supports for this angle."
     )
-    scene_id, final, scene = support(client, scene_id, folder, status)
-    return finish(client, scene_id, final, scene, before, start, settings, status, folder, label)
+    trials = []
+    scene_id, final, scene = support(client, scene_id, folder, status, trials)
+    report = finish(client, scene_id, final, scene, before, start, settings, status, folder, label)
+    return {
+        **report,
+        "angles": scene["models"][0]["orientation"],
+        "settings": scene["scene_settings"],
+        "trials": trials,
+    }
 
 
-def support(client, source_id, folder, status):
+def support(client, source_id, folder, status, trials=None):
     # Keep the original orientation and geometry. If PreForm reports residual islands,
     # retry with more contact points. Compare only independently reopened files.
     best = None
     output = folder / "Supported-model.form"
-    for attempt, adjustments in enumerate(
-        ({}, {"SupportsV2_touchpoint_density": 1.5, "internal_supports_enabled": True})
-    ):
+    strategies = [
+        ("Material defaults", {}),
+        (
+            "More contacts",
+            {"SupportsV2_touchpoint_density": 1.5, "internal_supports_enabled": True},
+        ),
+        (
+            "Narrow edges",
+            {
+                "SupportsV2_touchpoint_density": 2.0,
+                "SupportsV2_edge_offset_distance_mm": 0.1,
+                "touchpoint_size_mm": 0.35,
+                "internal_supports_enabled": True,
+            },
+        ),
+        (
+            "Tight spaces",
+            {
+                "SupportsV2_touchpoint_density": 2.6,
+                "SupportsV2_edge_offset_distance_mm": 0.0,
+                "touchpoint_size_mm": 0.30,
+                "tooth_length_minimum_mm": 1.0,
+                "internal_supports_enabled": True,
+            },
+        ),
+        (
+            "Dense contacts",
+            {
+                "SupportsV2_touchpoint_density": 3.5,
+                "SupportsV2_edge_offset_distance_mm": 0.0,
+                "internal_supports_enabled": True,
+            },
+        ),
+    ]
+    for attempt, (name, adjustments) in enumerate(strategies):
         if attempt:
+            issue = ", ".join(problems(best[2]))
             status(
-                "Some areas still need support. Trying denser contact points and keeping the better result."
+                f"Still seeing {issue}. Trying {name.lower()} ({attempt + 1} of {len(strategies)})."
             )
         trial = folder / f"attempt-{attempt}.form"
         try:
@@ -338,7 +445,12 @@ def support(client, source_id, folder, status):
         except PreparationError:
             if best is None:
                 raise
-            break
+            trial.unlink(missing_ok=True)
+            continue
+        if trials is not None:
+            trials.append(
+                {"name": name, "checks": final, "volume_ml": scene["material_usage"]["volume_ml"]}
+            )
         score = (
             not final["in_bounds"],
             not final["is_manifold"],
@@ -352,13 +464,15 @@ def support(client, source_id, folder, status):
             best = score, scene_id, final, scene
         else:
             trial.unlink(missing_ok=True)
-        if not final["minima_count"] and not final["percent_unsupported"]:
+        if not problems(final) or not (final["minima_count"] or final["percent_unsupported"]):
             break
     return best[1:]
 
 
 def support_once(client, scene_id, output, settings):
     result = call(client, "scene/model/auto-support", scene_id=scene_id, settings=settings)
+    if settings and {warning["setting"] for warning in result["warnings"]} >= settings.keys():
+        raise PreparationError("This printer doesn’t support the alternate support settings.")
     if result["failed_models"] or not result["modified_model_ids"]:
         raise PreparationError("PreForm could not support this orientation. Review it in PreForm.")
     call(client, "scene/model/auto-layout", scene_id=scene_id, lock_rotation=True)
@@ -382,7 +496,19 @@ def finish(client, scene_id, final, scene, before, start, settings, status, fold
             "The saved printer settings or supports changed on reopen. Prepare again."
         )
     if (
-        before["models"][0]["orientation"] != scene["models"][0]["orientation"]
+        any(
+            abs(
+                (
+                    before["models"][0]["orientation"][axis]
+                    - scene["models"][0]["orientation"][axis]
+                    + 180
+                )
+                % 360
+                - 180
+            )
+            > 0.01
+            for axis in "xyz"
+        )
         or before["models"][0]["scale"] != scene["models"][0]["scale"]
     ):
         raise PreparationError("PreForm changed the orientation or scale. Review the source model.")
@@ -444,13 +570,16 @@ def prepare(context, target, status):
         out = temp / "Supported-model.form"
         label = review["profile"]
         issues = review["issues"]
-        text = f"{review['ml']:.1f} mL total, including {review['ml'] - review['solid_ml']:.1f} mL of supports."
+        text = (
+            review["orientation"]
+            + f" · {review['ml']:.1f} mL total, including {review['ml'] - review['solid_ml']:.1f} mL of supports."
+        )
         if seconds := review["estimate_seconds"]:
             text += f" About {seconds // 3600:.0f} h {seconds % 3600 // 60:.0f} min."
         if issues:
-            text += " Fix in PreForm before sending — " + ", ".join(issues) + "."
+            text += " Review in PreForm before sending — " + ", ".join(issues) + "."
         else:
-            text += " PreForm’s support, fit, mesh and suction checks passed. Review support removal and confirm the printer and resin in PreForm before sending."
+            text += " PreForm’s support, fit, mesh and suction checks passed. Review support removal and confirm the printer and resin before sending."
         receipt = {
             "run": run,
             "revision": manifest["revision"],
@@ -461,10 +590,17 @@ def prepare(context, target, status):
             "files": [{"filename": out.name, "bytes": out.stat().st_size, "sha256": sha(out)}],
             "needsAttention": bool(issues),
         }
+        picture = temp / "Review.png"
+        if picture.is_file() and picture.stat().st_size:
+            review["image_sha256"] = sha(picture)
         save(
             temp,
             "review.json",
             dict(review, run=run, source_sha256=manifest["sha256"][filename], receipt=receipt),
         )
+        if review.get("image_sha256"):
+            from .form_queue import seal
+
+            seal(temp)
         temp.rename(folder)
     return receipt

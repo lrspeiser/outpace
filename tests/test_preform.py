@@ -156,3 +156,23 @@ def test_reject_stale_print_input(monkeypatch, tmp_path):
             SimpleNamespace(viewed_run="a" * 32, project="test", branch="main"), "", lambda _: None
         )
     assert not list(tmp_path.rglob("*.form"))
+
+
+def test_vendor_choice_prefers_verified_print_then_resin_then_time():
+    good = {
+        "in_bounds": True,
+        "is_manifold": True,
+        "cup_count": 0,
+        "minima_count": 0,
+        "percent_unsupported": 0,
+    }
+    report = {"issues": [], "after": good, "ml": 20, "estimate_seconds": 1200}
+    invalid = {
+        **report,
+        "issues": ["unsupported"],
+        "after": {**good, "percent_unsupported": 0.001},
+        "ml": 5,
+    }
+    assert preform.rank(report) < preform.rank(invalid)
+    assert preform.rank(report) < preform.rank({**report, "ml": 24})
+    assert preform.rank(report) < preform.rank({**report, "estimate_seconds": 2400})

@@ -72,9 +72,15 @@ The agent can request access to read or change your designs. Review its tool req
 
 Choose **Outpace → Settings → Equipment** to pick PreForm or Bambu Studio. Under **My equipment**, record the machines and bed sizes you use in Make. These settings stay on your Mac.
 
-**Formlabs from chat** Install [PreForm](https://formlabs.com/software/preform/) and the matching [PreForm Server](https://developer.formlabs.com/guides/headless-preform-server/). Put PreFormServer.app in Applications. Open the CAD you want and type “Print it on my Form Studio 1” or “Print it on our Formlabs machine.” With PreForm selected in Equipment you can also type “Print it.”
+### Formlabs from chat
 
-Outpace looks for one matching physical printer over USB or the local network, checks its tank and cartridge, and selects a compatible default resin profile near 0.1 mm. It prepares one model at its displayed scale and orientation. It reopens the supported build, checks it, and offers the local .form file in chat. **Review in PreForm** opens a copy. Check the support contacts and printer settings, resolve any warnings and use PreForm to send the job. Nothing is sent automatically. For an MCP handoff, use `viewer_print_chat` with the open project, branch, user’s print request and confirmation.
+Install [PreForm](https://formlabs.com/software/preform/) and the matching [PreForm Server](https://developer.formlabs.com/guides/headless-preform-server/). Put PreFormServer.app in Applications. Open the CAD you want and type “Print it on my Form Studio 1” or “Print it on our Formlabs machine.” With PreForm selected in Equipment you can also type “Print it.”
+
+Outpace looks for one matching physical printer over USB or the local network, checks its tank and cartridge, and selects a compatible default resin profile near 0.1 mm. It compares PreForm’s automatic orientation with the original at the same scale. Print checks take priority, then resin and time. It reopens the supported build, checks it, and offers the local .form file in chat. **Review & send** shows the supported build and printer. Open a copy in PreForm to inspect it. If the saved file passes, you can confirm **Send to queue** in Outpace and start at the printer. Changes you make to a separate copy must be sent from PreForm. If there are open checks, use **Review issues** and resolve them in PreForm first. Nothing is sent automatically. For an MCP handoff, use `viewer_print_chat` with the open project, branch, user’s print request and confirmation.
+
+### Bambu Studio and manual export
+
+Make uses Bambu Studio’s auto-orientation and arrangement with your saved presets. If Studio cannot slice, Outpace tries a flat contact face and flags the fallback. Review the saved slice in Studio before printing.
 
 On a mesh preview, select the stage you want, then choose **Print / Export → Open in PreForm** for STL or **Open in Bambu Studio** for 3MF. Review scale, placement, material and supports in the printer app. Choose the printer and send the job there. Outpace does not pair with your printer or start a print.
 

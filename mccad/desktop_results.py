@@ -82,6 +82,7 @@ PASSIVE = frozenset(
         "viewer_highlight",
         "viewer_libraries",
         "viewer_make_guide",
+        "viewer_print_chat",
         "viewer_open",
         "viewer_production",
         "viewer_set_view",

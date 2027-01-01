@@ -26,7 +26,7 @@ struct ManufacturingReceipt: Codable, Equatable {
     var plate: Plate?
     var needsAttention: Bool?
     var isForm: Bool { process == "preform" && files.count == 1 && files.first?.ext == "form" }
-    var formAction: String { needsAttention == false ? "Review in PreForm" : "Fix in PreForm" }
+    var formAction: String { needsAttention == false ? "Review & send…" : "Review issues…" }
     // Immutable UI context for a completed export. Older receipts can still
     // reopen by run, part and process alone. Never use these values to export.
     struct Setup: Codable, Equatable {
@@ -114,6 +114,7 @@ struct ManufacturingReceipt: Codable, Equatable {
         case .preform:
             guard file == printFile, plate == nil else { throw ReviewError.invalid("Use an unsliced 3MF for PreForm.") }
             if isForm {
+                guard try await FormReview.present(self,file,url:url) else { return nil }
                 let staged = try await Task.detached {
                     let bytes = try Data(contentsOf:url)
                     guard SHA256.hash(data:bytes).map({String(format:"%02x",$0)}).joined() == file.sha256 else {

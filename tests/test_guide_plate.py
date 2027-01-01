@@ -129,7 +129,7 @@ def test_check_settings_and_guide_before_publishing(step, tmp_path, monkeypatch)
     monkeypatch.setattr(bed, "inputs", lambda root, manifest, keys: {k: mesh() for k in keys})
 
     def fake(folder, profiles, objects, *, filenames, auto_orient):
-        assert not auto_orient and filenames == ["01-right.stl"]
+        assert auto_orient and filenames == ["01-right.stl"]
         with zipfile.ZipFile(folder / "plate.3mf", "w") as z:
             z.writestr(
                 "3D/3dmodel.model",
@@ -222,3 +222,32 @@ def test_shared_plate_pins_cad_settings_and_each_copy(step):
     ]:
         with pytest.raises(ValueError):
             plate.plate_selection(target.model_copy(update=update), data)
+
+
+def test_cli_list_quotes_fixed_without_touching_gcode(tmp_path):
+    path = tmp_path / "plate.3mf"
+    name = "Metadata/model_settings.config"
+    bad = b'<config><metadata key="compatible_printers" value=""A";"B""/></config>'
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr(name, bad)
+        z.writestr("Metadata/plate_1.gcode", b"unchanged")
+    plate.verify_studio_metadata(path)
+    with zipfile.ZipFile(path) as z:
+        assert b"&quot;A&quot;;&quot;B&quot;" in z.read(name)
+        assert z.read("Metadata/plate_1.gcode") == b"unchanged"
+
+
+def test_fallback_replaces_failed_vendor_attempt(tmp_path, monkeypatch):
+    calls = []
+
+    def fake(folder, profiles, objects, *, filenames, auto_orient):
+        calls.append(auto_orient)
+        if auto_orient:
+            (folder / "plate.3mf").write_text("unverified")
+            raise ValueError("no solution")
+        assert not (folder / "plate.3mf").exists()
+
+    monkeypatch.setattr(bed, "run_cli", fake)
+    _, pose = plate.studio_setup(tmp_path, {}, {"fixture": mesh()}, ["fixture.stl"], False)
+    assert calls == [True, False]
+    assert pose["fixture"]["bed_face"] == "+Z"

@@ -1,8 +1,19 @@
 # Pin schematics, CAD and motion on imported assemblies
 
-[Download the unwired desk lamp](https://outpace.is/assets/Desk-lamp.step) and [follow the walkthrough](https://outpace.is/#wiring). Compare the space above the book with the proposed path from battery to light.
+[Try the robot walkthrough](https://outpace.is/#wiring) with the [original STEP](https://outpace.is/assets/REBUILT.step), [proposed routing](https://outpace.is/assets/REBUILT-routed.step) and [connection list](https://outpace.is/assets/REBUILT-connections.csv). For another example, try the [desk lamp](https://outpace.is/assets/Desk-lamp.step).
 
 Open a STEP file and ask **Sensors & wiring** to draw a pin schematic, model the conductors and check moving parts. The result includes a searchable diagram. A question mark indicates an inferred endpoint. Select **Open routed CAD** to inspect the derivative. Original STEP data and manual placement notes stay intact. First export and reopen a placement with unsaved or saved offsets.
+
+## Follow one connection on Mac
+
+Open a new pin-level harness result and select a connection. **Before** hides the additions. **Together** shows them in place. **Additions** leaves just the proposed wires and tie bases. Older saved results keep their previous evidence. Rerun the harness to include the installation checks.
+
+* **In assembly** locates the selected run on the complete model. **Route** keeps nearby supports, endpoints and obstacles. **Ends** removes the surrounding stock. The cable is teal and the proposed tie bases are gold.
+* **Show shortcut obstacles** compares the routed solid with a dotted straight path. A red point marks an overlap of that shortcut with another solid. This comparison excludes the two terminal hosts and uses the bare wire diameter. The bounded search reports incomplete results explicitly. Prefer a detour when possible. A new hole needs review of stock strength, protected edges, connector size and access. The tool never cuts the source geometry.
+* **Fit and slack** distinguishes modeled loop length from an allowance on the list. Each slot that passes the strip probe is treated as a possible fixed anchor. For each joint pose, the test compares the distance between consecutive anchors with the sampled length available in that span. A reported shortfall is a lower bound. A detour around a part cannot be counted as spare cable. Test unplugging and motion on the actual assembly.
+* **Show tie points** locates candidate pads. Select a pad to see its slot, wire and host. The slot probe only checks passage of a straight strip. Choose the attachment and verify finger access, strength, abrasion, bend radius and release clearance before building.
+
+The MCP harness result includes `routes[].direct`, `routes[].restraints`, `routes[].trace_mm`, `mounts` and `service.paths`. A projected trace is illustrative. Use the actual STEP and measured checks for engineering review.
 
 ## The Diagram tab
 

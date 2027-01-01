@@ -1,20 +1,21 @@
 # Recording the Outpace robot lessons
 
-The [nine REBUILT lessons](https://outpace.is/#tutorials) use the same 2026 game and several design studies. The two capacity studies answer a field question. The more detailed three-ball robot is the example for wiring, team changes and purchasing. Keep those results separate. The site includes a [starting assembly](../website/assets/REBUILT.step), [merged assembly](../website/assets/REBUILT-merged.step), [quantity list](../website/assets/REBUILT-BOM.csv) and [unsliced sample](../website/assets/REBUILT-bridge.3mf).
+The [ten REBUILT lessons](https://outpace.is/#tutorials) use the same 2026 game and several design studies. The two capacity studies answer a field question. The more detailed three-ball robot is the example for wiring, team changes, assembly and purchasing. Keep those results separate. The site includes a [starting assembly](../website/assets/REBUILT.step), [merged assembly](../website/assets/REBUILT-merged.step), [quantity list](../website/assets/REBUILT-BOM.csv) and [unsliced sample](../website/assets/REBUILT-bridge.3mf).
 
-The films show the native Outpace Mac views from the 0.19.136 codebase with the Mac app’s engine. We used the test user over MCP, recorded individual windows, shortened waits and added chapter headings, pointer cues and ElevenLabs narration. The filenames start with `rebuilt-`. Use the [homepage](../website/index.html) and the extraction command below to recover the current prompt, tip and narration for each chapter.
+The films show the native Outpace Mac views from the 0.19.136 codebase with the Mac app’s engine. The routing review shows the updated 0.19.137 build, with the same proposed nets replayed through Outpace MCP. We used the test user over MCP, recorded individual windows, shortened waits and added chapter headings, pointer cues and ElevenLabs narration. The filenames start with `rebuilt-`. Use the [homepage](../website/index.html) and the extraction command below to recover the current prompt, tip and narration for each chapter.
 
 ## What to reproduce
 
-1. Start with a fresh project and the [FIRST manual](https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf). Check the nominal opening against the field checklist. Test the extra ball and the scoring clock.
-2. Compare the low and high versions over a common trip. Show the assumptions alongside the timing. These are estimates from an interactive model.
-3. Import the starting assembly. Route power and examine both roller checks, missed bend targets and unconfirmed connections.
-4. Use two independent sessions for the hopper and intake roles. Compare variations, resolve the title, then review and merge each as a working preview. Verify the taller tray sides and the wider ramp in the resulting CAD and repeat clearance checks before building.
-5. Keep field elements out of the order. Check unpriced items. The CSV is a count from CAD. Supplier estimates are in the purchasing conversation.
-6. Run the local test for each printer. Review the Bambu 3MF in Studio and inspect the supported single-part job from PreForm. Stop before dispatch.
-7. Show the Onshape connection and transfer controls. Import the linked local STEP and stop before uploading to a cloud document.
-8. Demonstrate the sharing scope on a local robot project. Explain the invitation and device approval separately. This recording stops before creating a repository or inviting a teammate.
-9. Show the Codex, Claude Code and Gemini setup screens with an account for each provider. Verify the connection you intend to use.
+1. Show the Codex, Claude Code and Gemini setup screens with an account for each provider. Verify the connection you intend to use.
+2. Start with a fresh project and the [FIRST manual](https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf). Check the nominal opening against the field checklist. Test the extra ball and the scoring clock.
+3. Compare the low and high versions over a common trip. Show the assumptions alongside the timing. These are estimates from an interactive model.
+4. Import the starting assembly and ask for a physical route. Open the routed CAD. Compare Before, Together and Additions. Select Right supply. Trace the [proposed connection](../website/assets/REBUILT-schematic.svg) from the distribution hub to the right motor. Show where the white shortcut crosses the red deck and the teal wire goes around it. Inspect a gold tie pad on the back of the tray. Compare [the routed assembly](../website/assets/REBUILT-routed.step) with the [wire list](../website/assets/REBUILT-connections.csv). Recheck clearance and bend warnings. The pin assignments, fastening and service slack need verification. No holes were cut.
+5. Use two independent sessions for the hopper and intake roles. Compare variations, resolve the title, then review and merge each as a working preview. Verify the taller tray sides and the wider ramp in the resulting CAD and repeat clearance checks before building.
+6. Keep field elements out of the order. Check unpriced items. The CSV is a count from CAD. Supplier estimates are in the purchasing conversation.
+7. Open the merged robot and ask for just the hopper assembly instructions. Follow the seven tray parts through the numbered views. Review the tools, two fit gaps and missing fastener information. Stop at a dry fit.
+8. Run the local test for each printer. Review the Bambu 3MF in Studio and inspect the supported single-part job from PreForm. Stop before dispatch.
+9. Show the Onshape connection and transfer controls. Import the linked local STEP and stop before uploading to a cloud document.
+10. Demonstrate the sharing scope on a local robot project. Explain the invitation and device approval separately. This recording stops before creating a repository or inviting a teammate.
 
 Start with [the native recording tools](../tools/replays) and the [timed voice workflow](#narrate-the-full-window-films). Check every shot for account names, private projects, login codes, local paths and machine identifiers before publishing. Keep raw recordings and credentials out of the site. The earlier examples below document the original capture process and use different project inputs.
 

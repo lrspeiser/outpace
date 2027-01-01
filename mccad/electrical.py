@@ -267,6 +267,23 @@ def receipt(tool, data):
         "Electrical review",
         "Check pin assignments, cable sizes, protection, bus topology, moving parts and retention before fabrication.",
     )
+    if data.get("installation_basis"):
+        sections = data["routes"]
+        bends = sum("Bend below requested radius" in w.get("review", []) for w in sections)
+        shorter = [w for w in sections if w.get("restraints", {}).get("short_mm")]
+        add(
+            "Installation review",
+            f"{bends} runs below bend target · {len(shorter)} runs short at proposed ties. "
+            "Open routed CAD, pick a connection and check its supports. No pass-throughs cut.",
+        )
+        for w in shorter[:2]:
+            reach = w["restraints"]
+            span = reach["worst"]
+            add(
+                w["net"] + " · " + span["study"],
+                f"{span['start']} to {span['end']} needs at least {reach['short_mm']} mm more in the sampled pose. "
+                "Change the tie location or model a loop, then recheck.",
+            )
     if service := data.get("service"):
         paths = service["paths"]
         missing = sum(not p["pads"] for p in paths)
@@ -329,7 +346,11 @@ def receipt(tool, data):
         add("Open question", issue)
     for r in routes:
         add(
-            r["name"] + " · " + r["source"] + " → " + r["target"],
+            r["name"]
+            + " · "
+            + r.get("start_pin", r["source"])
+            + " → "
+            + r.get("end_pin", r["target"]),
             r.get("blocked")
             or f"{r['length_mm']:.0f} mm · {r['bends']} bends · "
             + (

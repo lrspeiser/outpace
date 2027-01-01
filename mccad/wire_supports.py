@@ -1,5 +1,7 @@
 """Propose removable slotted tie pads on flat stock under straight cable sections."""
 
+import re
+
 import cadquery as cq
 import numpy as np
 
@@ -73,14 +75,28 @@ def proposals(scene, spans, radius, allowed):
                         yield gap, scene.ids[i], q, p, normal, direction
 
 
+def fixture_candidate(names):
+    # Conservative name screen only. A flat face cannot establish a safe fixing.
+    leaf = next((n for n in reversed(names) if n and n.upper() not in {"SOLID", "COMPOUND"}), "")
+    return not re.search(
+        r"\b(?:battery|motor|controller|driver|breaker|inverter|radio|roborio|relay|hub|pcb|sensor|connector|switch|antenna|pulley|roller|gear|shaft|wheel)\b",
+        leaf.replace("_", " "),
+        re.IGNORECASE,
+    )
+
+
 def supports(scene, report):
     excluded = {k for d in report["devices"] for k in d["members"]}
+    # Explicit harnesses can have unrecognized devices. Do not place a tie base on
+    # a connector, motor or other pin host just because the catalog missed it.
+    excluded.update(t["occurrence"] for t in report.get("terminals", {}).values())
     allowed = []
     for key, box in zip(scene.ids, scene.boxes):
         meta = scene.tree["definitions"][scene.rows[key]["ref"]]
         dims = sorted(box[3:] - box[:3])
         allowed.append(
             key not in excluded
+            and fixture_candidate(scene.rows[key].get("names", []))
             and meta["valid"]
             and meta["kind"] == "Solid"
             and dims[1] >= 15

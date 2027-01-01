@@ -98,6 +98,10 @@ def test_lamp_and_allowance(tmp_path, monkeypatch):
     assert "J2P" in schedule(result) and ET.fromstring(svg(result)).tag.endswith("svg")
     poses = result["motion"][0]["poses"]
     assert len(poses) == 10 and not poses[0]["short_mm"]
+    assert all(w["restraints"]["poses"] == 10 and w["trace_mm"] for w in result["routes"])
+    assert all(w["restraints"]["moving"] for w in result["routes"])
+    assert len(result["service"]["paths"]) == 2
+    assert "Installation review" in [f["label"] for f in receipt_data["fields"]]
     assert poses[-1]["short_mm"] == {"wire_001": 106.34, "wire_002": 106.34}
     settings = result["settings"]
     for net in settings["nets"]:

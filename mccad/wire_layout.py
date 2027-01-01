@@ -347,7 +347,7 @@ def plan(request):
     from .wire_publish import screen
 
     screen(scene, report, sampled)
-    if request.supports:
+    if request.supports and not conductors:
         from .wire_supports import supports
 
         supports(scene, report)

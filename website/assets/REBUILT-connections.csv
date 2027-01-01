@@ -1,0 +1,14 @@
+wire,network,from,to,mapping,model_mm,proposed_extra_mm,review
+wire_001,Battery_positive,BAT_pos,SB.bat_pos,inferred,274.392,0.0,"inferred · clearance, geometry"
+wire_002,Battery_return,BAT_neg,SB.bat_neg,inferred,322.164,0.0,"inferred · clearance, geometry"
+wire_003,Main_supply,SB.robot_pos,BRK.in,inferred,206.499,0.0,"inferred · clearance, geometry"
+wire_004,Switched_supply,BRK.out,PDH.in_pos,inferred,73.39,0.0,"inferred · clearance, geometry"
+wire_005,Hub_return,SB.robot_neg,PDH.in_neg,inferred,223.359,0.0,"inferred · clearance, geometry"
+wire_006,Left_supply,PDH.Left_pos,Left_pos,inferred,324.945,0.0,"inferred · clearance, geometry"
+wire_007,Left_return,PDH.Left_neg,Left_neg,inferred,349.667,0.0,"inferred · clearance, geometry"
+wire_008,Right_supply,PDH.Right_pos,Right_pos,inferred,598.32,0.0,"inferred · clearance, geometry"
+wire_009,Right_return,PDH.Right_neg,Right_neg,inferred,619.127,0.0,"inferred · clearance, geometry"
+wire_010,Feed_supply,PDH.Feed_pos,Feed_pos,inferred,596.769,0.0,inferred · geometry
+wire_011,Feed_return,PDH.Feed_neg,Feed_neg,inferred,653.65,0.0,inferred · geometry
+wire_012,Pickup_supply,PDH.Pickup_pos,Pickup_pos,inferred,866.218,0.0,inferred · geometry
+wire_013,Pickup_return,PDH.Pickup_neg,Pickup_neg,inferred,839.862,0.0,inferred · geometry

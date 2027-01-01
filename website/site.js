@@ -167,7 +167,7 @@ function restoreFilm() {
   } else {
     // Keep bookmarks to earlier tutorials useful, without carrying over unrelated times.
     const legacy = {lift:'manual', daylight:'wiring', motion:'sim', chassis:'merge',
-      fixture:'sim', assembly:'shop', team:'github'};
+      fixture:'sim', team:'github'};
     if (match && Object.hasOwn(legacy, match[1])) {
       showFilm(legacy[match[1]], 0, false);
       return;

@@ -640,6 +640,74 @@ final class ReviewScene {
         camera.camera?.orthographicScale=Double(max(half.y,half.x/max(aspect,0.1),0.00001))*(boxes.isEmpty ? 1.18 : 1.24)*margin
     }
 
+    // Temporary inspection style, independent of shared STEP materials and exports.
+    private var cableStyle:[String:(SCNGeometry,CGFloat,Int)] = [:]
+    private var shortcutNodes:[SCNNode] = []
+
+    func clearCableStyle() {
+        for (key,original) in cableStyle {
+            guard let node=indexed[key] else { continue }
+            node.geometry=original.0
+            node.opacity=original.1
+            node.renderingOrder=original.2
+        }
+        cableStyle.removeAll()
+        for n in shortcutNodes {n.removeFromParentNode()}
+        shortcutNodes.removeAll()
+    }
+
+    func inspectCable(wires:Set<String>, pads:Set<String>, obstacles:Set<String>,
+                      shortcut:[[Double]] = [], crossings:[[Double]] = []) {
+        clearCableStyle()
+        for (key,node) in indexed where !node.isHidden {
+            guard let original=node.geometry else {continue}
+            cableStyle[key]=(original,node.opacity,node.renderingOrder)
+            let wire=wires.contains(key), pad=pads.contains(key), hit=obstacles.contains(key)
+            guard wire || pad || hit else {node.opacity=0.19; continue}
+            guard let g=original.copy() as? SCNGeometry else {continue}
+            let ink=SCNMaterial()
+            let color:NSColor = wire ? NSColor(srgbRed:0.08,green:0.98,blue:0.82,alpha:1)
+                                : pad ? .systemYellow : .systemRed
+            ink.diffuse.contents=color
+            ink.emission.contents=pad ? NSColor.black : color.withAlphaComponent(0.35)
+            ink.isDoubleSided=true
+            ink.readsFromDepthBuffer = false
+            ink.writesToDepthBuffer = false
+            if wire {ink.lightingModel = .constant}
+            g.materials=[ink]
+            node.geometry=g
+            node.opacity=hit ? 0.33 : 1
+            node.renderingOrder=hit ? 1 : (pad ? 6 : 5)
+        }
+        // Dotted straight comparison and interference markers are display-only.
+        guard shortcut.count==2, (shortcut+crossings).allSatisfy({$0.count==3}) else {return}
+        func xyz(_ a:[Double])->SIMD3<Float> {SIMD3(Float(a[0]),Float(a[2]),-Float(a[1]))/1000}
+        let a=xyz(shortcut[0]), b=xyz(shortcut[1])
+        let scale=min(0.004,max(0.0002,Double(simd_length(b-a))/110))
+        let dot=SCNSphere(radius:scale)
+        dot.segmentCount=8
+        let hit=SCNSphere(radius:scale*3)
+        for (shape,color) in [(dot,NSColor.white),(hit,NSColor.systemRed)] {
+            let ink=SCNMaterial()
+            ink.diffuse.contents=color
+            ink.lightingModel = .constant
+            ink.readsFromDepthBuffer=false
+            ink.writesToDepthBuffer=false
+            shape.materials=[ink]
+        }
+        func marker(_ p:SIMD3<Float>,_ g:SCNGeometry) {
+            let n=SCNNode(geometry:g)
+            n.simdPosition=p
+            n.renderingOrder=g === dot ? 7 : 8
+            // The markers should not intercept part picking.
+            n.categoryBitMask=2
+            scene.rootNode.addChildNode(n)
+            shortcutNodes.append(n)
+        }
+        for i in 1..<32 {marker(a+(b-a)*(Float(i)/32),dot)}
+        for point in crossings {marker(xyz(point),hit)}
+    }
+
     func showMount(_ post:String,plates:Set<String>,selected:String?) {
         let keep=Set(selected.map {[$0]} ?? Array(plates)).union([post])
         emphasize(post)

@@ -12,21 +12,22 @@
 
 ## Watch the tutorial
 
-**[Build a 2026 REBUILT robot with Outpace](https://outpace.is/#manual)**. Follow the design from a field constraint to a prototype. Each recording includes narration, captions and chapter links. Choose **Pause after each step** to try the same actions. The project is a concept awaiting physical validation.
+**[Build a 2026 REBUILT robot with Outpace](https://outpace.is/#agents)**. Follow the design from a field constraint to a prototype. Each recording includes narration, captions and chapter links. Choose **Pause after each step** to try the same actions. The project is a concept awaiting physical validation.
 
 [![Review the loaded robot under the trench](website/assets/rebuilt-manual.jpg)](https://outpace.is/#manual)
 
 | Lesson | What to try |
 | --- | --- |
-| [1. Start with the game manual](https://outpace.is/#manual) | Turn a rule into a design decision |
-| [2. Test different approaches](https://outpace.is/#sim) | Race two routes against the clock |
-| [3. Wire the robot](https://outpace.is/#wiring) | Route power and test moving parts |
-| [4. Merge two subsystems](https://outpace.is/#merge) | Review the hopper and intake together |
-| [5. Build the parts list](https://outpace.is/#bom) | Check quantities, suppliers and cost |
-| [6. Connect your shop](https://outpace.is/#shop) | Prepare a sample for Bambu and Formlabs |
-| [7. Exchange CAD with Onshape](https://outpace.is/#cad) | Review a STEP copy both ways |
-| [8. Share with GitHub](https://outpace.is/#github) | Choose what to share and sync |
-| [9. Connect your agent](https://outpace.is/#agents) | Codex, Claude Code and Google Gemini |
+| [1. Connect your agent](https://outpace.is/#agents) | Codex, Claude Code and Google Gemini |
+| [2. Start with the game manual](https://outpace.is/#manual) | Turn a rule into a design decision |
+| [3. Test different approaches](https://outpace.is/#sim) | Race two routes against the clock |
+| [4. Wire the robot](https://outpace.is/#wiring) | Trace one power lead and inspect three tie points |
+| [5. Merge two subsystems](https://outpace.is/#merge) | Review the hopper and intake together |
+| [6. Build the parts list](https://outpace.is/#bom) | Check quantities, suppliers and cost |
+| [7. Assemble the hopper](https://outpace.is/#assembly) | Follow the illustrated bench guide |
+| [8. Connect your shop](https://outpace.is/#shop) | Prepare a sample for Bambu and Formlabs |
+| [9. Exchange CAD with Onshape](https://outpace.is/#cad) | Review a STEP copy both ways |
+| [10. Share with GitHub](https://outpace.is/#github) | Choose what to share and sync |
 
 [Get the game manual from FIRST](https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf) · [Robot STEP](https://outpace.is/assets/REBUILT.step) · [Recording notes](docs/homepage-videos.md)
 

@@ -81,7 +81,7 @@ def screen(scene, report, samples):
                 issues.append("distance unavailable " + key)
         row["screened_pairs"] = len(pairs)
         if issues:
-            row["review"] = issues
+            row.setdefault("review", []).extend(issues)
         accepted[name] = (lower, upper, wire)
     report["fit"] = fit
 

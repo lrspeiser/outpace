@@ -732,6 +732,7 @@ final class ReviewState: ObservableObject {
             problem = "The cable parts do not match this CAD version."
             return
         }
+        model.clearCableStyle()
         select(nil)
         requested=[]
         beforeGroupFocus=nil

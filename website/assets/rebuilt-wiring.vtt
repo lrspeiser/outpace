@@ -1,84 +1,162 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:01.996
-Look at the front of our robot.
+00:00:00.000 --> 00:00:02.763
+This robot needs power at the right
+drive motor.
 
-00:00:02.218 --> 00:00:04.458
-Those two rollers grab the balls.
+00:00:02.868 --> 00:00:04.873
+The electronics sit on a deck above
+it.
 
-00:00:04.516 --> 00:00:06.803
-A loose wire could get pulled in.
+00:00:04.876 --> 00:00:07.961
+Can we get the cable down to the motor
+without drilling through that
 
-00:00:07.094 --> 00:00:10.216
-We need to see the path all the way
-back to the battery.
+00:00:07.964 --> 00:00:08.626
+deck?
 
-00:00:10.612 --> 00:00:14.384
-Ask Outpace to lay out the power wires
-on this assembly.
+00:00:08.847 --> 00:00:11.470
+Ask for the wires on the actual robot.
 
-00:00:14.605 --> 00:00:18.852
-Name the parts that move and ask what
-you’ll still need to check on the
+00:00:11.575 --> 00:00:12.849
+Mention the moving rollers,
 
-00:00:18.855 --> 00:00:19.656
-bench.
+00:00:12.852 --> 00:00:14.860
+so Outpace checks those too.
 
-00:00:20.399 --> 00:00:23.951
-The first pass found room for ten of
-thirteen runs.
+00:00:14.919 --> 00:00:17.531
+You can try this with the starting
+model below.
 
-00:00:24.347 --> 00:00:29.707
-Watch the chat. Outpace tries a
-tighter spacing to find a path for the
+00:00:18.274 --> 00:00:19.885
+After the routing attempts,
 
-00:00:29.710 --> 00:00:30.859
-last three.
+00:00:19.888 --> 00:00:21.792
+click Open routed CAD.
 
-00:00:31.603 --> 00:00:34.598
-Click Open routed CAD.
+00:00:22.082 --> 00:00:25.005
+We’ll follow one of the thirteen
+proposed connections.
 
-00:00:34.993 --> 00:00:38.081
-The colored lines are proposed wire
-paths.
+00:00:25.008 --> 00:00:27.724
+Switch to Before to see the original
+frame.
 
-00:00:38.476 --> 00:00:42.074
-Getting all thirteen paths on screen
-is only the first check.
+00:00:28.015 --> 00:00:32.217
+Click Together to put the proposed
+wires and their mounting pads back.
 
-00:00:42.818 --> 00:00:46.196
-Switch to Before, then bring the paths
-back.
+00:00:32.380 --> 00:00:34.667
+The original parts stay intact.
 
-00:00:46.800 --> 00:00:48.970
-Follow them past the edge of the deck.
+00:00:34.888 --> 00:00:37.465
+Additions shows just the new geometry.
 
-00:00:49.459 --> 00:00:51.490
-That’s a good place to look for
-rubbing.
+00:00:37.953 --> 00:00:39.390
+Switch back to Together,
 
-00:00:51.711 --> 00:00:54.903
-Select the positive battery lead to
-see it by itself.
+00:00:39.393 --> 00:00:41.389
+then select Right supply.
 
-00:00:55.507 --> 00:00:58.546
-Bring back the other wires and look
-for tight turns where they come
+00:00:41.680 --> 00:00:43.618
+The panel names both ends.
 
-00:00:58.549 --> 00:00:59.292
-together.
+00:00:43.909 --> 00:00:46.901
+Verify these inferred terminals
+against your hardware.
 
-00:00:59.896 --> 00:01:02.926
-Neither roller hit a wire in the
-sampled positions.
+00:00:46.904 --> 00:00:50.178
+In assembly shows where the teal wire
+sits on the robot.
 
-00:01:03.414 --> 00:01:05.573
-But every route missed the bend
-target,
+00:00:50.573 --> 00:00:54.404
+Choose Ends to isolate the
+distribution hub and the right drive
+motor.
 
-00:01:05.596 --> 00:01:07.628
-and the terminals are unconfirmed.
+00:00:54.892 --> 00:00:57.062
+Click Show shortcut obstacles.
 
-00:01:08.023 --> 00:01:11.628
-I’d revise the paths before trying a
-mockup.
+00:00:57.458 --> 00:01:00.116
+The straight white line goes through
+the red deck.
+
+00:01:00.221 --> 00:01:02.647
+The teal wire goes around the edge.
+
+00:01:03.135 --> 00:01:05.155
+That’s the route I’d try first.
+
+00:01:05.550 --> 00:01:07.651
+Drag the robot sideways.
+
+00:01:08.255 --> 00:01:11.192
+See the teal wire dipping around the
+left edge?
+
+00:01:11.796 --> 00:01:13.897
+No hole needed for that path.
+
+00:01:14.385 --> 00:01:16.927
+A new opening would need connector
+clearance,
+
+00:01:16.951 --> 00:01:19.493
+edge protection and a strength check.
+
+00:01:20.236 --> 00:01:22.059
+Click Show tie points.
+
+00:01:22.802 --> 00:01:26.317
+The three gold pads on the back of the
+tray could bring the longest
+
+00:01:26.320 --> 00:01:30.694
+unsupported stretch down from nearly
+six hundred millimeters to two
+
+00:01:30.697 --> 00:01:31.916
+hundred forty.
+
+00:01:32.311 --> 00:01:36.882
+Open Pad six. A removable zip tie
+would pass through this slot and
+
+00:01:36.885 --> 00:01:39.553
+around the wire. Dry fit the pad,
+
+00:01:39.556 --> 00:01:41.865
+and make sure you can still reach the
+latch.
+
+00:01:42.354 --> 00:01:44.988
+Tie points help hold the cable still.
+
+00:01:45.152 --> 00:01:47.659
+They don’t give us extra length to
+unplug it.
+
+00:01:47.880 --> 00:01:50.306
+Neither end moved in the roller test.
+
+00:01:51.398 --> 00:01:53.708
+We still need to model a service loop.
+
+00:01:54.312 --> 00:01:56.111
+Look at the two orange measurements.
+
+00:01:56.216 --> 00:01:58.352
+The bend is tighter than our target,
+
+00:01:58.457 --> 00:02:01.588
+and we only have about two millimeters
+of clearance where we asked for
+
+00:02:01.591 --> 00:02:04.084
+three. Ease the turn,
+
+00:02:04.087 --> 00:02:06.072
+move the wire away from the deck,
+
+00:02:06.177 --> 00:02:07.913
+then run the checks again.

@@ -16,9 +16,18 @@ struct CableStudy: Decodable {
         let basis:String
     }
     struct Pad: Decodable, Identifiable {
-        let name, cable, host, surface:String
-        let obstacles:[String]
+        let name, cable, host:String
+        private let surfaceValue:String?
+        private let obstacleList:[String]?
+        var surface:String {surfaceValue ?? host}
+        var obstacles:[String] {obstacleList ?? ["Rerun to check the slot"]}
+        enum CodingKeys:String,CodingKey {
+            case name,cable,host,normal,direction,center_mm,along_mm
+            case surfaceValue="surface", obstacleList="obstacles"
+        }
         let normal,direction:[Float]
+        let center_mm:[Double]?
+        let along_mm:Double?
         var camera:SIMD3<Float>? {
             guard normal.count == 3,direction.count == 3 else {return nil}
             let n=SIMD3<Float>(normal),d=SIMD3<Float>(direction)
@@ -111,6 +120,7 @@ struct CableServiceRail: View {
     let back:(()->Void)?
     @State private var study:CableStudy?
     @State private var schedule: WireSchedule?
+    @State private var conductors:ConductorPlan?
     @State private var names:[String:String]=[:]
     @State private var loaded=false
     @State private var chosen:String?
@@ -121,8 +131,10 @@ struct CableServiceRail: View {
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
             if let back { Button("STEP chat",systemImage:"chevron.left",action:back).buttonStyle(.plain) }
-            Text(schedule == nil ? "Cable access" : "Routed wiring").font(.title2.bold())
-            if let study {
+            Text(schedule == nil && conductors == nil ? "Cable access" : "Routed wiring").font(.title2.bold())
+            if let conductors {
+                ConductorReview(plan:conductors,run:item.id,review:review)
+            } else if let study {
                 Text("Proposed paths • No verified pins").font(.callout).foregroundStyle(.orange)
                 HStack(spacing:5) {
                     ForEach(["Before","Together","Paths"],id:\.self) { name in
@@ -145,10 +157,16 @@ struct CableServiceRail: View {
             .padding(14).task(id:item.id) {
                 study=nil
                 schedule=nil
+                conductors=nil
                 loaded=false
                 mode="Together"
                 guard let bytes=try? item.checkedFile(item.folder.appendingPathComponent("wire-review.json"))
                 else {loaded=true;return}
+                if let plan=try? JSONDecoder().decode(ConductorPlan.self,from:bytes),plan.source==item.revision,!plan.routes.isEmpty {
+                    conductors=plan
+                    loaded=true
+                    return
+                }
                 guard let data=try? JSONDecoder().decode(CableStudy.self,from:bytes), data.source == item.revision else {
                     if let wires=try? JSONDecoder().decode(WireSchedule.self,from:bytes),
                        wires.source == item.revision, !wires.routes.isEmpty {

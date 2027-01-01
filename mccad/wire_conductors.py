@@ -310,7 +310,7 @@ def complete(scene, report, request, grid=None):
         screen(scene, report, samples)
     else:
         report["fit"] = {}
-    if explicit and request.supports:
+    if request.supports:
         from .wire_supports import supports
 
         supports(scene, report)
@@ -318,6 +318,9 @@ def complete(scene, report, request, grid=None):
         if (wire.get("bend_mm") or request.bend_mm) < request.bend_mm - 0.001:
             wire.setdefault("review", []).append("Bend below requested radius")
     report["motion"] = analyze(scene, report, samples, request)
+    from .wire_install import installation
+
+    installation(scene, report, samples, request)
     diagram(report)
     if request.action == "harness" and scene.added:
         return publish(scene, report, request)

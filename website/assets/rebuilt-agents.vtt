@@ -1,66 +1,77 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:03.875
-Each person working on our robot
-brings their own AI account.
+00:00:00.000 --> 00:00:01.936
+Before we design a robot,
 
-00:00:03.878 --> 00:00:05.047
+00:00:01.939 --> 00:00:04.641
+connect the account that will power
+Outpace.
+
+00:00:04.644 --> 00:00:06.780
+Each teammate uses their own.
+
+00:00:07.686 --> 00:00:08.902
 On a new Mac,
 
-00:00:05.050 --> 00:00:09.520
-Outpace starts here. You can also get
-back from the Projects menu,
+00:00:08.905 --> 00:00:10.553
+this is the first screen.
 
-00:00:09.543 --> 00:00:11.087
+00:00:10.774 --> 00:00:12.965
+You can also get back from the
+Projects menu,
+
+00:00:12.968 --> 00:00:14.407
 under Connect agent.
 
-00:00:11.308 --> 00:00:14.173
+00:00:14.629 --> 00:00:17.449
 Chat G P T is selected first.
 
-00:00:14.176 --> 00:00:16.286
+00:00:17.554 --> 00:00:19.304
 Install Codex if prompted,
 
-00:00:16.289 --> 00:00:18.645
+00:00:19.307 --> 00:00:21.199
 then sign in through the browser.
 
-00:00:19.551 --> 00:00:24.055
+00:00:21.304 --> 00:00:25.460
 Here, the two green checks mean
 Outpace found the app and the login.
 
-00:00:24.543 --> 00:00:27.457
+00:00:25.565 --> 00:00:28.258
 Click Claude to use a Claude Code
 account.
 
-00:00:27.945 --> 00:00:30.693
+00:00:28.363 --> 00:00:31.077
 The last check sends a short test
 message,
 
-00:00:30.696 --> 00:00:32.995
+00:00:31.080 --> 00:00:33.192
 so it uses a little of your plan.
 
-00:00:33.285 --> 00:00:35.537
+00:00:33.216 --> 00:00:35.444
 It leaves the robot design out.
 
-00:00:36.141 --> 00:00:39.621
+00:00:35.549 --> 00:00:38.275
 For Gemini, sign in with a Google
 account that has access to
 
-00:00:39.624 --> 00:00:44.117
+00:00:38.278 --> 00:00:41.665
 Antigravity. Claude and Gemini both
 support CAD.
 
-00:00:44.338 --> 00:00:47.484
+00:00:41.668 --> 00:00:44.707
 They queue your follow up until the
 current task finishes.
 
-00:00:47.879 --> 00:00:50.918
+00:00:44.710 --> 00:00:47.818
 I’ll go back to Codex so I can change
 direction while the robot is
 
-00:00:50.921 --> 00:00:53.997
+00:00:47.821 --> 00:00:51.187
 building. Choose Check connection and
 start.
 
-00:00:54.102 --> 00:00:56.628
-Then attach the manual from lesson
-one.
+00:00:51.583 --> 00:00:52.613
+In the next lesson,
+
+00:00:52.616 --> 00:00:54.909
+we’ll attach the game manual.

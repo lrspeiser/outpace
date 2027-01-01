@@ -49,7 +49,14 @@ def review(scene, report, sampled):
         except (ValueError, RuntimeError, ArithmeticError):
             mount["obstacles"] = ["unresolved"]
         host = scene.rows[mount["host"]]
-        mount["surface"] = host["names"][-1][:100]
+        mount["surface"] = next(
+            (
+                n[:100]
+                for n in reversed(host.get("names", []))
+                if n and n.upper() not in {"SOLID", "COMPOUND"}
+            ),
+            mount["host"],
+        )
         pads[mount["cable"]].append(mount)
     paths = []
     for route in report["routes"]:

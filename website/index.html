@@ -7,7 +7,7 @@
   <meta name="description" content="Design mechanical parts and assemblies with ChatGPT, Claude or Gemini in Outpace for Mac and Windows. Mark up the 3D model, check fit and motion, and prepare files for printing or machining.">
   <link rel="canonical" href="https://outpace.is/">
   <meta property="og:title" content="Outpace — CAD for Mac and Windows">
-  <meta property="og:description" content="Go from a conversation to a part you can make. Follow nine narrated lessons about a 2026 robotics project, from the game manual to the shop.">
+  <meta property="og:description" content="Go from a conversation to a part you can make. Follow ten narrated lessons about a 2026 robotics project, from the game manual to the shop.">
   <meta property="og:image" content="https://outpace.is/assets/rebuilt-robot.jpg">
   <meta property="og:image:alt" content="Power routes on the REBUILT robot with two front pickup rollers and a rear electronics deck">
   <meta property="og:url" content="https://outpace.is/">
@@ -43,7 +43,7 @@
         <p class="intro">Design with ChatGPT, Claude or Gemini in Outpace. Circle a change on the model, check how parts fit, and prepare files for your printer or machine shop.</p>
         <div class="actions">
           <a class="button" href="https://github.com/lrspeiser/outpace/releases/download/mac-v0.19.136/Outpace.zip"><svg aria-hidden="true"><use href="#download"/></svg>Download for Mac</a>
-          <a class="watch" href="/assets/rebuilt-manual.mp4" data-film="manual"><svg aria-hidden="true"><use href="#play"/></svg>Watch lesson 1 <span>1:12</span></a>
+          <a class="watch" href="/assets/rebuilt-agents.mp4" data-film="agents"><svg aria-hidden="true"><use href="#play"/></svg>Watch lesson 1 <span>0:56</span></a>
         </div>
         <p class="requirements"><a href="https://github.com/lrspeiser/outpace/releases/tag/mac-v0.19.136">Preview 0.19.136</a> · Apple silicon · macOS 14 or later</p>
         <div class="windows-preview" id="windows-download">
@@ -70,7 +70,7 @@
       <div class="shell section">
         <p class="eyebrow">Outpace lessons · 2026 FIRST Robotics Competition</p>
         <h2 id="videos-title">Build a REBUILT robot with us.</h2>
-        <p class="lead">Can a robot carry a full load under the trench? Follow that question from the rulebook to a prototype. Try the prompts yourself, or <a href="/assets/rebuilt-agents.mp4" data-film="agents">connect your agent first</a>.</p>
+        <p class="lead">Can a robot carry a full load under the trench? Follow that question from the rulebook to a prototype. Start by connecting your agent. Already connected? <a href="/assets/rebuilt-manual.mp4" data-film="manual">Jump to the game manual</a>.</p>
         <p class="film-note">Recorded in the Mac app using MCP. Waits are shortened. The designs still need physical testing.</p>
         <template id="lesson">
           <div class="lesson">
@@ -88,8 +88,36 @@
         </template>
         <div class="cinema">
           <div class="screen">
-            <article data-player="manual">
-              <div class="lesson-topic">Lesson 01 / 09 · Start with the game manual</div>
+            <article data-player="agents">
+              <div class="lesson-topic">Lesson 01 / 10 · Connect your agent</div>
+              <h3 class="question">Which account will run the robot project?</h3>
+              <video controls playsinline preload="none" poster="/assets/rebuilt-agents.jpg" aria-label="Which account will run the robot project?" src="/assets/rebuilt-agents.mp4">
+                <track kind="captions" src="/assets/rebuilt-agents.vtt" srclang="en" label="English">
+                <a href="/assets/rebuilt-agents.mp4">Watch Connect your agent</a>
+              </video>
+              <div class="chapters" role="group" aria-label="Connect your agent chapters">
+                <button data-seek="0" data-tip="Choose an account with access to its coding client. A separate API key is optional.">0:00 Choose an account</button>
+                <button data-seek="14.408" data-tip="Choose Check connection and start. With Codex you can steer an active task.">0:14 ChatGPT and Codex</button>
+                <button data-seek="25.402" data-tip="Install Claude Code if needed and sign in with Claude. Verify Outpace chat before starting.">0:25 Claude Code</button>
+                <button data-seek="35.386" data-tip="Check your Google account has access to Antigravity CLI. Verification uses a short test message.">0:35 Gemini and Antigravity</button>
+                <button data-seek="44.605" data-tip="Return to lesson one with the manual ready. Provider usage limits apply.">0:45 Start designing</button>
+              </div>
+              <div class="resources">
+                <a href="https://github.com/lrspeiser/outpace/blob/main/docs/connect-agent.md">Read the agent setup guide ↗</a>
+                <a href="/assets/rebuilt-agents.mp4" download>Download video ↓</a>
+              </div>
+              <details class="transcript">
+                <summary>Read the narration</summary>
+                <p><strong>0:00</strong> Before we design a robot, connect the account that will power Outpace. Each teammate uses their own. On a new Mac, this is the first screen. You can also get back from the Projects menu, under Connect agent.</p>
+                <p><strong>0:14</strong> Chat G P T is selected first. Install Codex if prompted, then sign in through the browser. Here, the two green checks mean Outpace found the app and the login.</p>
+                <p><strong>0:25</strong> Click Claude to use a Claude Code account. The last check sends a short test message, so it uses a little of your plan. It leaves the robot design out.</p>
+                <p><strong>0:35</strong> For Gemini, sign in with a Google account that has access to Antigravity. Claude and Gemini both support CAD. They queue your follow up until the current task finishes.</p>
+                <p><strong>0:45</strong> I’ll go back to Codex so I can change direction while the robot is building. Choose Check connection and start. In the next lesson, we’ll attach the game manual.</p>
+              </details>
+              <a class="next-lesson" data-film="manual" href="/assets/rebuilt-manual.mp4">Next · Start with the game manual →</a>
+            </article>
+            <article data-player="manual" hidden>
+              <div class="lesson-topic">Lesson 02 / 10 · Start with the game manual</div>
               <h3 class="question">Will a loaded robot fit under the trench?</h3>
               <video controls playsinline preload="none" poster="/assets/rebuilt-manual.jpg" aria-label="Will a loaded robot fit under the trench?" src="/assets/rebuilt-manual.mp4">
                 <track kind="captions" src="/assets/rebuilt-manual.vtt" srclang="en" label="English">
@@ -121,7 +149,7 @@
               <a class="next-lesson" data-film="sim" href="/assets/rebuilt-sim.mp4">Next · Test different approaches →</a>
             </article>
             <article data-player="sim" hidden>
-              <div class="lesson-topic">Lesson 02 / 09 · Test different approaches</div>
+              <div class="lesson-topic">Lesson 03 / 10 · Test different approaches</div>
               <h3 class="question">Does a bigger hopper actually score faster?</h3>
               <video controls playsinline preload="none" poster="/assets/rebuilt-sim.jpg" aria-label="Does a bigger hopper actually score faster?" src="/assets/rebuilt-sim.mp4">
                 <track kind="captions" src="/assets/rebuilt-sim.vtt" srclang="en" label="English">
@@ -150,39 +178,52 @@
               <a class="next-lesson" data-film="wiring" href="/assets/rebuilt-wiring.mp4">Next · Wire the robot →</a>
             </article>
             <article data-player="wiring" hidden>
-              <div class="lesson-topic">Lesson 03 / 09 · Wire the robot</div>
-              <h3 class="question">Will the rollers snag a wire?</h3>
-              <video controls playsinline preload="none" poster="/assets/rebuilt-wiring.jpg" aria-label="Will the rollers snag a wire?" src="/assets/rebuilt-wiring.mp4">
+              <div class="lesson-topic">Lesson 04 / 10 · Wire the robot</div>
+              <h3 class="question">Where will the wire rest, and does the deck need a hole?</h3>
+              <video controls playsinline preload="none" poster="/assets/rebuilt-wiring.jpg" aria-label="Where will the wire rest, and does the deck need a hole?" src="/assets/rebuilt-wiring.mp4">
                 <track kind="captions" src="/assets/rebuilt-wiring.vtt" srclang="en" label="English">
                 <a href="/assets/rebuilt-wiring.mp4">Watch Wire the robot</a>
               </video>
               <div class="chapters" role="group" aria-label="Wire the robot chapters">
-                <button data-seek="0" data-tip="Find the two rollers and the electronics deck.">0:00 Find the moving parts</button>
-                <button data-seek="10.304" data-tip="Include the moving parts in the request." data-prompt="Can you wire our robot? Lay out the power from the battery through the main breaker and distribution hub to our drive and intake motors. Show the wires on the actual robot and test for tight spots near the rollers. Tell us what still needs a bench check.">0:10 Ask for a physical route</button>
-                <button data-seek="19.918" data-tip="Follow the retries in chat.">0:20 See where it gets stuck</button>
-                <button data-seek="31.121" data-tip="Choose Open routed CAD to inspect the proposal.">0:31 Open the routed model</button>
-                <button data-seek="42.336" data-tip="Compare the bare deck with the proposed paths.">0:42 Look behind the wires</button>
-                <button data-seek="51.49" data-tip="Trace a single lead, then compare it with the bundle.">0:51 Isolate one circuit</button>
-                <button data-seek="59.484" data-tip="Review bend limits and connector details before building.">0:59 Read the failed checks</button>
+                <button data-seek="0" data-tip="Start with the robot and find the electronics above the drive base.">0:00 Find the deck and motor</button>
+                <button data-seek="8.627" data-tip="Name the moving parts and ask for physical checks." data-prompt="Can you wire our robot? Lay out the power from the battery through the main breaker and distribution hub to our drive and intake motors. Show the wires on the actual robot and test for tight spots near the rollers. Tell us what still needs a bench check.">0:09 Ask for a physical route</button>
+                <button data-seek="17.793" data-tip="Open routed CAD above the model.">0:18 Open the proposal</button>
+                <button data-seek="24.904" data-tip="Compare Before and Together from the same angle.">0:25 See what changed</button>
+                <button data-seek="34.668" data-tip="Select Right supply and check both pin names.">0:35 Pick the motor lead</button>
+                <button data-seek="46.817" data-tip="Compare the cable in context with the two devices it connects.">0:47 Trace both ends</button>
+                <button data-seek="54.538" data-tip="Compare the white shortcut and the teal route in X-ray view.">0:55 Does it need a hole?</button>
+                <button data-seek="65.243" data-tip="The red mark shows a conflict with the shortcut. Check the proposed detour before considering a cut.">1:05 Turn the model sideways</button>
+                <button data-seek="79.755" data-tip="Look for three possible attachment points and compare the free span.">1:20 Support the long run</button>
+                <button data-seek="92.004" data-tip="Check the slot, the mounting face and hand access. The tie itself is not modeled.">1:32 Inspect the tie slot</button>
+                <button data-seek="101.999" data-tip="Check the modeled loop and moving supports before choosing a cut length.">1:42 Leave room for service</button>
+                <button data-seek="113.9" data-tip="Compare the measured bend and gap with the targets. This is a routing study.">1:54 Fix the tight turn</button>
               </div>
               <div class="resources">
-                <a href="/assets/REBUILT.step">Download the robot STEP ↗</a>
+                <a href="/assets/REBUILT.step">Download the starting STEP ↗</a>
+                <a href="/assets/REBUILT-routed.step" download>Routed STEP ↓</a>
+                <a href="/assets/REBUILT-schematic.svg">Proposed connections ↗</a>
+                <a href="/assets/REBUILT-connections.csv" download>Wire list (CSV) ↓</a>
                 <a href="/assets/rebuilt-wiring.mp4" download>Download video ↓</a>
               </div>
               <details class="transcript">
                 <summary>Read the narration</summary>
-                <p><strong>0:00</strong> Look at the front of our robot. Those two rollers grab the balls. A loose wire could get pulled in. We need to see the path all the way back to the battery.</p>
-                <p><strong>0:10</strong> Ask Outpace to lay out the power wires on this assembly. Name the parts that move and ask what you’ll still need to check on the bench.</p>
-                <p><strong>0:20</strong> The first pass found room for ten of thirteen runs. Watch the chat. Outpace tries a tighter spacing to find a path for the last three.</p>
-                <p><strong>0:31</strong> Click Open routed CAD. The colored lines are proposed wire paths. Getting all thirteen paths on screen is only the first check.</p>
-                <p><strong>0:42</strong> Switch to Before, then bring the paths back. Follow them past the edge of the deck. That’s a good place to look for rubbing.</p>
-                <p><strong>0:51</strong> Select the positive battery lead to see it by itself. Bring back the other wires and look for tight turns where they come together.</p>
-                <p><strong>0:59</strong> Neither roller hit a wire in the sampled positions. But every route missed the bend target, and the terminals are unconfirmed. I’d revise the paths before trying a mockup.</p>
+                <p><strong>0:00</strong> This robot needs power at the right drive motor. The electronics sit on a deck above it. Can we get the cable down to the motor without drilling through that deck?</p>
+                <p><strong>0:09</strong> Ask for the wires on the actual robot. Mention the moving rollers, so Outpace checks those too. You can try this with the starting model below.</p>
+                <p><strong>0:18</strong> After the routing attempts, click Open routed CAD. We’ll follow one of the thirteen proposed connections.</p>
+                <p><strong>0:25</strong> Switch to Before to see the original frame. Click Together to put the proposed wires and their mounting pads back. The original parts stay intact.</p>
+                <p><strong>0:35</strong> Additions shows just the new geometry. Switch back to Together, then select Right supply. The panel names both ends. Verify these inferred terminals against your hardware.</p>
+                <p><strong>0:47</strong> In assembly shows where the teal wire sits on the robot. Choose Ends to isolate the distribution hub and the right drive motor.</p>
+                <p><strong>0:55</strong> Click Show shortcut obstacles. The straight white line goes through the red deck. The teal wire goes around the edge. That’s the route I’d try first.</p>
+                <p><strong>1:05</strong> Drag the robot sideways. See the teal wire dipping around the left edge? No hole needed for that path. A new opening would need connector clearance, edge protection and a strength check.</p>
+                <p><strong>1:20</strong> Click Show tie points. The three gold pads on the back of the tray could bring the longest unsupported stretch down from nearly six hundred millimeters to two hundred forty.</p>
+                <p><strong>1:32</strong> Open Pad six. A removable zip tie would pass through this slot and around the wire. Dry fit the pad, and make sure you can still reach the latch.</p>
+                <p><strong>1:42</strong> Tie points help hold the cable still. They don’t give us extra length to unplug it. Neither end moved in the roller test. We still need to model a service loop.</p>
+                <p><strong>1:54</strong> Look at the two orange measurements. The bend is tighter than our target, and we only have about two millimeters of clearance where we asked for three. Ease the turn, move the wire away from the deck, then run the checks again.</p>
               </details>
               <a class="next-lesson" data-film="merge" href="/assets/rebuilt-merge.mp4">Next · Merge two subsystems →</a>
             </article>
             <article data-player="merge" hidden>
-              <div class="lesson-topic">Lesson 04 / 09 · Merge two subsystems</div>
+              <div class="lesson-topic">Lesson 05 / 10 · Merge two subsystems</div>
               <h3 class="question">Can two people change one robot without overwriting each other?</h3>
               <video controls playsinline preload="none" poster="/assets/rebuilt-merge.jpg" aria-label="Can two people change one robot without overwriting each other?" src="/assets/rebuilt-merge.mp4">
                 <track kind="captions" src="/assets/rebuilt-merge.vtt" srclang="en" label="English">
@@ -216,7 +257,7 @@
               <a class="next-lesson" data-film="bom" href="/assets/rebuilt-bom.mp4">Next · Build the parts list →</a>
             </article>
             <article data-player="bom" hidden>
-              <div class="lesson-topic">Lesson 05 / 09 · Build the parts list</div>
+              <div class="lesson-topic">Lesson 06 / 10 · Build the parts list</div>
               <h3 class="question">What should we buy and what can we make at school?</h3>
               <video controls playsinline preload="none" poster="/assets/rebuilt-bom.jpg" aria-label="What should we buy and what can we make at school?" src="/assets/rebuilt-bom.mp4">
                 <track kind="captions" src="/assets/rebuilt-bom.vtt" srclang="en" label="English">
@@ -245,10 +286,46 @@
                 <p><strong>0:54</strong> Open Order Parts for the supplier breakdown. This particular plan allows roughly thirty four hundred to forty four hundred dollars, assuming school labor. Confirm the exact parts and team pricing first.</p>
                 <p><strong>1:08</strong> Under Generated files, save the C S V. It gives us counts from the model. Keep the supplier notes alongside it for prices, missing hardware and parts that still need a fit check.</p>
               </details>
+              <a class="next-lesson" data-film="assembly" href="/assets/rebuilt-assembly.mp4">Next · Assemble the hopper →</a>
+            </article>
+            <article data-player="assembly" hidden>
+              <div class="lesson-topic">Lesson 07 / 10 · Assemble the hopper</div>
+              <h3 class="question">How do seven loose parts become a tray that fits the robot?</h3>
+              <video controls playsinline preload="none" poster="/assets/rebuilt-assembly.jpg" aria-label="How do seven loose parts become a tray that fits the robot?" src="/assets/rebuilt-assembly.mp4">
+                <track kind="captions" src="/assets/rebuilt-assembly.vtt" srclang="en" label="English">
+                <a href="/assets/rebuilt-assembly.mp4">Watch Assemble the hopper</a>
+              </video>
+              <div class="chapters" role="group" aria-label="Assemble the hopper chapters">
+                <button data-seek="0" data-tip="Name one subsystem and ask for tools and checks at each step." data-prompt="Show me how to put together just the hopper on this robot. Give me an illustrated assembly guide I can follow at the workbench, one step at a time. Show me what to pick up, which way it goes, what tools I need and how to check the fit. Flag anything missing before we fasten it.">0:00 Find the hopper</button>
+                <button data-seek="12.29" data-tip="Switch between Exploded and In place. Match the numbered arrows to the labels.">0:12 Read the first drawing</button>
+                <button data-seek="24.549" data-tip="Use the spacer and straightedge shown in the guide. Keep this a dry fit.">0:25 Support the floor</button>
+                <button data-seek="35.578" data-tip="Check the supports and remove the temporary spacer as shown.">0:36 Check for rocking</button>
+                <button data-seek="47.026" data-tip="Use padded supports to hold the parts in place temporarily.">0:47 Front lip and backstop</button>
+                <button data-seek="56.999" data-tip="Use the side supports shown in the guide to hold both walls upright.">0:57 Stand up the sides</button>
+                <button data-seek="67.605" data-tip="Compare the inside width and check for rubbing with actual game pieces.">1:08 Try the load</button>
+                <button data-seek="77.769" data-tip="Compare the openings on the de-energized robot before installing anything.">1:18 Check the interfaces</button>
+                <button data-seek="89.821" data-tip="Check the tolerances and mounting joints before drilling or fastening.">1:30 Stop before fastening</button>
+              </div>
+              <div class="resources">
+                <a href="/assets/REBUILT-merged.step">Download the robot STEP ↗</a>
+                <a href="/assets/rebuilt-assembly.mp4" download>Download video ↓</a>
+              </div>
+              <details class="transcript">
+                <summary>Read the narration</summary>
+                <p><strong>0:00</strong> See the tray behind the rollers? That’s the hopper. We want to know if its seven parts fit together before we attach it to the robot. Ask for an illustrated guide for just that subsystem.</p>
+                <p><strong>0:12</strong> Open Assembly. Each picture highlights the part being added. Click Exploded to separate the floor from the first ledge. Below the drawing, you’ll find tools and the check for this step.</p>
+                <p><strong>0:25</strong> Set the left ledge flat, with the front facing you. The temporary spacer holds up the other side. Click Next. Slide the second ledge in from the right.</p>
+                <p><strong>0:36</strong> Check both supports before adding more parts. Press each corner in turn. If it rocks, reseat the ledges now while you can still reach them.</p>
+                <p><strong>0:47</strong> Center the short lip along the front edge. Then bring the tall backstop up behind the floor. Look at the arrows. They point to the edges we’re lining up.</p>
+                <p><strong>0:57</strong> Here’s the hopper change from the team lesson. Lower the left side onto the floor, and then the right. The new piece turns teal so you can see exactly what changed.</p>
+                <p><strong>1:08</strong> Measure the clear width at both ends. With the tray supported, try three balls by hand. If they rub or catch, we want to find out here.</p>
+                <p><strong>1:18</strong> The last pictures put the tray back in context. Check the chassis opening, the intake ramp and the space behind the backstop. A tray can fit on the bench and still foul the robot.</p>
+                <p><strong>1:30</strong> Open Review checks. Two gap checks are flagged, even though the rounded numbers look the same. We also don’t have a fastening design. Keep this as a trial assembly until those questions are resolved.</p>
+              </details>
               <a class="next-lesson" data-film="shop" href="/assets/rebuilt-shop.mp4">Next · Connect your shop →</a>
             </article>
             <article data-player="shop" hidden>
-              <div class="lesson-topic">Lesson 06 / 09 · Connect your shop</div>
+              <div class="lesson-topic">Lesson 08 / 10 · Connect your shop</div>
               <h3 class="question">Can we try one part before making the whole robot?</h3>
               <video controls playsinline preload="none" poster="/assets/rebuilt-shop.jpg" aria-label="Can we try one part before making the whole robot?" src="/assets/rebuilt-shop.mp4">
                 <track kind="captions" src="/assets/rebuilt-shop.vtt" srclang="en" label="English">
@@ -288,7 +365,7 @@
               <a class="next-lesson" data-film="cad" href="/assets/rebuilt-cad.mp4">Next · Exchange CAD with Onshape →</a>
             </article>
             <article data-player="cad" hidden>
-              <div class="lesson-topic">Lesson 07 / 09 · Exchange CAD with Onshape</div>
+              <div class="lesson-topic">Lesson 09 / 10 · Exchange CAD with Onshape</div>
               <h3 class="question">How do we bring the robot in and send changes back?</h3>
               <video controls playsinline preload="none" poster="/assets/rebuilt-cad.jpg" aria-label="How do we bring the robot in and send changes back?" src="/assets/rebuilt-cad.mp4">
                 <track kind="captions" src="/assets/rebuilt-cad.vtt" srclang="en" label="English">
@@ -318,7 +395,7 @@
               <a class="next-lesson" data-film="github" href="/assets/rebuilt-github.mp4">Next · Share with GitHub →</a>
             </article>
             <article data-player="github" hidden>
-              <div class="lesson-topic">Lesson 08 / 09 · Share with GitHub</div>
+              <div class="lesson-topic">Lesson 10 / 10 · Share with GitHub</div>
               <h3 class="question">Who owns the robot, and how does a teammate get a copy?</h3>
               <video controls playsinline preload="none" poster="/assets/rebuilt-github.jpg" aria-label="Who owns the robot, and how does a teammate get a copy?" src="/assets/rebuilt-github.mp4">
                 <track kind="captions" src="/assets/rebuilt-github.vtt" srclang="en" label="English">
@@ -347,72 +424,48 @@
                 <p><strong>1:06</strong> On the other Mac, open Project sync and accept the invitation. Check the device fingerprints together. The owner approves the device. For your own second Mac, use the same account.</p>
                 <p><strong>1:18</strong> The library switch is broader. It can also approve your other devices automatically. For one shared robot, leave that off. Keep both apps running and check for the latest chat and preview.</p>
               </details>
-              <a class="next-lesson" data-film="agents" href="/assets/rebuilt-agents.mp4">Next · Connect your agent →</a>
-            </article>
-            <article data-player="agents" hidden>
-              <div class="lesson-topic">Lesson 09 / 09 · Connect your agent</div>
-              <h3 class="question">Which account will run the robot project?</h3>
-              <video controls playsinline preload="none" poster="/assets/rebuilt-agents.jpg" aria-label="Which account will run the robot project?" src="/assets/rebuilt-agents.mp4">
-                <track kind="captions" src="/assets/rebuilt-agents.vtt" srclang="en" label="English">
-                <a href="/assets/rebuilt-agents.mp4">Watch Connect your agent</a>
-              </video>
-              <div class="chapters" role="group" aria-label="Connect your agent chapters">
-                <button data-seek="0" data-tip="Choose an account with access to its coding client. A separate API key is optional.">0:00 Choose an account</button>
-                <button data-seek="11.088" data-tip="Choose Check connection and start. With Codex you can steer an active task.">0:11 ChatGPT and Codex</button>
-                <button data-seek="24.189" data-tip="Install Claude Code if needed and sign in with Claude. Verify Outpace chat before starting.">0:24 Claude Code</button>
-                <button data-seek="35.729" data-tip="Check your Google account has access to Antigravity CLI. Verification uses a short test message.">0:36 Gemini and Antigravity</button>
-                <button data-seek="47.572" data-tip="Return to lesson one with the manual ready. Provider usage limits apply.">0:48 Start designing</button>
-              </div>
-              <div class="resources">
-                <a href="https://github.com/lrspeiser/outpace/blob/main/docs/connect-agent.md">Read the agent setup guide ↗</a>
-                <a href="/assets/rebuilt-agents.mp4" download>Download video ↓</a>
-              </div>
-              <details class="transcript">
-                <summary>Read the narration</summary>
-                <p><strong>0:00</strong> Each person working on our robot brings their own AI account. On a new Mac, Outpace starts here. You can also get back from the Projects menu, under Connect agent.</p>
-                <p><strong>0:11</strong> Chat G P T is selected first. Install Codex if prompted, then sign in through the browser. Here, the two green checks mean Outpace found the app and the login.</p>
-                <p><strong>0:24</strong> Click Claude to use a Claude Code account. The last check sends a short test message, so it uses a little of your plan. It leaves the robot design out.</p>
-                <p><strong>0:36</strong> For Gemini, sign in with a Google account that has access to Antigravity. Claude and Gemini both support CAD. They queue your follow up until the current task finishes.</p>
-                <p><strong>0:48</strong> I’ll go back to Codex so I can change direction while the robot is building. Choose Check connection and start. Then attach the manual from lesson one.</p>
-              </details>
             </article>
           </div>
           <nav class="playlist" aria-label="Robot lessons">
-            <a href="/assets/rebuilt-manual.mp4" data-film="manual" aria-current="true">
+            <a href="/assets/rebuilt-agents.mp4" data-film="agents" aria-current="true">
+              <img src="/assets/rebuilt-agents.jpg" alt="" width="128" height="88" loading="lazy">
+              <span><b>01 · Connect your agent</b><span class="example">Codex, Claude Code and Google Gemini</span><small>0:56 · Narrated · CC</small></span>
+            </a>
+            <a href="/assets/rebuilt-manual.mp4" data-film="manual">
               <img src="/assets/rebuilt-manual.jpg" alt="" width="128" height="88" loading="lazy">
-              <span><b>01 · Start with the game manual</b><span class="example">Turn a rule into a design decision</span><small>1:12 · Narrated · CC</small></span>
+              <span><b>02 · Start with the game manual</b><span class="example">Turn a rule into a design decision</span><small>1:12 · Narrated · CC</small></span>
             </a>
             <a href="/assets/rebuilt-sim.mp4" data-film="sim">
               <img src="/assets/rebuilt-sim.jpg" alt="" width="128" height="88" loading="lazy">
-              <span><b>02 · Test different approaches</b><span class="example">Race two routes against the clock</span><small>1:14 · Narrated · CC</small></span>
+              <span><b>03 · Test different approaches</b><span class="example">Race two routes against the clock</span><small>1:14 · Narrated · CC</small></span>
             </a>
             <a href="/assets/rebuilt-wiring.mp4" data-film="wiring">
               <img src="/assets/rebuilt-wiring.jpg" alt="" width="128" height="88" loading="lazy">
-              <span><b>03 · Wire the robot</b><span class="example">Route power and test moving parts</span><small>1:12 · Narrated · CC</small></span>
+              <span><b>04 · Wire the robot</b><span class="example">Trace one power lead and inspect three tie points</span><small>2:09 · Narrated · CC</small></span>
             </a>
             <a href="/assets/rebuilt-merge.mp4" data-film="merge">
               <img src="/assets/rebuilt-merge.jpg" alt="" width="128" height="88" loading="lazy">
-              <span><b>04 · Merge two subsystems</b><span class="example">Review the hopper and intake together</span><small>1:27 · Narrated · CC</small></span>
+              <span><b>05 · Merge two subsystems</b><span class="example">Review the hopper and intake together</span><small>1:27 · Narrated · CC</small></span>
             </a>
             <a href="/assets/rebuilt-bom.mp4" data-film="bom">
               <img src="/assets/rebuilt-bom.jpg" alt="" width="128" height="88" loading="lazy">
-              <span><b>05 · Build the parts list</b><span class="example">Check quantities, suppliers and cost</span><small>1:22 · Narrated · CC</small></span>
+              <span><b>06 · Build the parts list</b><span class="example">Check quantities, suppliers and cost</span><small>1:22 · Narrated · CC</small></span>
+            </a>
+            <a href="/assets/rebuilt-assembly.mp4" data-film="assembly">
+              <img src="/assets/rebuilt-assembly.jpg" alt="" width="128" height="88" loading="lazy">
+              <span><b>07 · Assemble the hopper</b><span class="example">Follow the illustrated bench guide</span><small>1:44 · Narrated · CC</small></span>
             </a>
             <a href="/assets/rebuilt-shop.mp4" data-film="shop">
               <img src="/assets/rebuilt-shop.jpg" alt="" width="128" height="88" loading="lazy">
-              <span><b>06 · Connect your shop</b><span class="example">Prepare a sample for Bambu and Formlabs</span><small>1:55 · Narrated · CC</small></span>
+              <span><b>08 · Connect your shop</b><span class="example">Prepare a sample for Bambu and Formlabs</span><small>1:55 · Narrated · CC</small></span>
             </a>
             <a href="/assets/rebuilt-cad.mp4" data-film="cad">
               <img src="/assets/rebuilt-cad.jpg" alt="" width="128" height="88" loading="lazy">
-              <span><b>07 · Exchange CAD with Onshape</b><span class="example">Review a STEP copy both ways</span><small>1:04 · Narrated · CC</small></span>
+              <span><b>09 · Exchange CAD with Onshape</b><span class="example">Review a STEP copy both ways</span><small>1:04 · Narrated · CC</small></span>
             </a>
             <a href="/assets/rebuilt-github.mp4" data-film="github">
               <img src="/assets/rebuilt-github.jpg" alt="" width="128" height="88" loading="lazy">
-              <span><b>08 · Share with GitHub</b><span class="example">Choose what to share and sync</span><small>1:30 · Narrated · CC</small></span>
-            </a>
-            <a href="/assets/rebuilt-agents.mp4" data-film="agents">
-              <img src="/assets/rebuilt-agents.jpg" alt="" width="128" height="88" loading="lazy">
-              <span><b>09 · Connect your agent</b><span class="example">Codex, Claude Code and Google Gemini</span><small>0:57 · Narrated · CC</small></span>
+              <span><b>10 · Share with GitHub</b><span class="example">Choose what to share and sync</span><small>1:30 · Narrated · CC</small></span>
             </a>
           </nav>
         </div>
@@ -429,14 +482,14 @@
           <p>Try putting a loose ball on top of the hopper. Watch where it touches the trench.</p>
         </article>
         <article>
-          <a href="/assets/rebuilt-wiring.mp4#t=31.121" data-film="wiring" data-time="31.121"><img src="/assets/rebuilt-wiring.jpg" alt="Will the rollers snag a wire?" width="1600" height="1104" loading="lazy"><svg aria-hidden="true"><use href="#play"/></svg></a>
-          <h3>Where should the cables go?</h3>
-          <p>Trace the path from the battery and look for places where a moving roller could snag a wire.</p>
+          <a href="/assets/rebuilt-wiring.mp4#t=54.538" data-film="wiring" data-time="54.538"><img src="/assets/rebuilt-wiring.jpg" alt="Where will the wire rest, and does the deck need a hole?" width="1600" height="1104" loading="lazy"><svg aria-hidden="true"><use href="#play"/></svg></a>
+          <h3>Does the deck need a hole?</h3>
+          <p>Compare a straight shortcut with the proposed cable path, then inspect a tie point in 3D.</p>
         </article>
         <article>
-          <a href="/assets/rebuilt-shop.mp4#t=71.256" data-film="shop" data-time="71.256"><img src="/assets/rebuilt-shop.jpg" alt="Can we try one part before making the whole robot?" width="1600" height="1104" loading="lazy"><svg aria-hidden="true"><use href="#play"/></svg></a>
-          <h3>Which part should we print?</h3>
-          <p>Check the machine and material in Outpace, then review the job in the printer software.</p>
+          <a href="/assets/rebuilt-assembly.mp4#t=56.999" data-film="assembly" data-time="56.999"><img src="/assets/rebuilt-assembly.jpg" alt="How do seven loose parts become a tray that fits the robot?" width="1600" height="1104" loading="lazy"><svg aria-hidden="true"><use href="#play"/></svg></a>
+          <h3>How does the hopper go together?</h3>
+          <p>Follow the parts, tools and checks from the first support to the last dry fit.</p>
         </article>
       </div>
     </section>

@@ -275,6 +275,10 @@ def profile(path: Path):
 
         simulator_modules.register(server, context)
 
+    if not context.placement and context.goal_task in (None,"draft"):
+        from .mesh_library import register as register_mesh
+        register_mesh(server,context,path)
+
     # This permission is local to this MCP session. Knowing another project's
     # upload hash or a report handle never authorizes measurements here.
     staged: set[str] = set()
@@ -1368,7 +1372,8 @@ def profile(path: Path):
         if len(list(path.glob("option-*.json"))) >= 8:
             raise ValueError("Review the existing options before generating more")
         last_checkpoint = max(
-            path.glob("iteration-*.json"), key=lambda file: file.stat().st_mtime_ns, default=None
+            (file for file in path.glob("iteration-*.json") if not json.loads(file.read_text()).get("mesh_summary")),
+            key=lambda file: file.stat().st_mtime_ns, default=None
         )
         previous = json.loads(last_checkpoint.read_text())["handle"] if last_checkpoint else None
         if isinstance(request, ElectromechanicalPlan):

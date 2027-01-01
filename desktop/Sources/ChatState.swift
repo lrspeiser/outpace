@@ -98,8 +98,10 @@ struct CADIteration: Codable, Identifiable {
     var removed_occurrences: [String]? = nil
     var daylight_limit: Int? = nil
     var daylight_report: String? = nil
+    var mesh_summary: String? = nil
 
     var text: String {
+        if let mesh_summary { return mesh_summary }
         let solidLabel = solids == 1 ? "solid" : "solids"
         var result = ["\(solids) STEP \(solidLabel)"]
         if let supplier {

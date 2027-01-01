@@ -37,6 +37,9 @@ PASSIVE = frozenset(
         "evidence_read",
         "job_list",
         "job_events",
+        "mesh_search",
+        "mesh_reuse",
+        "mesh_import",
         "project_chat_list",
         "project_chat_progress",
         "project_chat_read",
@@ -116,7 +119,7 @@ ADDITIONAL = {
     "make": """cam_post drawing_step export_manufacturing_files prepare_make_layout prepare_make_plate
         prepare_print_step project_print_bed release_authorize release_publish robot_hybrid_export""",
     "history": "change_commit revision_branch revision_diff revision_merge_preview revision_restore revision_write",
-    "design": """cad_heal design_synthesize design_iteration_preview design_preview_read design_review_preview
+    "design": """mesh_compose cad_heal design_synthesize design_iteration_preview design_preview_read design_review_preview
         drive_redesign guide_observe guide_study mechanism_recognize project_bundle revision_build
         robot_articulate robot_field robot_subsystems roller_recovery roller_redesign sketch_chat
         sketch_submit stereo_reconstruct transfer_redesign video_rig viewer_measure_selection""",

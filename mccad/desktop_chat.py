@@ -930,6 +930,12 @@ async def run(request: Prompt | EditPreview, executable: str | None):
         if request.context.sketch and workflow_read(project).get("decision"):
             status.append("Draft only. Answer the open question to refine the model.")
         emit("delta", text="\n\n".join(status))
+    elif (path / "mesh-result.json").exists():
+        result=json.loads((path / "mesh-result.json").read_text())
+        item=json.loads((path / ("iteration-"+result["run"]+".json")).read_text())
+        emit("iteration",checkpoint={k:v for k,v in item.items() if k!="handle"})
+        text=(commentary[-1] if local_cli else "".join(commentary)) if commentary else item["mesh_summary"]
+        emit("delta",text=text)
     elif attempted_cad or any(path.glob("iteration-*.json")):
         summary = "Brief updated. " if (path / "brief.json").is_file() else ""
         if any(path.glob("iteration-*.json")):

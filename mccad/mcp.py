@@ -1267,6 +1267,8 @@ if os.getenv("MCCAD_DESKTOP") == "1":
     from .review_export import project_chat_artifact, project_chat_motion, project_review_export
     from .sharing.live import project_chat_post
 
+    from .mesh_library import register as register_mesh
+    register_mesh(server)
     server.tool()(project_versions)
     server.tool()(project_chat_post)
     server.tool()(project_chat_preview)

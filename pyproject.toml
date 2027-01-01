@@ -15,6 +15,9 @@ dependencies = [
     "reportlab>=4,<5",
     "starlette>=0.49,<2",
     "uvicorn>=0.35,<1",
+    "manifold3d>=3.3,<4",
+    "trimesh>=4.9,<5",
+    "defusedxml>=0.7.1,<1",
 ]
 
 [project.optional-dependencies]

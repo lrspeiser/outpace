@@ -10,6 +10,7 @@ struct CADStage: Identifiable {
     var name: String { checkpoint?.label ?? item.versionLabel ?? item.title }
     var kind: String {
         if let checkpoint {
+            if checkpoint.mesh_summary != nil { return "Mesh preview" }
             if checkpoint.interference_count > 0 { return "Check fit" }
             return checkpoint.phase == "wireframe" ? "Outline" : "Working CAD"
         }
@@ -57,6 +58,18 @@ struct CADStageBar: View {
     let paused: Bool
     let select: (CADStage, Bool) -> Void
 
+    @MainActor private func export(_ item: ReviewItem, file: String) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = file
+        panel.begin { result in
+            guard result == .OK, let url = panel.url else { return }
+            do {
+                let bytes = try item.checkedFile(item.folder.appendingPathComponent(file))
+                try bytes.write(to:url, options:.atomic)
+            } catch { NSAlert(error:error).runModal() }
+        }
+    }
+
     var body: some View {
         let stage = stages[current]
         HStack(spacing:10) {
@@ -74,6 +87,14 @@ struct CADStageBar: View {
                 Text(stage.name).font(.callout.weight(.medium)).lineLimit(1).help(stage.name)
             }
             Spacer(minLength:0)
+            if stage.checkpoint?.mesh_summary != nil {
+                Menu("Export") {
+                    Button("Save STL…") { export(stage.item, file:"model.stl") }
+                    Button("Save 3MF…") { export(stage.item, file:"model.3mf") }
+                    Button("Save sources and placements…") { export(stage.item, file:"source.json") }
+                }.fixedSize().controlSize(.small)
+                    .help("Save this mesh or see which downloaded files were used")
+            }
             if paused || current+1 < stages.count {
                 Button(building ? "Follow live" : "Latest") { select(stages[stages.count-1],true) }
                     .controlSize(.small).accessibilityIdentifier("latest-cad-stage")

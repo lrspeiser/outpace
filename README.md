@@ -70,6 +70,7 @@ The agent can request access to read or change your designs. Review its tool req
 
 ## Go further
 
+- **Use a real model.** Ask Design chat to find a downloadable model, paste a Thingiverse link or give it a direct STL, OBJ, 3MF or ZIP link. Review the imported shapes in the viewer, then use **Export** above the model for the STL, 3MF or source list. [Working with downloaded meshes](docs/mesh-library.md).
 - **Bring an assembly.** Inspect an imported STEP, measure clearances and review [possible mechanisms](docs/mechanisms.md). [Watch a collision check](examples/milestones/54-fixture-study.mp4).
 - **Compare alternatives.** [Run a design study](docs/agent-studies.md) or [compare a prototype with measured motion](docs/prototype-studies.md). Check the assumptions and unresolved issues before building.
 - **Prepare to build.** Open [Parts & cost](docs/vendor-bom.md) under Design to compare making and buying. Check supplier listings, prepare a custom quote request or export your list and all alternatives. Review [tolerances](docs/tolerance.md) and [manufacturing packet](docs/shop-release.md). Verify tooling, materials and supplier information with your shop.

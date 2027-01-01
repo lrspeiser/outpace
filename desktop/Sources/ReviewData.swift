@@ -186,7 +186,7 @@ struct ReviewItem: Identifiable, Equatable {
              sample: sample,
              validationTab: (files["trial-wiring.json"] != nil || files["wiring.json"] != nil) ? .electrical :
                 (files["machining-review.json"] != nil || files["cam-sequence.json"] != nil || files["design-checks.json"] != nil || files["image-check.json"] != nil || files["robot-comparison.json"] != nil ? .cad : nil),
-             studyRow: StudyRow(run: run, manifest: manifest), iterationPhase: manifest["iteration_phase"] as? String,
+             studyRow: StudyRow(run: run, manifest: manifest), iterationPhase: manifest["mesh"] != nil && files["model.3mf"] != nil ? "mesh" : manifest["iteration_phase"] as? String,
              hasCableReview: files["wire-review.json"] != nil,
              isDaylight: manifest["daylight"] != nil, isExample: manifest["status"] as? String == "example",
              date: values?.contentModificationDate ?? .distantPast,

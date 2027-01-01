@@ -145,12 +145,13 @@ def public_address(host):
     return next((r for r in results if r[0] == socket.AF_INET), results[0])
 
 
-def picture(url, deadline):
-    for _ in range(3):
+def public_bytes(url, deadline, *, limit, accept, types=None, timeout=5):
+    """Fetch a bounded public file. Revalidate and pin every redirect."""
+    for _ in range(5):
         parsed = public_url(url)
         host = parsed.hostname
         family, kind, proto, _, address = public_address(host)
-        budget = min(5, deadline - time.monotonic())
+        budget = min(timeout, deadline - time.monotonic())
         if budget <= 0:
             return
         conn = http.client.HTTPSConnection(host, timeout=budget)
@@ -163,27 +164,35 @@ def picture(url, deadline):
                 path = quote(parsed.path or "/", safe="/%+,:@!$&'()*=-._~")
                 if parsed.query:
                     path += "?" + quote(parsed.query, safe="/?%+,:@!$&'()*=-._~")
-                conn.request("GET", path, headers={"Accept": "image/jpeg,image/png,image/webp"})
+                conn.request("GET", path, headers={"Accept": accept})
                 with conn.getresponse() as resp:
                     if resp.status in (301, 302, 303, 307, 308) and resp.getheader("Location"):
                         url = urljoin(url, resp.getheader("Location"))
                         continue
-                    if resp.status != 200 or resp.headers.get_content_type() not in (
-                        "image/jpeg",
-                        "image/png",
-                        "image/webp",
-                    ):
+                    if resp.status != 200:
+                        raise ValueError(f"Public download returned HTTP {resp.status}")
+                    if types and resp.headers.get_content_type() not in types:
                         return
+                    if int(resp.getheader("Content-Length") or 0) > limit:
+                        raise ValueError("File exceeds the download limit")
                     data = bytearray()
                     while time.monotonic() < deadline:
                         part = resp.read1(65536)
                         if not part:
                             return bytes(data)
                         data.extend(part)
-                        if len(data) > 8 * 1024 * 1024:
-                            return
+                        if len(data) > limit:
+                            raise ValueError("File exceeds the download limit")
         finally:
             conn.close()
+
+
+def picture(url, deadline):
+    types = ("image/jpeg", "image/png", "image/webp")
+    try:
+        return public_bytes(url, deadline, limit=8*1024*1024, accept=",".join(types), types=types)
+    except ValueError:
+        return None
 
 
 def thumbnail(url):

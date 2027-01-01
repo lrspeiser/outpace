@@ -3701,7 +3701,8 @@ struct ReviewWindow: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(state.active?.title ?? "").font(.system(size: 16, weight: .semibold))
-                            Text(state.active?.iteration == true ? "Checkpoint · In progress" :
+                            Text(state.active?.iterationPhase == "mesh" ? "Mesh preview · STL and 3MF available" :
+                                state.active?.iteration == true ? "Checkpoint · In progress" :
                                 chatVersions.firstIndex(where: { $0.id == state.active?.id }).map { "CAD version \($0+1)" } ?? state.active?.subtitle ?? "").font(.caption).foregroundStyle(.white.opacity(0.7))
                         }
                         Spacer()

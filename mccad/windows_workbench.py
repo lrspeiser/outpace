@@ -283,7 +283,7 @@ def save_prepared(doc, run, args):
         or src.parent.parent != root
         or src.resolve() != src
         or src.suffix.lower()
-        not in {".3mf", ".stl", ".step", ".pdf", ".csv", ".dxf", ".zip", ".svg"}
+        not in {".form", ".3mf", ".stl", ".step", ".pdf", ".csv", ".dxf", ".zip", ".svg"}
         or dst.suffix.lower() != src.suffix.lower()
     ):
         raise ValueError("Choose an original manufacturing file and keep its extension.")

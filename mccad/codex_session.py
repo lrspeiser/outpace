@@ -406,6 +406,10 @@ class Server:
         )
 
     async def listen(self):
+        if os.name == "nt":
+            from .windows_review import listen
+
+            return await listen(self)
         reader = asyncio.StreamReader(limit=32768)
         transport, _ = await asyncio.get_running_loop().connect_read_pipe(
             lambda: asyncio.StreamReaderProtocol(reader),

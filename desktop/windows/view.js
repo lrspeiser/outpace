@@ -68,10 +68,10 @@ export function viewer(node, onSelect) {
     render();
   }
   new ResizeObserver(size).observe(node);
-  function fit(dir = [1, 0.76, 1.3]) {
+  function fit(dir = [1, 0.76, 1.3], region) {
     size();
     if (!parts.length) return;
-    const bounds = new T.Box3().setFromObject(root),
+    const bounds = region || new T.Box3().setFromObject(root),
       center = bounds.getCenter(new T.Vector3());
     const span = Math.max(0.01, bounds.getSize(new T.Vector3()).length());
     if (camera.isOrthographicCamera) {
@@ -126,6 +126,7 @@ export function viewer(node, onSelect) {
   };
   let generation = 0;
   async function load(doc, keepCamera = false) {
+    clearOverlay();
     const version = ++generation;
     let next;
     if (root) scene.remove(root);
@@ -222,7 +223,107 @@ export function viewer(node, onSelect) {
     render();
     return count;
   }
+  // Positions in review data use right-handed CAD millimetres, Z up.
+  const point = ([x, y, z]) => new T.Vector3(x, z, -y);
+  let overlay;
+  function clearOverlay() {
+    if (!overlay) return;
+    scene.remove(overlay);
+    overlay.traverse((o) => {
+      o.geometry?.dispose();
+      o.material?.dispose();
+    });
+    overlay = null;
+  }
+  function focus(ids, isolate = false, context = []) {
+    const targets = parts.filter((m) => ids.includes(key(m)));
+    if (!targets.length) return false;
+    const bounds = new T.Box3();
+    const wanted = new Set([...ids, ...context]);
+    for (const m of parts) {
+      const active = ids.includes(key(m));
+      m.visible = !isolate || wanted.has(key(m));
+      m.material.emissive?.set(active ? 0x008776 : 0);
+      if (active) bounds.expandByObject(m);
+    }
+    fit(undefined, bounds);
+    return true;
+  }
+  function trace(path, index) {
+    clearOverlay();
+    if (!path?.length || !path[index]) return;
+    const points = path.map(point),
+      bounds = new T.Box3().setFromPoints(points);
+    const size = Math.max(0.9, bounds.getSize(new T.Vector3()).length() / 90);
+    overlay = new T.Group();
+    overlay.add(
+      new T.Line(
+        new T.BufferGeometry().setFromPoints(points),
+        new T.LineBasicMaterial({ color: 0x63f2cf, depthTest: false, transparent: true }),
+      ),
+    );
+    const marker = new T.Mesh(
+      new T.SphereGeometry(size),
+      new T.MeshBasicMaterial({ color: 0xff9933, depthTest: false, transparent: true }),
+    );
+    marker.position.copy(points[index]);
+    marker.renderOrder = 3;
+    overlay.add(marker);
+    scene.add(overlay);
+    fit(undefined, bounds.expandByScalar(size * 4));
+  }
+  function replay(data, time) {
+    const frames = data.frames;
+    let i = frames.findIndex((row) => row[0] >= time);
+    i = i < 0 ? frames.length - 1 : Math.max(1, i);
+    const a = frames[i - 1],
+      b = frames[i],
+      w = (time - a[0]) / (b[0] - a[0]);
+    const sample = a.map((x, j) => x + (b[j] - x) * w);
+    const bounds = new T.Box3();
+    const found = new Set();
+    for (const part of parts) {
+      const name = key(part),
+        j = data.loads.indexOf(name);
+      if (j >= 0) {
+        found.add(name);
+        const pos = point(sample.slice(2 + j * 3, 5 + j * 3));
+        part.position.copy(part.parent.worldToLocal(pos));
+        part.material.color.set(data.first_exit_s?.[name] <= time ? 0xfe594a : 0xffaa35);
+      }
+      if (j >= 0 || name === data.floor) bounds.expandByObject(part);
+    }
+    if (found.size !== data.loads.length)
+      throw Error('Open the original CAD to replay these loads.');
+    const angle = (sample[1] * Math.PI) / 180;
+    fit([-Math.sin(angle), 1.68, Math.cos(angle)], bounds);
+  }
+  function signatures() {
+    const result = new Map();
+    for (const m of parts) {
+      let hash = 2166136261;
+      for (const arr of [m.geometry.attributes.position.array, m.geometry.index?.array]) {
+        if (!arr) continue;
+        const bytes = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
+        for (let i = 0; i < bytes.length; i++) hash = Math.imul(hash ^ bytes[i], 16777619);
+      }
+      const id = key(m);
+      result.set(
+        id,
+        (result.get(id) || '') +
+          hash +
+          '/' +
+          m.assembled.elements.map((n) => n.toFixed(5)).join(','),
+      );
+    }
+    return result;
+  }
   return {
+    focus,
+    trace,
+    replay,
+    signatures,
+    ids: () => [...new Set(parts.map(key))],
     load,
     style,
     pose,

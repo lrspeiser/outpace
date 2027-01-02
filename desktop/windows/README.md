@@ -12,7 +12,7 @@ Select a thumbnail in **Projects** to expand its chats. Select a project name to
 
 You can work in another project while a chat generates CAD. The project list shows which chats are working or ready. Use **Stop** on a project row to stop only that project. Escape stops the current operation when the project list is closed. The engine saves completed previews while the model works. Inspect the saved results before sending another message. Disconnect in AI connection forgets Outpace’s preference. It leaves the Windows provider signed in.
 
-* Programs live under <code>%LOCALAPPDATA%\Programs\Outpace\App-0.19.116-preview.17</code>. Each version uses a separate application directory. Start a new window from the Start menu after installation. Close older windows after saving drafts. Close the same version before reinstalling it.
+* Programs live under <code>%LOCALAPPDATA%\Programs\Outpace\App-0.19.116-preview.18</code>. Each version uses a separate application directory. Start a new window from the Start menu after installation. Close older windows after saving drafts. Close the same version before reinstalling it.
 * Project data lives under <code>%LOCALAPPDATA%\Outpace\Workspace</code>. Use Save a copy for the current applied native revision and Files for the displayed artifacts. Native files contain design history. Back up the workspace separately for chats and attachments.
 * The bundled Outpace-MCP.cmd launches the desktop MCP server on stdio with the same workspace. Give this access only to a trusted local client. The Tools tab is an advanced direct interface to the server. Read each tool's description and check the arguments before execution.
 * Uninstall through Windows Settings. User workspaces and test results remain outside the program directory.
@@ -22,6 +22,9 @@ You can work in another project while a chat generates CAD. The project list sho
 * Use Options to compare approaches from a saved brief or inspect generated CAD previews side by side.
 * Choose Assembly guide from the model or open Make. Numbered orange arrows identify features. Dark arrows show a planned straight approach. Use Show fitted to inspect the result. Preparation & limits includes fabrication and safety information. Regenerate older guides to request callouts.
 * Purchasing compares batch sizes and lets you enter supplier information, refresh prices and export comparisons. Manual quotes and route overrides last for the session. Manufacturing prepares local files for review. Check the process, material and dimensions before fabrication.
+* Use the arrows above the model to revisit CAD checkpoints. Changes compares the previous saved geometry with the current version. Select a part to isolate it or replay a recorded load test from its chat message.
+* History → Subsystems and copies starts a separate design chat. Submit a version from that chat to make it available for an assembly check in the parent. Work in parallel prepares an editable request for multiple proposals. Sending it may use multiple AI calls.
+* In Tools, set up printer software or inspect a team workshop before importing its equipment. In Files, open prepared prints in Bambu Studio or PreForm. Sending a supported build to a Formlabs queue requires a separate confirmation.
 * Click the preview number in the footer to check for updates. Save any drafts before choosing Install and restart. Signed updates install on exit by default. Select notification only or turn off background checks at any time.
 
 ## Build from the repository root
@@ -49,7 +52,7 @@ The Python, GitHub CLI and WebView2 downloads, Three.js, portable MuJoCo source 
 These commands use temporary workspaces. Run each individually in Windows PowerShell. Check the exit code and the final PASS lines. The window test writes a JSON report, viewport PNG and exported files in the folder identified by last-test.txt.
 
 ~~~powershell
-Set-Location "$env:LOCALAPPDATA\Programs\Outpace\App-0.19.116-preview.17"
+Set-Location "$env:LOCALAPPDATA\Programs\Outpace\App-0.19.116-preview.18"
 $env:MCCAD_DESKTOP = '1'
 & .\Python\python.exe -B -X utf8 -m mccad.desktop_check
 & .\Python\python.exe -B -X utf8 desktop\windows\check.py
@@ -113,12 +116,12 @@ Compare the output with desktop/windows/update.pub. Preview 10 was the first tes
 3. On the publisher Mac, sign the final installer bytes with the separate update key.
 
    ~~~sh
-   python desktop/windows/sign_update.py --kms-profile "$PROFILE" --installer "$BUILD/Outpace-Setup-x64.exe" --version 0.19.116-preview.17
+   python desktop/windows/sign_update.py --kms-profile "$PROFILE" --installer "$BUILD/Outpace-Setup-x64.exe" --version 0.19.116-preview.18
    ~~~
 
    Use the exact packaged version. The publisher verifies the KMS public key against desktop/windows/update.pub, signs the manifest with the resolved key ARN and verifies the result locally before writing output. An AWS error stops signing. Use a clean release directory to avoid mixing manifests from earlier builds. Windows clients need no AWS credentials.
 
    The release signer requires an explicit --kms-profile. For local tests only, --initialize requires both a separate --key and a separate --pin. Keep all private keys outside the checkout.
-4. Upload the final installer and its matching .sha256 and .update.json files together under the corresponding GitHub release tag (for example, windows-v0.19.116-preview.17). Verify the published bytes. The client checks the signed product, version, size and SHA-256, then rechecks the file before silent installation. Stable builds skip previews.
+4. Upload the final installer and its matching .sha256 and .update.json files together under the corresponding GitHub release tag (for example, windows-v0.19.116-preview.18). Verify the published bytes. The client checks the signed product, version, size and SHA-256, then rechecks the file before silent installation. Stable builds skip previews.
 
 For isolated QA use an independent --key and --pin. Exercise discovery and staging against a test feed, confirm the production pin rejects its manifest, corrupt a staged installer and verify rejection. Restore the exact signed bytes, apply from the preceding version and check the registered version, Start menu target, existing projects and pending file cleanup.

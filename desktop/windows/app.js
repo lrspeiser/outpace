@@ -124,7 +124,39 @@ function stopProject(id) {
   if (id === projectID()) $('phase').textContent = 'Stopping…';
   bridge.postMessage({ action: 'stopTurn', turn: id });
 }
+function feedbackControl() {
+  const turn = turns.get(projectID());
+  $('feedback').hidden = !turn?.steer || turn.stopping;
+}
+function feedbackPanel() {
+  const id = projectID(),
+    job = turns.get(id);
+  if (!job?.steer) throw Error('Wait for a live Agent turn.');
+  const panel = modal('Adjust this turn'),
+    field = el(panel, 'textarea');
+  field.placeholder = 'Describe the change to make while work continues';
+  field.rows = 4;
+  field.maxLength = 3500;
+  const info = el(panel, 'p', 'Outpace will confirm when Codex accepts the change.');
+  const b = btn(
+    panel,
+    'Send change',
+    () => {
+      if (!field.value.trim()) return;
+      if (turns.get(id) !== job || !job.steer)
+        throw Error('This turn ended. Copy your change to the next message.');
+      const token = crypto.randomUUID();
+      b.disabled = true;
+      info.textContent = 'Waiting for confirmation…';
+      job.feedback = { token, b, info };
+      bridge.postMessage({ action: 'steer', turn: id, id: token, text: field.value.trim() });
+    },
+    'accent',
+  );
+  field.focus();
+}
 function resumeTurn() {
+  feedbackControl();
   const turn = turns.get(projectID());
   if (!turn || (request && !background.has(request.action))) return;
   working('chat');
@@ -144,6 +176,10 @@ function resumeTurn() {
 }
 function completeTurn(data, turn) {
   turns.delete(data.turn);
+  feedbackControl();
+  if (turn.feedback)
+    turn.feedback.info.textContent =
+      'This turn ended before confirmation. Check the chat before resending.';
   const active = projectID() === data.turn;
   const error = data.error || data.result?.sendError;
   const state = data.stopped ? 'Stopped' : error ? 'Check chat' : 'Reply ready';
@@ -254,8 +290,25 @@ bridge.addEventListener('message', ({ data }) => {
     if (!data.progress) return completeTurn(data, turn);
     const e = data.progress;
     turn.activity = Date.now();
+    if (e.event === 'steer_ready' || e.event === 'steer_closed') {
+      turn.steer = e.event === 'steer_ready';
+      feedbackControl();
+      return;
+    }
+    if (e.event === 'steer_reply' && turn.feedback?.token === e.id) {
+      turn.feedback.info.textContent = e.accepted
+        ? 'Change accepted. You can close this window.'
+        : 'The change was not accepted. Try again.';
+      if (!e.accepted) turn.feedback.b.disabled = false;
+      turn.feedback = null;
+      return;
+    }
     if (e.event === 'delta') turn.stream += e.text;
-    if (e.event === 'checkpoint' && e.view?.glb) turn.preview = e.view;
+    if (e.event === 'checkpoint' && e.view?.glb) {
+      turn.preview = e.view;
+      (turn.checkpoints ??= []).push({ label: e.text, view: e.view });
+      if (turn.checkpoints.length > 8) turn.checkpoints.shift();
+    }
     if (e.event === 'tool_finish' && e.outcome === 'completed') turn.steps++;
     turn.phase = e.text || e.tool || turn.phase;
     if (data.turn !== projectID() || turn.stopping || (request && !background.has(request.action)))
@@ -276,6 +329,29 @@ bridge.addEventListener('message', ({ data }) => {
     if (stopping) return;
     activityAt = Date.now();
     if (e.event === 'checkpoint' && gpu && page === 'Model' && e.view?.glb) {
+      const job = turns.get(projectID());
+      if (job?.checkpoints?.length) {
+        const bar = $('stages');
+        bar.replaceChildren();
+        const menu = chooser(
+          bar,
+          job.checkpoints.map((x, i) => [String(i), x.label]),
+        );
+        menu.selectedIndex = Math.max(
+          0,
+          job.paused ? job.checkpoints.indexOf(job.paused) : job.checkpoints.length - 1,
+        );
+        menu.onchange = run(async () => {
+          job.paused = job.checkpoints[menu.selectedIndex];
+          await gpu.load(job.paused);
+        });
+        btn(bar, 'Follow live', async () => {
+          job.paused = null;
+          menu.selectedIndex = menu.options.length - 1;
+          await gpu.load({ view: job.preview });
+        });
+        if (job.paused) return;
+      }
       const seq = ++previewNumber;
       gpu
         .load({ view: e.view })
@@ -425,7 +501,11 @@ function apiSetup(buttons, saved, expanded) {
   const panel = el(buttons, 'details', null, 'apiSetup');
   el(panel, 'summary', saved ? 'Replace key or change model' : 'Use an OpenAI API key');
   panel.open = expanded;
-  el(panel, 'p', 'Connect directly without installing Codex. OpenAI bills this project separately from ChatGPT. Allow Models read and Responses write. Windows protects your key on this PC.');
+  el(
+    panel,
+    'p',
+    'Connect directly without installing Codex. OpenAI bills this project separately from ChatGPT. Allow Models read and Responses write. Windows protects your key on this PC.',
+  );
   const links = row(panel);
   btn(links, 'Get an API key ↗', () => rpc('clientHelp', { provider: 'apiKey' }));
   btn(links, 'Limits ↗', () => rpc('clientHelp', { provider: 'apiLimits' }));
@@ -446,19 +526,35 @@ function apiSetup(buttons, saved, expanded) {
   ]);
   model.setAttribute('aria-label', 'API model');
   model.value = saved?.model || 'astra';
-  const activate = btn(controls, 'Activate API billing', () => {
-    const key = input.value.trim();
-    input.value = '';
-    return connect('codex', 'activateKey', null, { key, model: model.value });
-  }, 'accent');
+  const activate = btn(
+    controls,
+    'Activate API billing',
+    () => {
+      const key = input.value.trim();
+      input.value = '';
+      return connect('codex', 'activateKey', null, { key, model: model.value });
+    },
+    'accent',
+  );
   activate.disabled = true;
-  input.oninput = () => { activate.disabled = !input.value.trim(); };
-  input.onkeydown = (e) => { if (e.key === 'Enter') activate.click(); };
+  input.oninput = () => {
+    activate.disabled = !input.value.trim();
+  };
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter') activate.click();
+  };
   panel.ontoggle = () => {
     if (panel.open) input.focus();
-    else { input.value = ''; activate.disabled = true; }
+    else {
+      input.value = '';
+      activate.disabled = true;
+    }
   };
-  el(panel, 'small', 'Activation checks model access without a prompt. All Outpace Codex chats on this PC use the selected model until you remove the key.');
+  el(
+    panel,
+    'small',
+    'Activation checks model access without a prompt. All Outpace OpenAI chats on this PC use the selected model until you remove the key.',
+  );
 }
 async function connect(provider, action, reason, credentials) {
   lock();
@@ -511,9 +607,10 @@ async function connect(provider, action, reason, credentials) {
   }
   $('welcome').textContent =
     result?.issue === 'login' ? 'Sign in to continue' : 'Connect to Outpace';
-  notice.textContent = provider === 'codex' && result?.issue === 'missing'
-    ? 'Use an OpenAI API key below or install Codex to use your ChatGPT subscription.'
-    : result?.status || 'Choose the account you want to use for design work.';
+  notice.textContent =
+    provider === 'codex' && result?.issue === 'missing'
+      ? 'Use an OpenAI API key below or install Codex to use your ChatGPT subscription.'
+      : result?.status || 'Choose the account you want to use for design work.';
   const check = () => connect(provider, 'account'),
     login = () => connect(provider, 'signIn');
   const saved = provider === 'codex' && (result?.api || result?.issue === 'key') ? result : null;
@@ -532,7 +629,8 @@ async function connect(provider, action, reason, credentials) {
   btn(buttons, 'Updates', () => updatePanel());
   if (provider === 'codex') {
     apiSetup(buttons, saved, action === 'activateKey' || result?.issue === 'missing');
-    $('privacy').textContent = 'Your Codex login stays unchanged. API billing runs one model at a time. Re-enter your key to change models.';
+    $('privacy').textContent =
+      'Your Codex login stays unchanged. API billing runs one model at a time. Re-enter your key to change models.';
   }
   buttons.firstChild.focus();
   return false;
@@ -568,7 +666,8 @@ function accountPanel() {
   const r = row(p);
   btn(r, 'Check connection', () => connect(connection.provider, 'account'), 'accent');
   btn(r, connection.api ? 'Manage API key' : 'Switch account', () =>
-    connect(connection.provider, null, connection.api ? connection : null));
+    connect(connection.provider, null, connection.api ? connection : null),
+  );
   btn(r, 'Disconnect', async () => {
     const provider = connection.provider;
     await rpc('disconnect');
@@ -644,6 +743,15 @@ async function sharePanel() {
     await sharePanel();
   });
   const local = (await sharing('list')).projects;
+  const needsAttention = (link) =>
+    link.conflict || link.state === 'conflict' || link.state === 'pending';
+  local.sort(
+    (a, b) =>
+      Number(!!needsAttention(b)) - Number(!!needsAttention(a)) ||
+      (b.activity_at || 0) - (a.activity_at || 0),
+  );
+  const attention = local.filter(needsAttention).length;
+  if (attention) el(p, 'h3', 'Needs attention · ' + attention);
   const bound = local.find((link) => link.project === doc?.project);
   if (doc && doc.branch === 'main' && !doc.board && !bound) {
     el(p, 'h3', doc.title);
@@ -688,7 +796,14 @@ async function sharePanel() {
     card(
       p,
       link.repo,
-      link.state + ' · ' + (link.scope === 'workspace' ? 'Whole project' : 'Approved CAD'),
+      [
+        link.state,
+        link.scope === 'workspace' ? 'Whole project' : 'Approved CAD',
+        link.auto_sync ? 'Automatic' : 'Paused',
+        link.last_sync ? new Date(link.last_sync * 1000).toLocaleString() : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
       async () => {
         const repo = link.repo;
         const info = await sharing('status', { repo });
@@ -696,6 +811,39 @@ async function sharePanel() {
         el(q, 'p', 'Signed in as ' + info.login + ' · ' + info.state);
         el(q, 'p', 'This device · ' + info.device);
         if (info.approved) {
+          if (info.conflict)
+            btn(row(q), 'Compare conflicting versions', async () => {
+              const workspace = link.scope === 'workspace';
+              const compare = workspace
+                ? await sharing('review_conflict', { repo, account_id: state.id })
+                : info.conflict;
+              const pin = workspace
+                ? { local_marker: compare.local_marker, remote_marker: compare.remote_marker }
+                : { revision: info.revision };
+              const panel = modal('Resolve sync conflict');
+              details(panel, 'Compare saved versions', compare).open = true;
+              for (const [choice, label] of [
+                ['local', 'Use this PC’s version'],
+                ['remote', 'Use the version on GitHub'],
+              ]) {
+                btn(row(panel), label, async () => {
+                  if (!confirm(label + ' for ' + repo + ' and sync it to other devices?')) return;
+                  const result = await sharing('resolve', {
+                    repo,
+                    account_id: state.id,
+                    ...pin,
+                    choice,
+                    confirm: true,
+                  });
+                  if (result.project && ['published', 'current', 'received'].includes(result.state))
+                    await open('open', {
+                      project: result.project,
+                      branch: result.branch || 'main',
+                    });
+                  else details(panel, 'Sync result', result).open = true;
+                });
+              }
+            });
           el(
             q,
             'p',
@@ -986,6 +1134,7 @@ function projectRow(panel, item) {
   const name = (item.title || item.project) + (branch === 'main' ? '' : ' / ' + branch);
   const active = item.project === doc?.project && branch === doc?.branch;
   const group = el(panel, 'div', null, 'projectGroup');
+  if (item.depth) group.style.marginLeft = Math.min(4, item.depth) * 16 + 'px';
   group.dataset.project = item.project;
   const line = row(group);
   const topics = item.threads || [{ id: 'design', title: 'Design', count: 0 }];
@@ -1111,6 +1260,12 @@ async function publishSelection() {
 async function open(action, args = {}, topic) {
   const result = await rpc(action, args);
   if (!result) return;
+  if (result.blocked) {
+    const q = modal('Assembly check');
+    el(q, 'p', result.blocked.summary || 'Check the selected versions.');
+    details(q, 'Details', result.blocked).open = true;
+    return;
+  }
   if (action === 'merge' && result.conflicts) return resolveBranch(args, result.conflicts);
   const changed = doc?.project !== result.project || doc?.branch !== result.branch;
   const previousTopic = $('topic').value;
@@ -1177,6 +1332,10 @@ async function open(action, args = {}, topic) {
     });
   previewNumber++;
   await gpu.load(pendingJob?.preview ? { view: pendingJob.preview } : doc);
+  if (action === 'chat' && !doc.generatedGuideRun && doc.view?.glb) {
+    const last = doc.messages.findLast((m) => m.role === 'assistant' && m.cadRun === doc.run);
+    if (last) focusParts(subject(last.text));
+  }
   resumeTurn();
   if (update?.error) status(update.error);
   if (action === 'chat' && doc.generatedGuideRun && doc.generatedGuideRun === doc.run) {
@@ -1260,7 +1419,27 @@ function messages() {
         const result = await rpc('drawingResult', { run: m.drawingRun });
         filesFor(modal('Shop drawings'), /\.(pdf|dxf|svg)$/i, result);
       });
-    if (m.cadRun) btn(p, 'Inspect design', () => open('view', { run: m.cadRun }));
+    if (m.cadRun) {
+      top.dataset.cad = m.cadRun;
+      top.dataset.current = String(m.cadRun === doc.run);
+      const available = doc.runs?.includes(m.cadRun);
+      btn(
+        p,
+        available ? (m.iteration ? 'View checkpoint' : 'Inspect design') : 'CAD waiting for sync',
+        async () => {
+          await open('view', { run: m.cadRun });
+          focusParts(subject(m.text));
+        },
+      ).disabled = !available;
+    }
+    if (validReplay(m.turnReplay)) btn(p, 'Replay turn', () => turnReplay(m.turnReplay));
+    if (m.details?.event === 'subsystem_suggestions')
+      btn(p, 'Work in parallel…', () => parallelReview(m.details.suggestions));
+    if (m.work?.wiringRun)
+      btn(p, 'Review cable paths and mounts', async () => {
+        await open('view', { run: m.work.wiringRun });
+        await show('Electrical');
+      });
     if (m.work?.interactiveStudy)
       btn(p, 'Open study', () => show('Simulate', JSON.parse(m.work.interactiveStudy)));
     if (m.details?.event === 'agent_visual' && m.details.html) {
@@ -1409,7 +1588,555 @@ function sketch() {
   }
   repaint();
 }
+// CAD history is ordered by the conversation, never by local download times.
+function stageList() {
+  const known = new Set(doc?.runs || []);
+  return (doc?.stages || []).filter((s) => s.available && known.has(s.id));
+}
+function stageBar() {
+  const list = stageList(),
+    i = list.findIndex((s) => s.id === doc.run),
+    bar = $('stages');
+  bar.replaceChildren();
+  const waiting = (doc.stages || []).filter((s) => !s.available).length;
+  if (waiting)
+    el(bar, 'small', waiting + ' CAD preview' + (waiting === 1 ? '' : 's') + ' waiting for sync');
+  if (list.length < 2 || i < 0 || doc.board) return;
+  const selectStage = async (j) => {
+    await open('view', { run: list[j].id });
+    const msg = [...$('messages').querySelectorAll('[data-cad]')].find(
+      (e) => e.dataset.cad === doc.run,
+    );
+    msg?.scrollIntoView({ block: 'center' });
+  };
+  btn(bar, '‹', () => selectStage(i - 1)).disabled = i === 0;
+  const menu = chooser(
+    bar,
+    list.map((s, j) => [s.id, j + 1 + ' / ' + list.length + ' · ' + s.label]),
+  );
+  menu.selectedIndex = i;
+  menu.onchange = run(() => selectStage(menu.selectedIndex));
+  btn(bar, '›', () => selectStage(i + 1)).disabled = i === list.length - 1;
+  if (i < list.length - 1) btn(bar, 'Latest', () => selectStage(list.length - 1));
+  if (i > 0 && doc.view?.glb) btn(bar, 'Changes', () => compareStages(list[i - 1].id));
+}
+function subject(text) {
+  const tokens = (s) =>
+    String(s)
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean)
+      .map((x) => (x.length > 3 ? x.replace(/([^s])s$/, '$1') : x));
+  const body = ' ' + tokens(text).join(' ') + ' ';
+  return gpu
+    .ids()
+    .filter((name) => {
+      const words = tokens(name);
+      while (words.length > 1 && /^\d+$/.test(words.at(-1))) words.pop();
+      return words.join('').length >= 3 && body.includes(' ' + words.join(' ') + ' ');
+    })
+    .slice(0, 32);
+}
+function focusParts(ids) {
+  if (!ids.length || !gpu.focus(ids)) return false;
+  const bar = $('stages');
+  bar.replaceChildren();
+  el(bar, 'b', ids.length === 1 ? ids[0] : ids.length + ' parts');
+  let only = false;
+  const toggle = btn(bar, 'Isolate', () => {
+    only = !only;
+    gpu.focus(ids, only);
+    toggle.textContent = only ? 'Show context' : 'Isolate';
+  });
+  btn(bar, 'Whole model', () => {
+    gpu.highlight([]);
+    gpu.fit();
+    stageBar();
+  });
+  return true;
+}
+async function compareStages(id) {
+  const current = doc,
+    before = await rpc('drawingResult', { run: id });
+  if (current !== doc || !before.glb) throw Error('Open the previous 3D result first.');
+  const after = gpu.signatures();
+  await gpu.load({ view: before });
+  const prior = gpu.signatures(),
+    touched = [...new Set([...prior.keys(), ...after.keys()])].filter(
+      (k) => prior.get(k) !== after.get(k),
+    );
+  const added = touched.filter((k) => !prior.has(k)),
+    removed = touched.filter((k) => !after.has(k));
+  presented = true;
+  const bar = $('stages');
+  bar.replaceChildren();
+  $('options').replaceChildren();
+  let full = false,
+    mode = 1;
+  const draw = async (i) => {
+    mode = i;
+    const old = i === 0 || (i === 1 && removed.length && removed.length === touched.length);
+    await gpu.load(old ? { view: before } : current);
+    if (i === 1) gpu.highlight(touched);
+    if (touched.length && !full) {
+      gpu.focus(touched);
+      if (i !== 1) gpu.highlight([]);
+    }
+    $('legend').textContent = touched.length
+      ? added.length +
+        ' added · ' +
+        removed.length +
+        ' removed · ' +
+        (touched.length - added.length - removed.length) +
+        ' changed'
+      : 'Same geometry and placement';
+    buttons.forEach((b, j) => b.classList.toggle('accent', i === j));
+  };
+  const buttons = ['Before', 'Changes', 'After'].map((label, i) => btn(bar, label, () => draw(i)));
+  const toggle = btn(bar, 'Whole model', () => {
+    full = !full;
+    toggle.textContent = full ? 'Focus changes' : 'Whole model';
+    return draw(mode);
+  });
+  btn(bar, 'Done', () => show('Model'));
+  await draw(1);
+}
+function validReplay(r) {
+  return (
+    Array.isArray(r?.loads) &&
+    r.loads.length > 0 &&
+    r.loads.length <= 8 &&
+    new Set(r.loads).size === r.loads.length &&
+    r.loads.every((k) => typeof k === 'string') &&
+    Number.isInteger(r.retained) &&
+    r.retained >= 0 &&
+    r.retained === r.loads.length - Object.keys(r.first_exit_s || {}).length &&
+    Array.isArray(r.frames) &&
+    r.frames.length >= 2 &&
+    r.frames.length <= 180 &&
+    r.frames.every(
+      (f, i) =>
+        Array.isArray(f) &&
+        f.length === 2 + r.loads.length * 3 &&
+        f.every((n) => Number.isFinite(n) && Math.abs(n) < 1e7) &&
+        (i === 0 ? f[0] === 0 : f[0] > r.frames[i - 1][0]),
+    ) &&
+    r.frames.at(-1)[0] >= 0.05 &&
+    r.frames.at(-1)[0] <= 10
+  );
+}
+let playbackToken = 0;
+async function turnReplay(r) {
+  if (!validReplay(r)) throw Error('This recording needs a new simulation.');
+  await open('view', { run: r.run });
+  presented = true;
+  $('options').replaceChildren();
+  const bar = $('stages');
+  bar.replaceChildren();
+  const end = r.frames.at(-1)[0],
+    slider = el(bar, 'input'),
+    clock = el(bar, 'b');
+  slider.type = 'range';
+  slider.min = 0;
+  slider.max = end;
+  slider.step = 0.001;
+  function seek(t) {
+    slider.value = t;
+    clock.textContent = t.toFixed(2) + ' s';
+    gpu.replay(r, t);
+    $('legend').textContent =
+      r.retained +
+      ' / ' +
+      r.loads.length +
+      ' retained · ' +
+      r.direction +
+      ' turn · ' +
+      r.speed +
+      ' m/s · ' +
+      r.radius +
+      ' m radius\nOrange = rolling load · Red = exited support';
+  }
+  let playing = false;
+  const pause = () => {
+    playbackToken++;
+    playing = false;
+    play.textContent = 'Play';
+  };
+  slider.oninput = () => {
+    pause();
+    seek(+slider.value);
+  };
+  const play = btn(bar, 'Play', () => {
+    if (playing) return pause();
+    playing = true;
+    play.textContent = 'Pause';
+    const id = ++playbackToken,
+      start = performance.now(),
+      offset = +slider.value >= end ? 0 : +slider.value;
+    const frame = (now) => {
+      if (id !== playbackToken || !play.isConnected || page !== 'Model') return;
+      const t = Math.min(end, offset + (now - start) / 1000);
+      seek(t);
+      if (t < end) requestAnimationFrame(frame);
+      else pause();
+    };
+    requestAnimationFrame(frame);
+  });
+  btn(bar, 'Done', () => show('Model'));
+  seek(0);
+}
+function conductors(p, plan) {
+  const routes = plan.routes || [];
+  el(p, 'h3', 'Trace a wire');
+  if (plan.repair) details(p, 'Reroute checks', plan.repair).open = true;
+  for (const r of routes) {
+    const box = el(p, 'div', null, 'receipt');
+    el(box, 'b', r.net + ' · ' + r.start_pin + ' → ' + r.end_pin);
+    el(
+      box,
+      'p',
+      [
+        r.length_mm != null ? Number(r.length_mm).toFixed(1) + ' mm' : '',
+        r.blocked,
+        ...(r.review || []),
+        ...(r.motion_flags || []),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    );
+    const path = r.trace_mm || r.waypoints_mm;
+    if (!path?.length) continue;
+    const pads = (plan.mounts || []).filter((m) => m.cable === r.name),
+      ids = [
+        plan.additions?.[r.name],
+        r.from_part,
+        r.to_part,
+        ...pads.map((m) => plan.additions?.[m.name]),
+      ].filter(Boolean);
+    const inspectWire = async (index = 0) => {
+      await show('Model');
+      presented = true;
+      $('options').replaceChildren();
+      const bar = $('stages');
+      bar.replaceChildren();
+      const input = el(bar, 'input');
+      input.type = 'range';
+      input.min = 0;
+      input.max = path.length - 1;
+      input.value = index;
+      let isolated = false;
+      const point = () => {
+        gpu.highlight(ids, isolated ? ids : null);
+        gpu.trace(path, +input.value);
+        $('legend').textContent =
+          r.net +
+          ' · point ' +
+          (+input.value + 1) +
+          ' of ' +
+          path.length +
+          ' · ' +
+          pads.length +
+          ' tie points\n' +
+          path[input.value].map((n) => n.toFixed(1)).join(', ') +
+          ' mm';
+      };
+      input.oninput = point;
+      const isolate = btn(bar, 'Isolate', () => {
+        isolated = !isolated;
+        isolate.textContent = isolated ? 'Show context' : 'Isolate';
+        point();
+      });
+      if (r.trace_mm && /^wire_\d{3}$/.test(r.name))
+        btn(bar, 'Try reroute here', async () => {
+          await open('repairWire', { run: doc.run, wire: r.name, point: +input.value });
+          await show('Electrical');
+        });
+      btn(bar, 'Done', () => show('Electrical'));
+      point();
+    };
+    btn(box, 'Trace in 3D', () => inspectWire());
+    for (const pad of pads) {
+      const at = pad.center_mm;
+      if (at)
+        btn(box, pad.name + ' · ' + pad.host, () =>
+          inspectWire(
+            path.reduce(
+              (i, v, j) =>
+                Math.hypot(...v.map((x, k) => x - at[k])) <
+                Math.hypot(...path[i].map((x, k) => x - at[k]))
+                  ? j
+                  : i,
+              0,
+            ),
+          ),
+        );
+    }
+  }
+}
+function draftChat(text) {
+  const input = $('prompt');
+  input.value = (input.value.trim() ? input.value + '\n' : '') + text;
+  input.rows = 6;
+  input.focus();
+}
+function parallelReview(suggestions = []) {
+  const p = modal('Work in parallel');
+  el(
+    p,
+    'p',
+    'Each subsystem gets a separate chat. Outpace checks the proposals together and asks each chat to revise. This runs multiple AI requests after you send the draft.',
+  );
+  const jobs = el(p, 'div'),
+    rows = [];
+  const addJob = (name = '', purpose = '') => {
+    const r = row(jobs),
+      a = field(r, 'Subsystem', name),
+      b = field(r, 'Goal', purpose);
+    rows.push([a, b]);
+    btn(r, 'Remove', () => r.remove(), 'mini');
+  };
+  for (const item of suggestions.slice(0, 4))
+    addJob(item.name || item.title, item.purpose || item.goal);
+  while (rows.length < 2) addJob();
+  btn(p, 'Add subsystem', () => addJob());
+  const goal = field(row(p), 'Together', ''),
+    constraints = el(p, 'textarea');
+  constraints.placeholder =
+    'Optional shared limits, one per line. Example\nLimit: mass | kg | 12 | sum\nTiming: 100\nHold out: run_3';
+  btn(
+    p,
+    'Insert editable request',
+    () => {
+      const jobs = rows
+        .filter(([a]) => a.isConnected)
+        .map(([a, b]) => [a.value.trim(), b.value.trim()]);
+      if (
+        jobs.length < 2 ||
+        jobs.length > 4 ||
+        jobs.some(([a, b]) => !a || a.includes(':') || !b) ||
+        !goal.value.trim()
+      )
+        throw Error('Add two to four named goals and a shared goal.');
+      if ($('prompt').value.trim()) throw Error('Finish the current draft first.');
+      $('modal').close();
+      draftChat(
+        [
+          '/parallel',
+          ...jobs.map(([a, b]) => a + ': ' + b),
+          'Together: ' + goal.value.trim(),
+          constraints.value.trim(),
+        ]
+          .join('\n')
+          .trim(),
+      );
+    },
+    'accent',
+  );
+}
+async function subsystemPanel() {
+  const panel = modal('Subsystems and copies');
+  const run = doc.run,
+    link = doc.designLink;
+  if (link) {
+    btn(row(panel), 'Back to ' + (link.parentTitle || 'parent design'), () =>
+      open('open', { project: link.project, branch: link.branch }),
+    );
+    if (link.kind === 'subsystem' || link.submittedRuns) {
+      const aim = field(row(panel), 'Review goal', link.reviewGoals?.goal || link.purpose || '');
+      const submitted = link.submittedRuns?.includes(run);
+      btn(row(panel), submitted ? 'Withdraw submission' : 'Submit this version for review', () =>
+        open('subsystem', { run, operation: submitted ? 'withdraw' : 'submit', goal: aim.value }),
+      );
+    }
+  }
+  el(panel, 'h3', 'Start a separate design chat');
+  el(
+    panel,
+    'p',
+    'Copy this CAD version without changing the original. A subsystem can be submitted for assembly review.',
+  );
+  const title = field(row(panel), 'Name', ''),
+    goal = field(row(panel), 'Goal', '');
+  const actions = row(panel);
+  for (const [operation, label] of [
+    ['subsystem', 'Create subsystem'],
+    ['prototype', 'Copy as prototype'],
+  ]) {
+    btn(actions, label, async () => {
+      if (!title.value.trim() || !goal.value.trim()) throw Error('Enter a name and goal.');
+      await open('subsystem', { run, operation, title: title.value, goal: goal.value });
+      draftChat(goal.value);
+    });
+  }
+  const data = await rpc('subsystem', { run, operation: 'list' });
+  if (!data.choices.length) return;
+  el(panel, 'h3', 'Submitted versions');
+  const selections = [];
+  for (const item of data.choices) {
+    const line = row(panel),
+      box = el(line, 'input');
+    box.type = 'checkbox';
+    el(line, 'b', item.title);
+    el(line, 'span', item.goal || item.pin.run.slice(0, 8));
+    selections.push([box, item.pin]);
+  }
+  btn(
+    panel,
+    'Check together and open candidate',
+    () =>
+      open('subsystem', {
+        run,
+        operation: 'combine',
+        selections: selections.filter(([box]) => box.checked).map(([, pin]) => pin),
+      }),
+    'accent',
+  );
+}
+async function teamPanel() {
+  const p = modal('Check subsystems together');
+  const data = await rpc('teamVersions'),
+    selected = [];
+  if (!data.drafts.length)
+    el(
+      p,
+      'p',
+      'No subsystem versions at this revision. Create a subsystem draft from this assembly first.',
+    );
+  for (const item of data.drafts) {
+    const r = row(p),
+      choice = el(r, 'input');
+    choice.type = 'checkbox';
+    selected.push([item.draft, choice]);
+    el(r, 'b', item.title);
+    el(r, 'small', item.state);
+    const operation = item.state === 'submitted' ? 'withdraw' : 'submit';
+    btn(r, operation === 'submit' ? 'Submit to team' : 'Withdraw', async () => {
+      if (
+        !confirm(
+          operation === 'submit'
+            ? 'Share this version with the project team?'
+            : 'Withdraw this submission?',
+        )
+      )
+        return;
+      await rpc('teamVersions', { operation, draft: item.draft });
+      await teamPanel();
+    });
+    details(p, 'Goals', item.goals);
+  }
+  if (selected.length)
+    btn(
+      p,
+      'Check selected versions',
+      async () => {
+        const drafts = selected.filter(([_, box]) => box.checked).map(([id]) => id);
+        if (!drafts.length) throw Error('Choose at least one version.');
+        const out = await rpc('teamVersions', { operation: 'combine', drafts });
+        details(p, out.summary || 'Combined fit and motion checks', out).open = true;
+      },
+      'accent',
+    );
+}
+async function printerPanel() {
+  const p = modal('Printer apps and team workshop');
+  for (const [vendor, title] of [
+    ['bambu', 'Bambu Studio'],
+    ['preform', 'Formlabs PreForm'],
+  ]) {
+    const section = el(p, 'div', null, 'receipt');
+    el(section, 'h3', title);
+    const info = el(section, 'p'),
+      controls = row(section);
+    const update = async (action) => {
+      const res = await rpc('printerSetup', {
+        device: { vendor, action, confirm: ['connect', 'forget'].includes(action) },
+      });
+      info.textContent = [
+        res.saved ? 'Connected on this PC' : 'Setup optional',
+        res.label,
+        res.connection,
+        res.detail,
+        res.sample,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      controls.replaceChildren();
+      btn(controls, 'Check setup', () => update('check'));
+      btn(controls, res.saved ? 'Forget setup' : 'Connect with sample', () => {
+        if (
+          confirm(
+            res.saved
+              ? 'Remove saved printer setup on this PC?'
+              : 'Check a local sample and save these settings? Nothing will print.',
+          )
+        )
+          return update(res.saved ? 'forget' : 'connect');
+      });
+      btn(controls, 'Get ' + title, () => rpc('clientHelp', { provider: vendor }));
+      if (doc.run)
+        btn(controls, 'Prepare in chat', () => {
+          $('modal').close();
+          draftChat('Prepare the current model for printing with ' + title + '.');
+        });
+    };
+    await update('status');
+  }
+  el(p, 'h3', 'Import workshop');
+  const src = el(p, 'textarea');
+  src.placeholder = 'GitHub repository URL or workshop JSON';
+  const result = el(p, 'div');
+  btn(p, 'Preview machines', async () => {
+    result.replaceChildren();
+    const value = src.value.trim();
+    const profile = await rpc(
+      'profilePreview',
+      value.startsWith('{') ? { data: value } : { url: value },
+    );
+    el(result, 'p', [profile.source, profile.revision].filter(Boolean).join(' · '));
+    table(result, profile.machines);
+    btn(
+      result,
+      'Add these machines',
+      async () => {
+        const existing = await rpc('equipment');
+        const all = new Map(existing.machines.map((m) => [m.id, m]));
+        for (const m of profile.machines) all.set(m.id, { width: 220, depth: 220, ...m });
+        await rpc('equipment', {
+          list: { machines: [...all.values()], selected: existing.selected },
+        });
+        $('modal').close();
+        status('Workshop saved on this PC.');
+      },
+      'accent',
+    );
+  });
+}
+async function formReview(item) {
+  const params = { folder: item.folder, run: item.run };
+  const r = await rpc('formReview', params);
+  const p = modal('Review Formlabs build');
+  el(p, 'h3', r.label + ' · ' + r.serial);
+  el(p, 'p', r.summary);
+  const img = el(p, 'img');
+  img.style.maxWidth = '100%';
+  img.src = 'data:image/png;base64,' + r.picture;
+  if (!r.allowed)
+    return el(
+      p,
+      'p',
+      r.already_requested
+        ? 'Already requested. Check PreForm.'
+        : 'Resolve the flagged issues before queuing.',
+    );
+  const approve = btn(p, 'Request queue approval…', async () => {
+    approve.disabled = true;
+    const result = await rpc('formReview', { ...params, queue: true, serial: r.serial });
+    if (result) details(p, 'Queue result', result).open = true;
+    else approve.disabled = false;
+  });
+}
 function model() {
+  stageBar();
   const p = $('options');
   p.replaceChildren();
   $('camera').querySelector('input').value = 0;
@@ -1429,6 +2156,33 @@ function model() {
     btn(p, 'Edit assembly', () => open('assembly', { run: doc.run }), 'accent');
   else btn(p, doc.revision ? 'Edit design' : 'Create solid', () => show('Edit'), 'accent');
   if (doc.run && !doc.board) btn(p, 'Assembly guide', () => show('Make'));
+  if (doc.view?.glb || doc.assembly)
+    btn(p, 'Focus part…', () => {
+      const panel = modal('Focus a part'),
+        search = field(panel, 'Find', ''),
+        items = el(panel, 'div');
+      const refresh = () => {
+        items.replaceChildren();
+        const names = gpu
+          .ids()
+          .filter((k) => String(k).toLowerCase().includes(search.value.toLowerCase()));
+        for (const k of names.slice(0, 100))
+          btn(items, k, () => {
+            $('modal').close();
+            focusParts([k]);
+          });
+        if (names.length > 100) el(items, 'p', 'Showing the first 100 matches. Refine the search.');
+      };
+      search.oninput = refresh;
+      refresh();
+      search.focus();
+    });
+  if (doc.view?.files?.includes('model.stl'))
+    btn(p, 'Print / Export', () => {
+      const panel = modal('Mesh files and placements');
+      filesFor(panel, /^(model\.(3mf|stl)|source\.json)$/i);
+      btn(panel, 'Printer setup', printerPanel);
+    });
   if (doc.view) btn(p, 'Export…', () => show('Files'));
 }
 async function placement() {
@@ -2195,7 +2949,14 @@ async function inspect(name, run = doc.run) {
   const result = await rpc('inspect', { run, name });
   if (name.toLowerCase().endsWith('.glb')) return showGeometry(result.base64, name);
   const p = modal(name);
-  if (result.text != null) {
+  if (name.toLowerCase().endsWith('.pdf')) {
+    const blob = new Blob([Uint8Array.from(atob(result.base64), (c) => c.charCodeAt(0))], {
+      type: 'application/pdf',
+    });
+    const url = URL.createObjectURL(blob);
+    el(p, 'iframe', null, 'pdf').src = url;
+    $('modal').addEventListener('close', () => URL.revokeObjectURL(url), { once: true });
+  } else if (result.text != null) {
     if (result.truncated) el(p, 'p', 'Showing the first 256 KiB.');
     el(p, 'pre', result.text);
   } else {
@@ -2235,7 +2996,7 @@ function filesFor(p, regex, view = doc.view) {
     if (!regex.test(name)) continue;
     const r = row(p);
     btn(r, 'Save ' + name + '…', () => rpc('export', { run: view.run, name }));
-    if (/\.(svg|png|jpg|glb|json|csv|txt|dxf)$/i.test(name))
+    if (/\.(pdf|svg|png|jpg|glb|json|csv|txt|dxf)$/i.test(name))
       btn(r, 'View', () => inspect(name, view.run));
   }
 }
@@ -2429,6 +3190,7 @@ async function drawingPanel(p, v) {
   }
 }
 function electricalPanel(p, v) {
+  if (v.conductors) conductors(p, v.conductors);
   const messages = doc.messages.filter((m) => m.topic === 'electrical');
   for (const m of messages) {
     el(p, 'p', m.text);
@@ -2711,8 +3473,15 @@ async function show(name, data) {
   p.scrollTop = 0;
   playback();
   if (name === 'Model') return model();
+  if (name === 'History' || name === 'Tools') {
+    const line = row(p);
+    btn(line, 'Work in parallel…', () => parallelReview());
+    if (!doc.board && doc.run) btn(line, 'Subsystems and copies…', subsystemPanel);
+    if (doc.revision && !doc.board && (doc.branch || 'main') === 'main')
+      btn(line, 'Check subsystems together…', teamPanel);
+  }
   if (name === 'Edit') return edit(p, v);
-  if (name === 'Tools') return toolbox(p, data);
+  if (name === 'Tools') return toolbox(el(p, 'div'), data);
   if (name === 'Simulate') return study(p, data);
   if (name !== 'Make' || doc.board || !doc.run) el(p, 'h2', name);
   if (name === 'Drawings') return drawingPanel(p, v);
@@ -2720,6 +3489,13 @@ async function show(name, data) {
   if (name === 'Electrical') return electricalPanel(p, v);
   if (name === 'Options') return projectTools().options(p);
   if (name === 'Purchasing') return projectTools().purchasing(p, data);
+  if (['Make', 'Plate', 'Manufacturing', 'Files'].includes(name)) {
+    const links = row(p);
+    btn(links, 'Printer apps & workshop', printerPanel);
+    for (const item of doc.fabrication || [])
+      if (item.run === doc.run && item.process === 'preform')
+        btn(links, 'Review ' + item.label, () => formReview(item));
+  }
   if (name === 'Manufacturing') return projectTools().manufacturing(p, data);
   if (name === 'Plate') return platePanel(p, data);
   if (name === 'Make') return makePanel(p);
@@ -2815,7 +3591,7 @@ async function show(name, data) {
         el(tr, 'td', key.replaceAll('_', ' '));
         btn(el(tr, 'td'), 'Locate', async () => {
           await show('Model');
-          gpu.highlight([key]);
+          focusParts([key]);
         });
       }
       const raw = el(info, 'details');
@@ -2833,7 +3609,7 @@ async function show(name, data) {
     for (const file of v.files || []) {
       const r = row(p);
       btn(r, file + ' · Save as…', () => rpc('export', { run: doc.run, name: file }), 'card');
-      if (/\.(png|jpe?g|svg|glb|csv|json|md|log|txt|gcode|dxf)$/i.test(file))
+      if (/\.(pdf|png|jpe?g|svg|glb|csv|json|md|log|txt|gcode|dxf)$/i.test(file))
         btn(r, 'View', () => inspect(file));
     }
     if (!v.files?.length) btn(p, 'Browse export tools', () => show('Tools', 'export'));
@@ -2935,6 +3711,7 @@ function bind() {
     save: () => rpc('save'),
     folder: () => rpc('showFolder'),
     send,
+    feedback: feedbackPanel,
     draw: sketch,
     attach: () => open('attach'),
     stop: cancel,
@@ -3163,6 +3940,90 @@ async function checkConcurrentProjects(checks) {
   $('provider').value = 'codex';
 }
 
+async function checkParity(checks) {
+  const first = gpu.ids()[0];
+  if (!first || !focusParts([first]) || !gpu.pixels())
+    throw Error('Failed to focus a real occurrence.');
+  gpu.focus([first], true);
+  gpu.highlight([]);
+  gpu.fit();
+  stageBar();
+  checks.partFocus = true;
+  const parent = doc.project,
+    run = doc.run;
+  await subsystemPanel();
+  if (!$('content').textContent.includes('Create subsystem')) throw Error('Subsystem form missing');
+  $('modal').close();
+  await open('subsystem', {
+    operation: 'subsystem',
+    run,
+    title: 'Test subsystem',
+    goal: 'Check mounting clearance',
+  });
+  if (doc.project === parent || run === doc.run) throw Error('Subsystem reused parent');
+  await open('subsystem', { operation: 'submit', run: doc.run, goal: 'Check mounting clearance' });
+  await open('open', { project: parent });
+  const submissions = await rpc('subsystem', { operation: 'list', run });
+  if (doc.run !== run || submissions.choices.length !== 1) throw Error('Missing subsystem');
+  checks.subsystem = true;
+  await open('preview', { source: starter });
+  await compareStages(run);
+  if (!$('stages').textContent.includes('Before')) throw Error('Comparison unavailable');
+  await show('Model');
+  checks.stageHistory = true;
+  const sample = {
+    loads: [first],
+    floor: gpu.ids()[1],
+    retained: 1,
+    frames: [
+      [0, 0, 0, 0, 10],
+      [1, 20, 2, 10, 10],
+    ],
+    first_exit_s: {},
+  };
+  if (
+    !validReplay(sample) ||
+    validReplay({
+      ...sample,
+      frames: [
+        [0, 0],
+        [0, 0],
+      ],
+    })
+  )
+    throw Error('Invalid motion samples.');
+  gpu.replay(sample, 0.5);
+  gpu.trace(
+    [
+      [0, 0, 10],
+      [2, 10, 10],
+    ],
+    1,
+  );
+  await gpu.load(doc);
+  checks.replayAndWire = true;
+  await printerPanel();
+  checks.printers =
+    $('content').textContent.includes('Formlabs') &&
+    $('content').textContent.includes('Bambu Studio');
+  $('modal').close();
+  const spec = await rpc('profilePreview', {
+    data: JSON.stringify({
+      version: 1,
+      machines: [{ name: 'Classroom printer', process: 'print', width: 240, depth: 220 }],
+    }),
+  });
+  if (!checks.printers || spec.machines[0].width !== 240)
+    throw Error('Printer setup or workshop unavailable.');
+  checks.workshop = true;
+  parallelReview([
+    { name: 'Frame', purpose: 'Strength' },
+    { name: 'Lift', purpose: 'Travel' },
+  ]);
+  checks.parallel = $('content').querySelectorAll('input').length >= 5;
+  $('modal').close();
+  if (!checks.parallel) throw Error('Missing parallel review.');
+}
 async function smoke() {
   const checks = {};
   try {
@@ -3194,8 +4055,16 @@ async function smoke() {
       return;
     }
     checks.blocks = gpu.count();
+    await checkParity(checks);
     if (checks.blocks !== 2) throw Error('Missing blocks');
     await open('apply', { id: doc.run });
+    if (stageList().length >= 2) {
+      const other = stageList().find((item) => item.id !== doc.run);
+      await compareStages(other.id);
+      if (!$('stages').textContent.includes('Before')) throw Error('Comparison unavailable.');
+      await show('Model');
+      checks.stageHistory = true;
+    }
     await rpc('save');
     checks.saved = true;
     await rpc('export', { run: doc.run, name: 'assembly.step' });

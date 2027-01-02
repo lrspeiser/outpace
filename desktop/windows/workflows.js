@@ -184,8 +184,15 @@ export function workflows({
       if (item.run !== id) continue;
       const d = section(p, item.label, true);
       el(d, 'p', item.warning);
-      for (const f of item.files)
-        btn(row(d), f.filename + ' · Save as…', async () => {
+      for (const f of item.files) {
+        const actions = row(d);
+        if (/\.(form|stl|3mf)$/i.test(f.filename)) {
+          const vendor = /\.form$/i.test(f.filename) ? 'PreForm' : 'Bambu Studio';
+          btn(actions, 'Open in ' + vendor, () =>
+            rpc('printerOpen', { run: id, folder: item.folder, name: f.filename }),
+          );
+        }
+        btn(actions, f.filename + ' · Save as…', async () => {
           const result = await rpc('savePrepared', {
             run: id,
             folder: item.folder,
@@ -193,6 +200,7 @@ export function workflows({
           });
           if (result) status('Saved ' + result.saved);
         });
+      }
     }
   }
   async function prepare(data, args) {

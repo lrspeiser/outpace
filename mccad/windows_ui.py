@@ -276,6 +276,7 @@ def project_picture(key, picture):
 def catalog():
     from .example_gallery import load_index
     from .project_history import ProjectList, projects
+    from .windows_review import recent_projects
 
     names = {}
     for path in conversation_folder().glob("*/*.json"):
@@ -285,6 +286,7 @@ def catalog():
                 recover_legacy(row)
                 names[row["project"], path.stem] = {
                     "branch": path.stem,
+                    "parent": row.get("designLink"),
                     "savedRequest": bool(row.get("codexDrafts")),
                     "threads": project_threads(row),
                     "board": bool(row.get("board")),
@@ -315,7 +317,7 @@ def catalog():
     examples, _ = load_index(False)
     return {
         "trash": removed,
-        "projects": sorted(names.values(), key=lambda p: -p.get("updated", 0)),
+        "projects": recent_projects(names),
         "examples": [
             {"id": item.id, "title": item.title, "description": item.description}
             for item in examples.projects
@@ -391,6 +393,7 @@ def review(run):
         ("drawing-report.json", "drawing"),
         ("wiring.json", "wiring"),
         ("trial-wiring.json", "wiring"),
+        ("wire-review.json", "conductors"),
     ):
         if file in files and (root / file).stat().st_size < 8_000_000:
             result[key] = json.loads(payload(run, file))
@@ -451,6 +454,9 @@ def snapshot(doc):
         "version": wf["version"],
         "references": wf.get("sources", []),
     }
+    from .windows_review import stages
+
+    state["stages"] = [] if doc.get("board") else stages(doc)
     if doc.get("board"):
         state["assembly"] = board_view(p, {"op": "resume"})
     elif doc.get("run"):
@@ -542,6 +548,7 @@ def conversation(doc, req, notify, draft=None):
         message(doc, req["text"], "user", req["context"]["discussion_topic"])
         remember(doc)
     text = ""
+    current_cad = None
     errors = []
     tool_errors = []
     making_guide = req.get("context", {}).get("goal_task") == "make"
@@ -557,7 +564,10 @@ def conversation(doc, req, notify, draft=None):
         ) as child,
     ):
         child.stdin.write(json.dumps(req).encode() + b"\n")
-        child.stdin.close()
+        child.stdin.flush()
+        if not req.get("live_input"):
+            child.stdin.close()
+        pending_feedback = {}
         for line in child.stdout:
             e = json.loads(line)
             kind = e["event"]
@@ -578,6 +588,17 @@ def conversation(doc, req, notify, draft=None):
                 and codex_login_needed(e.get("text", ""))
             ):
                 recovering = True
+            if kind in ("steer_ready", "steer_reply", "steer_closed") and req.get("live_input"):
+                if kind == "steer_ready":
+                    from .windows_review import relay
+
+                    relay(child.stdin, pending_feedback)
+                if kind == "steer_reply":
+                    feedback = pending_feedback.pop(e.get("id"), None)
+                    if e.get("accepted") and feedback:
+                        message(doc, feedback, "user", topic)
+                        remember(doc)
+                notify(e)
             if kind == "delta":
                 text += e["text"]
             if kind in {
@@ -603,14 +624,37 @@ def conversation(doc, req, notify, draft=None):
                 option = e["option"]
                 doc["options"].append({**option, "turn": req["turn"]})
                 set_run(doc, option["id"])
+                current_cad = option["id"]
+                message(doc, option["label"], topic=topic, cadRun=current_cad)
             elif kind == "iteration":
                 step = e["checkpoint"]
                 set_run(doc, step["id"])
-                message(doc, step.get("label", "Design checkpoint"), topic=topic, cadRun=step["id"])
+                message(
+                    doc,
+                    step.get("label", "Design checkpoint"),
+                    topic=topic,
+                    cadRun=step["id"],
+                    iteration=step,
+                )
             elif kind == "published":
                 set_run(doc, e["run"])
             elif kind == "accepted":
                 doc["options"] = []
+            elif kind == "turn_replay":
+                replay = e["replay"]
+                message(
+                    doc,
+                    f"{replay['retained']} of {len(replay['loads'])} stayed on the platform.",
+                    topic=topic,
+                    turnReplay=replay,
+                    cadRun=replay["run"],
+                )
+                remember(doc)
+            elif kind == "manufacturing_files" and e.get("receipt"):
+                receipt = e["receipt"]
+                doc.setdefault("fabrication", []).append(receipt)
+                message(doc, receipt["label"], topic=topic, fabricationRun=receipt["run"])
+                remember(doc)
             elif kind == "make_guide_ready":
                 guide_saved = True
                 message(
@@ -621,6 +665,10 @@ def conversation(doc, req, notify, draft=None):
                 )
             elif kind == "work_result":
                 w = e["result"]
+                if w.get("wiringRun"):
+                    wire = token(w["wiringRun"])
+                    if wire not in doc["runs"]:
+                        doc["runs"].append(wire)
                 dest = w.get("topic")
                 message(
                     doc,
@@ -630,7 +678,17 @@ def conversation(doc, req, notify, draft=None):
                     workTurn=req["turn"],
                     postedFrom=topic,
                 )
-            elif kind == "thread_post":
+            elif kind in ("thread_post", "team_post"):
+                if e.get("thread_title") and not any(
+                    c["id"] == e["topic"] for c in doc.get("customChats", [])
+                ):
+                    doc.setdefault("customChats", []).append(
+                        {
+                            "id": e["topic"],
+                            "name": e["thread_title"],
+                            "purpose": e.get("purpose", ""),
+                        }
+                    )
                 message(
                     doc,
                     e["text"],
@@ -641,6 +699,9 @@ def conversation(doc, req, notify, draft=None):
                     evidence=e.get("evidence_run"),
                 )
             elif kind in {
+                "subsystem_suggestions",
+                "goal_proposal",
+                "geometry_review",
                 "engineering",
                 "manufacturing_files",
                 "make_plan",
@@ -671,12 +732,13 @@ def conversation(doc, req, notify, draft=None):
                                 {
                                     "event": "checkpoint",
                                     "text": label,
+                                    "run": run,
                                     "view": {"glb": base64.b64encode(data).decode()},
                                 }
                             )
                 except (OSError, ValueError, KeyError):
                     pass
-            elif kind in ("work_result", "thread_post", "accepted"):
+            elif kind in ("work_result", "thread_post", "team_post", "accepted"):
                 remember(doc)
         if child.wait():
             log.seek(0)
@@ -708,7 +770,12 @@ def conversation(doc, req, notify, draft=None):
     if making_guide and not guide_saved and not errors:
         errors.append("The AI did not save a guide. Retry to generate the steps.")
     if text or errors:
-        message(doc, "\n".join([text, *errors]).strip(), topic=topic)
+        message(
+            doc,
+            "\n".join([text, *errors]).strip(),
+            topic=topic,
+            **({"cadRun": current_cad} if current_cad else {}),
+        )
     remember(doc)
     return errors
 
@@ -734,6 +801,10 @@ def handle(args, notify=chunk):
     if op in ("trash", "undelete"):
         workbench.trash(args)
         return {}
+    if op in ("printerSetup", "profilePreview"):
+        from .windows_review import device
+
+        return device(args)
     if op == "equipment":
         from .workshop import Equipment, workshop_read, workshop_save
 
@@ -872,8 +943,31 @@ def handle(args, notify=chunk):
         active = doc.get("viewedRun") or doc.get("run")
         if not active and doc["options"]:
             active = doc["options"][0]["id"]
-        if active:
-            set_run(doc, active)
+        from .windows_review import restore
+
+        restore(doc, active)
+    if op == "printerOpen":
+        from .windows_review import open_printer
+
+        return open_printer(doc, args)
+    if op == "formReview":
+        from .windows_review import print_review
+
+        return print_review(doc, args)
+    if op == "subsystem":
+        from .windows_review import subsystem
+
+        return subsystem(doc, args)
+    if op == "teamVersions":
+        from .windows_review import team
+
+        return team(doc, args, base)
+    if op == "repairWire":
+        from .windows_review import repair
+
+        repair(doc, args)
+        remember(doc)
+        return snapshot(doc)
     if op == "branches":
         from .revision_graph import BranchList, branches
 
@@ -894,7 +988,7 @@ def handle(args, notify=chunk):
             remember(doc)
         if base:
             doc["revision"] = base
-        if legacy or doc.get("run"):
+        if legacy or doc.get("run") or doc.get("viewedRun"):
             # Opening an existing failed turn is read-only until the user edits or retries.
             return snapshot(doc)
         if not doc.get("run") and base:
@@ -1082,6 +1176,14 @@ def handle(args, notify=chunk):
                 "history": prior,
                 "quality": args.get("quality"),
                 "agent_mode": guide or args.get("agent", False),
+                "live_input": bool(
+                    sys.argv[1:] == ["--turn"]
+                    and provider == "codex"
+                    and args.get("agent")
+                    and not guide
+                    and not args.get("strokes")
+                    and not ctx.get("goal_task")
+                ),
                 "agent_link": doc.get("windowsAgentLinks", {}).get(provider + "/" + topic)
                 if not guide and args.get("agent")
                 else None,
@@ -1429,7 +1531,7 @@ def handle(args, notify=chunk):
         data = payload(run, name)
         if len(data) > 32 * 1024**2:
             raise ValueError("Save this large file to inspect it locally.")
-        if suffix in (".png", ".jpg", ".jpeg", ".svg", ".glb"):
+        if suffix in (".png", ".jpg", ".jpeg", ".svg", ".glb", ".pdf"):
             return {"base64": base64.b64encode(data).decode()}
         if suffix in (".csv", ".txt", ".json", ".md", ".log", ".gcode", ".dxf"):
             return {
@@ -1646,7 +1748,9 @@ class DesktopSession:
             try:
                 if action == "removeKey":
                     openai_key.remove()
-                    return {"status": "API key removed from this PC. Choose an account to continue."}
+                    return {
+                        "status": "API key removed from this PC. Choose an account to continue."
+                    }
                 openai_key.activate(args.pop("key", None), args.get("model"))
             except openai_key.KeyProblem as error:
                 return {"issue": "key" if openai_key.active() else "invalid", "status": str(error)}
@@ -1672,6 +1776,8 @@ class DesktopSession:
         if action == "librarySettings" and "enabled" in args:
             self.next_sync = 0
         result = handle(args, notify)
+        if isinstance(result, dict) and result.get("project") and action not in ("open", "view"):
+            self.next_sync = min(self.next_sync, time.monotonic() + 1)
         if (
             action == "chat"
             and result.get("sendError")
@@ -1706,6 +1812,8 @@ def main():
             print(json.dumps({"error": str(error), "locked": True}), flush=True)
         except Exception as error:  # noqa: BLE001 - isolate errors at the RPC boundary
             print(json.dumps({"error": str(error)[:1300] or type(error).__name__}), flush=True)
+        if sys.argv[1:] == ["--turn"]:
+            break
 
 
 if __name__ == "__main__":

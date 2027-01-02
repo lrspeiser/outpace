@@ -294,7 +294,7 @@ class Outpace : Form
             proc.BeginErrorReadLine();
             byte[] input = Utf8.GetBytes(Json.Serialize(new { provider = verifiedProvider, request = req }) + "\n");
             await proc.StandardInput.BaseStream.WriteAsync(input, 0, input.Length);
-            proc.StandardInput.Close();
+            await proc.StandardInput.BaseStream.FlushAsync();
             for (;;)
             {
                 string line = await proc.StandardOutput.ReadLineAsync();
@@ -338,6 +338,27 @@ class Outpace : Form
         {
             var req = Json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson);
             string op = (string)req["action"];
+            req.Remove("_approved");
+            if (op == "steer")
+            {
+                Process target;
+                if (connected && verifiedProvider == "codex" && turns.TryGetValue((string)req["turn"], out target))
+                {
+                    var body = new { id = (string)req["id"], text = (string)req["text"] };
+                    byte[] bytes = Utf8.GetBytes(Json.Serialize(body) + "\n");
+                    if (bytes.Length <= 32768)
+                    {
+                        try
+                        {
+                            await target.StandardInput.BaseStream.WriteAsync(bytes, 0, bytes.Length);
+                            await target.StandardInput.BaseStream.FlushAsync();
+                        }
+                        catch (IOException) { } // The turn completed before accepting feedback.
+                        catch (ObjectDisposedException) { }
+                    }
+                }
+                return;
+            }
             if (op == "stopTurn")
             {
                 StopTurn((string)req["turn"]);
@@ -396,9 +417,41 @@ class Outpace : Form
                 Send(new { locked = true, error = "Check your connection before continuing." });
                 return;
             }
+            if (op == "printerOpen")
+            {
+                string file = (string)req["name"];
+                if (check != null || String.IsNullOrWhiteSpace(file) || file.Length > 180 ||
+                    file.Any(Char.IsControl) || MessageBox.Show(this,
+                    "Open " + file + " in " +
+                    (file.EndsWith(".form", StringComparison.OrdinalIgnoreCase) ? "PreForm" : "Bambu Studio") +
+                    " for inspection? No job will be sent to a printer.",
+                    "Review prepared file", MessageBoxButtons.OKCancel) != DialogResult.OK)
+                {
+                    Send(new { cancelled = true });
+                    return;
+                }
+                req["_approved"] = true;
+            }
+            if (op == "formReview" && req.ContainsKey("queue") && true.Equals(req["queue"]))
+            {
+                string device = (string)req["serial"];
+                if (check != null || String.IsNullOrWhiteSpace(device) || device.Length > 100 ||
+                    device.Any(Char.IsControl) || MessageBox.Show(this,
+                    "Queue this reviewed FORM file on " + device +
+                    "? Check the build platform, resin and printer before starting. This approval is valid once.",
+                    "Confirm Formlabs queue", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                    MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                {
+                    Send(new { cancelled = true });
+                    return;
+                }
+                req["_approved"] = true;
+            }
             if (op == "clientHelp")
             {
                 var pages = new Dictionary<string,string> {
+                    { "bambu", "https://bambulab.com/en/download/studio" },
+                    { "preform", "https://formlabs.com/software/preform/" },
                     { "apiKey", "https://platform.openai.com/api-keys" },
                     { "apiPrices", "https://developers.openai.com/api/docs/pricing" },
                     { "apiLimits", "https://platform.openai.com/settings/organization/limits" },

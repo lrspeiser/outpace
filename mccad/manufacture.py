@@ -410,7 +410,10 @@ def register(server, context, path):
             raise ValueError("CAD changed. Read manufacturing_parts again before using Make.")
         return request
 
+    from .payload_turn import register as register_turn
+
     register_materials(server, current)
+    register_turn(server, current)
 
     @server.tool()
     def manufacturing_parts() -> dict[str, object]:

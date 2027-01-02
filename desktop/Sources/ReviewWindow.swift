@@ -271,6 +271,10 @@ struct ReviewWindow: View {
     @State private var reviewingHistory = false
     @State private var pausedAtStage: String?
     @State private var keepTopicDuringTurn: String?
+    @State private var changeReview:CADChange?
+    @State private var turnReview:TurnReplay?
+    @State private var turnItem:ReviewItem?
+    @State private var replayID=UUID()
     @State private var assemblyStep: GuideStepView?
     private var showsAssemblyBook: Bool {
         workspace.panel == .assembly && workspace.guideOpen && !workspace.details && !workspace.drawingMode
@@ -504,7 +508,19 @@ struct ReviewWindow: View {
             comparing = false
             showSituation = false
             reviewingHistory = false
+            let prior=view.replacingRun.flatMap { id in chatVersions.first{$0.id==id} } ?? state.active
             state.openRun(view.id, iteration: view.iteration,followChanges:chat.topic==chat.turnTopic)
+            if let prior,let item=state.active,item.id==view.id,let scene=state.model,
+               chat.turnTopic==chat.topic, !workspace.visibleIllustration,workspace.visibleResult==nil,
+               (workspace.panel == nil || workspace.panel == .design), !state.manualCamera,
+               let diff=CADChange(prior,item,model:scene) {
+                workspace.enlargedVisual=nil
+                workspace.result=nil
+                turnReview=nil
+                turnItem=nil
+                changeReview=diff
+                workspace.canvasPage = .detail
+            }
             if state.subject != nil, chat.turnTopic==chat.topic, workspace.panel == .parts,
                !parts.showBed, !workspace.details, workspace.canvasPage == .topic,
                keepTopicDuringTurn == nil || keepTopicDuringTurn != chat.history.turn {
@@ -680,6 +696,19 @@ struct ReviewWindow: View {
             chat.syncDecision(decision)
         }
         .onChange(of: chat.presentation?.id) { _, _ in followChatPreview() }
+        .onReceive(chat.replayRequests) { pair in
+            let (replay,explicit)=pair
+            guard chatWorkspace,workspace.page == .design, !workspace.drawingMode,
+                  !workspace.inspectingSTEP,state.comparison == nil,
+                  let item=chatVersions.first(where:{$0.id==replay.run}),
+                  explicit || (state.followAgent && !reviewingHistory && state.active?.id==item.id &&
+                    !workspace.visibleIllustration && workspace.visibleResult==nil) else {return}
+            workspace.enlargedVisual=nil; workspace.result=nil
+            turnItem=item
+            turnReview=replay
+            replayID=UUID()
+            workspace.canvasPage = .detail
+        }
         .onReceive(chat.subjectRequests) { request in
             guard chatWorkspace,workspace.page == .design, chat.turnTopic==chat.topic,
                   pausedAtStage==nil,!reviewingHistory,!workspace.inspectingSTEP,
@@ -1094,7 +1123,11 @@ struct ReviewWindow: View {
         switch workspace.enlargedVisual {
         case .illustration: return "Illustration"
         case .comparison: return "Comparison"
-        case nil: return nil
+        case nil:
+            if let item=turnItem,turnReview != nil,item.projectID==chat.history.project,
+               item.branch==chat.history.key.branch {return "Turn test"}
+            if let diff=changeReview,diff.result.id==state.active?.id {return "CAD change"}
+            return nil
         }
     }
 
@@ -1154,6 +1187,10 @@ struct ReviewWindow: View {
                 resultPage(link)
             } else if page == .detail, let visual=workspace.enlargedVisual {
                 VisualCanvas(visual:visual,showOptions:showOptions,close:{workspace.enlargedVisual=nil})
+            } else if page == .detail,let trace=turnReview,let item=turnItem,detail=="Turn test" {
+                TurnView(test:trace,item:item).id(replayID)
+            } else if page == .detail,let diff=changeReview,detail=="CAD change" {
+                ChangeView(change:diff).id(diff.result.id)
             } else if page == .topic, workspace.panel == .electrical {
                 sensorPage(shared:shared)
             } else if page == .topic, let session {
@@ -1178,7 +1215,12 @@ struct ReviewWindow: View {
              state.publishContext()
          }
          .onChange(of:chat.topic) {_,next in if next != "checks" && next != "simulate" {testTurn=nil}}
-         .onChange(of:state.active?.id) {_,_ in testTurn=nil}
+         .onChange(of:state.active?.id) {_,next in
+             testTurn=nil
+             if turnReview?.run != next {turnReview=nil;turnItem=nil}
+             if changeReview?.result.id != next {changeReview=nil}
+         }
+         .onChange(of:chat.topic) {_,_ in turnReview=nil;turnItem=nil;changeReview=nil}
          .onDisappear {workspace.canvasTopic=nil;testTurn=nil}
     }
 

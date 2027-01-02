@@ -95,7 +95,7 @@ final class ReviewState: ObservableObject {
     private(set) var section: SectionPlane?
     private var baselineHidden = Set<String>()
     private var baselineHighlights = Set<String>()
-    private var manualCamera = false
+    private(set) var manualCamera = false
     @Published private(set) var alternateScene: String?
 
     @Published private(set) var evidence = ReviewEvidence()

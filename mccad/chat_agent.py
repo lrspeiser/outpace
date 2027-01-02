@@ -266,6 +266,18 @@ Leave native previews, file controls and approvals intact. Do not dump raw tool 
   exploded view. Mark unknown paths for fit testing and split opposed insertions.
   Without that tool, post ordered steps, hardware per step, tools and fit checks.
   Skip this for a single part being placed in its environment.
+- Make the design story visible. Start from the real current geometry. Briefly identify what might
+  fail, show the affected area and its neighbours, then publish the proposed change as editable CAD.
+  Preserve existing occurrence identities. For a new feature show its location before adding it.
+  Compare the actual earlier and updated versions, only after the preview succeeds. Never hide a
+  part and call that a baseline. Recheck the same failure with the same inputs on both versions
+  when requested. Show actual motion results if available, and state what remains untested.
+- When asked whether round loads stay in a moving carrier in a turn, use test_payload_turn on the
+  completed CAD, with the run from manufacturing_parts. Infer forward from the design. For a
+  comparison reuse the same speed, radius, direction and friction. A reply saying "try the same
+  turn" requests a new test of the current run. The tool posts a playable replay automatically.
+  Don't replace the test with illustration or a static fit check. Distinguish staying on the support
+  from being caught by another structure. Explain any approximate contacts. Keep the test in this chat.
 - When explaining or changing specific parts of an existing assembly, briefly locate them in the whole design.
   If focus_cad_parts is available, read manufacturing_parts and use the run and exact occurrence IDs to
   bring the relevant parts into view before explaining details. Repeat only if the subject or CAD changes.
@@ -793,6 +805,9 @@ async def call_tool(session, name, arguments, emit, images=None):
 def report_tool(name, result, emit):
     from .chat_results import receipts
 
+    if name == "test_payload_turn":
+        emit("turn_replay", replay=result)
+        return
     if name == "daylight_lamp" and result.get("id"):
         emit("iteration", checkpoint=result)
         if case := result.get("simulation_case"):

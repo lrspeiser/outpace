@@ -644,7 +644,7 @@ final class TranscriptScroll: NSScrollView {
                     if let app = receipt.printerApp { addRowControl(i,"Open in "+app.name,app == .preform ? "chat-open-preform" : "chat-open-bambu") }
                     addRowControl(i,"All files…","chat-export-formats",more:true)
                 }
-            } else if (row.buttonID == "daylight-chat-preview" || row.buttonID == "chat-simulation" || row.buttonID == "chat-motion-session" ||
+            } else if (row.buttonID == "daylight-chat-preview" || row.buttonID == "chat-simulation" || row.buttonID == "chat-replay-turn" || row.buttonID == "chat-motion-session" ||
                        (row.isArrival && ["chat-return-activity","chat-return-result"].contains(row.buttonID))),
                       let title = row.button {
                 let bar = NSMutableParagraphStyle()

@@ -193,6 +193,8 @@ def test_agent_scope_and_receipt(assembly, tmp_path):
             call("focus_cad_parts", run=run, occurrences=keys)
     with pytest.raises(Exception, match="CAD changed"):
         call("focus_cad_parts", run="old", occurrences=["right"])
+    with pytest.raises(Exception, match="CAD changed"):
+        call("test_payload_turn", run="stale")
     frames = []
     item_event(
         "item/completed",

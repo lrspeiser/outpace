@@ -47,6 +47,7 @@ NATIVE = frozenset(
         "restore_revision",
         "manufacturing_export",
         "focus_cad_parts",
+        "test_payload_turn",
         "plan_manufacturing",
         "save_material_review",
     ]

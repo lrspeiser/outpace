@@ -291,7 +291,11 @@ struct CADChatPane: View {
                                           mine:message.role == "user" && message.sharedAuthor == nil,
                                           update:message.isUpdate && message.quickModel == nil && message.resultTitle == nil)
                 row.itemized = message.isComparison || message.resultTitle == "Checks to run"
-                if let card = message.research {
+                if message.turnReplay != nil {
+                    row.button = "Replay turn"
+                    row.buttonID = "chat-replay-turn"
+                }
+                else if let card = message.research {
                     row.research = card
                     row.canReply = !filesOnly && !reviewingHistory && !workflow.busy && (canStartTurn || chat.running)
                 }
@@ -428,6 +432,11 @@ struct CADChatPane: View {
             if chat.topic=="simulate",!filesOnly,message.work?.isSweep==true, let turn=message.workTurn,
                let reviewMotion,message.cadRun==nil || message.cadRun==visibleRun {
                 reviewMotion(turn)
+                return
+            }
+            if let replay=message.turnReplay,replay.valid {
+                canvasHidden?.wrappedValue=false
+                chat.replayRequests.send((replay,true))
                 return
             }
             if message.work?.simulationRun != nil || message.work?.interactiveStudy != nil { simulationReview=message; return }

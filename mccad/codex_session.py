@@ -36,6 +36,7 @@ AGENT_TOOLS = {
     "show_interactive_view": "Drawing an interactive illustration",
     "propose_equipment": "Preparing equipment for your review",
     "save_material_review": "Showing part requirements in Make",
+    "test_payload_turn": "Simulating a turn with the loaded CAD",
     "focus_cad_parts": "Focusing on the parts in CAD",
     "plan_manufacturing": "Showing parts in Make",
     "manufacturing_parts": "Finding parts in the visible version",

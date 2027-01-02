@@ -56,6 +56,7 @@ final class ReviewScene {
     private var showingWireframe = false
     private var scaleBounds: Bounds?
     private var previous: String?
+    private var storyInk: [String:SCNGeometry] = [:]
     private var beforeSpotlight: [String:(SCNGeometry,CGFloat,Int)] = [:]
     private var total = Bounds()
 
@@ -1072,5 +1073,83 @@ final class ReviewScene {
         target.renderingOrder = clash ? 51 : 50
         annotations.append(target)
         scene.rootNode.addChildNode(target)
+    }
+}
+
+// Comparison and contact playback own disposable copies of the verified CAD scene.
+// No node here belongs to the editable viewport or to an exported assembly.
+extension ReviewScene {
+    func prepareStory(_ item:ReviewItem) {
+        let contents=SceneContents.load(item,names:names)
+        for group in contents.references {
+            for key in group.members {
+                if group.role != "payload" {indexed[key]?.isHidden=true}
+                else { storyColor(key,.systemOrange) }
+            }
+        }
+        camera.camera?.usesOrthographicProjection=true
+    }
+    func markCarrier(_ item: ReviewItem,test:TurnReplay) {
+        let content=SceneContents.load(item,names:names)
+        guard let group=content.parentFrames[test.floor],let floor=bounds[test.floor] else { return }
+        let tolerance=SIMD3<Float>(repeating:0.0005)
+        let near=Bounds(lo:floor.lo-tolerance,hi:floor.hi+tolerance)
+        for (key,frame) in content.parentFrames where frame==group && key != test.floor {
+            guard let box=bounds[key],box.overlaps(near),box.hi.y>floor.hi.y else {continue}
+            storyColor(key,NSColor(srgbRed:0.05,green:0.7,blue:0.64,alpha:1))
+        }
+        storyColor(test.floor,NSColor(srgbRed:0.31,green:0.43,blue:0.5,alpha:1))
+    }
+    private func storyColor(_ key:String,_ color:NSColor) {
+        guard let node=indexed[key],let geometry=node.geometry?.copy() as? SCNGeometry else {return}
+        let ink=SCNMaterial()
+        ink.diffuse.contents=color
+        ink.isDoubleSided=true
+        ink.specular.contents=NSColor(white:0.20,alpha:1)
+        geometry.materials=[ink]
+        node.geometry=geometry
+    }
+    func presentStory(region:Bounds,full:Bool,accent:Set<String>,trace:TurnReplay?,time:Double,aspect:Float,configure:Bool) {
+        SCNTransaction.begin()
+        SCNTransaction.disableActions=true
+        defer {SCNTransaction.commit()}
+        if configure {
+            // A comparison reuses its two scenes. Drop the transient ink before
+            // switching from Changes to a saved version, or back to Before.
+            for (key,original) in storyInk { indexed[key]?.geometry=original }
+            storyInk.removeAll()
+            let span=simd_length(region.hi-region.lo)
+            let margin=SIMD3<Float>(repeating:span*0.06)
+            let near=Bounds(lo:region.lo-margin,hi:region.hi+margin)
+            let teal=NSColor(srgbRed:0.015,green:0.78,blue:0.68,alpha:1)
+            for (key,n) in indexed {
+                guard let b=bounds[key],!n.isHidden else {continue}
+                let local=b.overlaps(near) || accent.contains(key)
+                n.opacity=full || local ? 1 : 0.14
+                if accent.contains(key),let original=n.geometry {
+                    storyInk[key]=original
+                    storyColor(key,teal)
+                }
+            }
+        }
+        var angle:Float=0
+        if let trace {
+            let frame=trace.sample(time)
+            angle=Float(frame[1]) * .pi/180
+            for (i,k) in trace.loads.enumerated() {
+                let off=2+3*i
+                guard let node=indexed[k] else {continue}
+                node.simdWorldPosition=SIMD3(Float(frame[off]),Float(frame[off+2]),-Float(frame[off+1]))/1000
+                let lost=(trace.first_exit_s[k] ?? .infinity)<=time
+                let color=lost ? NSColor.systemRed : NSColor.systemOrange
+                node.geometry?.firstMaterial?.diffuse.contents=color
+            }
+        }
+        if configure || trace != nil {
+            let view=trace == nil ? SIMD3<Float>(0.40,0.82,1) :
+                SIMD3<Float>(-sin(angle),1.68,cos(angle))
+            let boxes=full ? bounds.compactMap{indexed[$0.key]?.isHidden==false ? $0.value:nil} : [region]
+            frameIllustration(focus:[],aspect:aspect,eye:simd_normalize(view),margin:trace==nil ? 1.15:1.48,sweep:boxes)
+        }
     }
 }

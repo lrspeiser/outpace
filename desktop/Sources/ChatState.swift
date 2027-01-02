@@ -15,6 +15,7 @@ struct CADChatMessage: Codable, Identifiable {
     var decision: CADDesignQuestion?
     var intake: String?
     var visual: String?
+    var turnReplay: TurnReplay?
     var research: ResearchFinding?
     var manufacturing: ManufacturingReceipt?
     var makePlan: MakePlan?
@@ -70,7 +71,7 @@ struct CADChatMessage: Codable, Identifiable {
     var iteration: CADIteration? = nil
     var recorded_at: Double? = Date().timeIntervalSince1970
 
-    enum CodingKeys: String, CodingKey { case role, text, sharedAuthor, chatID, peerDelivery, viaMCP, sketch, decision, intake, visual, threadTitle, purpose, diagram, research, manufacturing, makePlan, suggestedMachines, materialReview, guideReady, guidePosition, equipmentSaved, cadRun, topic, postedFrom, postTurn, work, workTurn, progressUpdate, quickModel, resultTitle, comparison, iteration, recorded_at }
+    enum CodingKeys: String, CodingKey { case role, text, sharedAuthor, chatID, peerDelivery, viaMCP, sketch, decision, intake, visual, turnReplay, threadTitle, purpose, diagram, research, manufacturing, makePlan, suggestedMachines, materialReview, guideReady, guidePosition, equipmentSaved, cadRun, topic, postedFrom, postTurn, work, workTurn, progressUpdate, quickModel, resultTitle, comparison, iteration, recorded_at }
 }
 
 struct CADIteration: Codable, Identifiable {
@@ -673,6 +674,7 @@ final class CADChatState: ObservableObject {
     @Published private(set) var projects: [CADChatProject]
     private(set) var presentation: CADChatPresentation? { get { session.presentation } set { session.presentation = newValue } }
     let previewRequests = PassthroughSubject<CADChatPresentation,Never>()
+    let replayRequests = PassthroughSubject<(TurnReplay,Bool),Never>()
     let subjectRequests = PassthroughSubject<CADSubjectRequest,Never>()
     let stageJump = PassthroughSubject<String?,Never>()
 
@@ -743,7 +745,7 @@ final class CADChatState: ObservableObject {
     private var turnStart: Int { get { session.turnStart } set { session.turnStart = newValue } }
     var turnHasInlineDesign: Bool {
         history.messages.dropFirst(turnStart).contains {
-            $0.topicID == turnTopic && ($0.isComparison || $0.research != nil || $0.visual != nil)
+            $0.topicID == turnTopic && ($0.isComparison || $0.research != nil || $0.visual != nil || $0.turnReplay != nil)
         }
     }
     private(set) var running: Bool { get { session.running } set { session.running = newValue } }
@@ -1998,6 +2000,15 @@ final class CADChatState: ObservableObject {
                     materialReview:true,cadRun:run,topic:"make",postedFrom:turnTopic == "make" ? nil : turnTopic))
                 persist()
             }
+        case "turn_replay":
+            if let payload=message["replay"],let data=try? JSONSerialization.data(withJSONObject:payload),
+               let replay=try? JSONDecoder().decode(TurnReplay.self,from:data),
+               replay.valid,replay.run==turnRun {
+                history.messages.append(CADChatMessage(role:"assistant",text:replay.summary,
+                    turnReplay:replay,cadRun:replay.run,topic:turnTopic))
+                persist()
+                if turnTopic==topic {replayRequests.send((replay,false))}
+            }
         case "cad_subject":
             if let run=message["run"] as? String,run==turnRun,
                let keys=message["occurrences"] as? [String] {
@@ -2114,7 +2125,7 @@ final class CADChatState: ObservableObject {
         case "delta":
             guard let text = message["text"] as? String else { return }
             if let last = history.messages.indices.last, history.messages[last].role == "assistant",
-               history.messages[last].topicID == turnTopic, !history.messages[last].isUpdate, history.messages[last].iteration == nil, history.messages[last].visual == nil, history.messages[last].manufacturing == nil, history.messages[last].makePlan == nil, history.messages[last].suggestedMachines == nil, history.messages[last].materialReview != true, history.messages[last].equipmentSaved != true, history.messages[last].guideReady != true, history.messages[last].work == nil {
+               history.messages[last].topicID == turnTopic, !history.messages[last].isUpdate, history.messages[last].iteration == nil, history.messages[last].visual == nil, history.messages[last].turnReplay == nil, history.messages[last].manufacturing == nil, history.messages[last].makePlan == nil, history.messages[last].suggestedMachines == nil, history.messages[last].materialReview != true, history.messages[last].equipmentSaved != true, history.messages[last].guideReady != true, history.messages[last].work == nil {
                 history.messages[last].text += text
             } else {
                 history.messages.append(CADChatMessage(role: "assistant", text: text, cadRun: turnRun, topic: turnTopic))
@@ -2195,7 +2206,7 @@ final class CADChatState: ObservableObject {
             // Pin messages from this turn, including drawings sent before the preview.
             // Later options in the same turn get their own subsequent updates.
             if !progress.hasPreview, turnStart < history.messages.count {
-                for i in turnStart..<history.messages.count where history.messages[i].iteration == nil && history.messages[i].postTurn == nil && history.messages[i].peerDelivery != true && history.messages[i].viaMCP != true && history.messages[i].work == nil && history.messages[i].manufacturing == nil {
+                for i in turnStart..<history.messages.count where history.messages[i].iteration == nil && history.messages[i].postTurn == nil && history.messages[i].peerDelivery != true && history.messages[i].viaMCP != true && history.messages[i].work == nil && history.messages[i].manufacturing == nil && history.messages[i].turnReplay == nil {
                     history.messages[i].cadRun = option.id
                 }
             }

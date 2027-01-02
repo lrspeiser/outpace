@@ -140,6 +140,16 @@ Bump both version fields in `desktop/Info.plist`, commit the source and build th
 python3 desktop/mac_release.py /path/to/private-release-dir --app /path/to/Outpace.app --notes /path/to/notes.md --publish
 ```
 
+To build from source and publish in one pass, add the release notes to `desktop/updates/VERSION.md` and commit them with the version bump. Run the following commands on the signing Mac from the current clean checkout of `main`. The helper uses the existing notary and Sparkle credentials. If `GROTTO_LINK_DIR` is unset, it fetches the pinned helper and license from GitHub with `gh`.
+
+```sh
+version=$(plutil -extract CFBundleShortVersionString raw desktop/Info.plist)
+bash desktop/publish-mac.sh --check "$version"
+bash desktop/publish-mac.sh --publish "$version"
+```
+
+The helper saves the signed app and notarization records under `~/Library/Application Support/Outpace Publisher/releases/` by version and commit. Rerunning the same command at that commit reuses these files. If the remote branch has moved, review changes before resuming with the Python publisher and `--source`.
+
 The command notarizes the app, verifies the final ZIP, checks the shipped engine against the source and signs the Sparkle feed. It stages the website without changing domains, downloads and verifies the GitHub draft, publishes the release, then checks the anonymous download before promoting the site and pushing the README, website and signed feed together. It verifies plain and compressed responses for both update feeds (including the original URL used by 0.19.35), the README and both site addresses. The Mac updater requests compressed data. Public caches can take several minutes to agree.
 
 - Omit `--app` to reuse an already notarized `Outpace.zip` and its checksum in the specified directory. Omit `--publish` for local preflight only. Supplying `--app` still submits to Apple.

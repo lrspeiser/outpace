@@ -607,6 +607,10 @@ if __name__ == "__main__":
         from .wire_layout import plan
 
         schema, worker = AssemblyWiring, plan
+    elif action == "reroute":
+        from .wire_repair import Reroute, repair
+
+        schema, worker = Reroute, repair
     elif action == "heal":
         from .cad_heal import HealCAD, heal_revision
 

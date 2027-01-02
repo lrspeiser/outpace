@@ -106,6 +106,7 @@ final class ReviewState: ObservableObject {
     @Published private(set) var candidates: [String] = []
     private var previousOffsets: [[Double]] = []
     @Published private(set) var delta: [Double] = [0, 0, 0]
+    @Published var wireMark:WireMark?
     @Published private(set) var cameraReset = 0
     @Published var followAgent = true
     @Published var operation: String?
@@ -290,6 +291,7 @@ final class ReviewState: ObservableObject {
                 scene.resetCamera()
             }
             draftProject = nil
+            wireMark=nil
             active = item
             useSampleColors(item.isDaylight)
             var report = ReviewEvidence(item)

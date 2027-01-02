@@ -1,0 +1,8 @@
+Right supply,Before,After,Scope
+Minimum bend radius (mm),28.1726,30.0,Target 30 mm
+Deck gap (mm),2.332,3.267,Target 3 mm
+Length (mm),598.32,608.691,Geometry only. Check service slack before cutting.
+Sampled positions,50,50,Independent poses. No combined sweep.
+Motion warnings,clearance,none,This wire only
+Tie pads,7,8,Across the harness. Verify each mount.
+Wires with warnings,13,12,Across the harness. Pins inferred. Bench checks still required.

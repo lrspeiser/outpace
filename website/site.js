@@ -2,6 +2,7 @@
 const films = [...document.querySelectorAll('[data-player]')];
 const choices = document.querySelectorAll('.playlist [data-film]');
 const screen = document.querySelector('.screen');
+const selectChapter = new WeakMap();
 
 function playAt(video, time) {
   video.currentTime = time;
@@ -23,11 +24,14 @@ function showFilm(name, time, autoplay) {
   const video = selected.querySelector('video');
   selected.querySelector('.transcript').open = false;
   selected.querySelector('.resume').hidden = true;
+  selectChapter.get(selected)(time);
   if (autoplay) {
     playAt(video, time);
     video.focus({preventScroll: true});
   } else {
     video.pause();
+    // A shared chapter should show its own paused frame and instructions.
+    if (time && !video.readyState) video.preload = 'auto';
     if (time || video.currentTime) video.currentTime = time;
   }
   screen.scrollIntoView({block: 'start'});
@@ -115,7 +119,15 @@ for (const film of films) {
     sample.querySelector('.copy span').textContent = 'Copy prompt';
     resume.hidden = true;
   }
-  const stepAt = () => Math.max(0, chapters.findLastIndex(button => Number(button.dataset.seek) <= video.currentTime + .01));
+  const stepAt = (time = video.currentTime) => Math.max(0, chapters.findLastIndex(button => Number(button.dataset.seek) <= time + .01));
+  // With preload=none the browser may defer seeking events until Play.
+  selectChapter.set(film, time => displayStep(stepAt(time)));
+  video.addEventListener('seeked', () => {
+    if (film.hidden || video.currentTime === 0) return;
+    start.hidden = true;
+    video.tabIndex = 0;
+    displayStep(stepAt());
+  });
   function jump(i) {
     resume.hidden = true;
     const time = chapters[i].dataset.seek;

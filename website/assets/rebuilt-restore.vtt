@@ -1,0 +1,91 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:02.438
+Two teams changed this robot.
+
+00:00:02.543 --> 00:00:03.933
+One raised the hopper walls,
+
+00:00:03.936 --> 00:00:05.862
+and one widened the intake.
+
+00:00:06.351 --> 00:00:08.159
+To revisit the starting point,
+
+00:00:08.162 --> 00:00:10.356
+click Versions above the chat.
+
+00:00:11.262 --> 00:00:13.755
+Variations are the team workspaces.
+
+00:00:13.758 --> 00:00:16.172
+Choose Earlier versions instead.
+
+00:00:17.078 --> 00:00:20.840
+Each row takes you back to the moment
+before a change was made.
+
+00:00:20.945 --> 00:00:25.031
+Choose Compare and restore beside
+Merge Hopper team.
+
+00:00:25.252 --> 00:00:27.063
+That was our first merge,
+
+00:00:27.086 --> 00:00:31.149
+so going back that far also undoes the
+later intake change.
+
+00:00:31.370 --> 00:00:33.817
+Look at the orange parts on both
+sides.
+
+00:00:33.820 --> 00:00:36.072
+The current design is on the left.
+
+00:00:36.467 --> 00:00:40.774
+The earlier one on the right has lower
+walls and a narrower ramp.
+
+00:00:41.169 --> 00:00:45.798
+Select Preview restore. Outpace builds
+a candidate and checks for
+
+00:00:45.801 --> 00:00:49.644
+overlapping parts. I’ll skip ahead to
+the result.
+
+00:00:49.749 --> 00:00:52.522
+The third picture is the result.
+
+00:00:53.011 --> 00:00:55.228
+There’s no solid overlap here.
+
+00:00:55.623 --> 00:00:58.882
+We still need to check movement and
+whether the lower walls will keep
+
+00:00:58.885 --> 00:01:00.266
+balls inside.
+
+00:01:01.173 --> 00:01:04.516
+Click Restore as a new version and
+read the confirmation.
+
+00:01:04.679 --> 00:01:08.474
+I confirmed this test through
+Outpace’s M C P connection.
+
+00:01:08.637 --> 00:01:10.645
+Both teams’ work stays available.
+
+00:01:10.669 --> 00:01:14.010
+Here’s version seven. Open Versions
+again,
+
+00:01:14.013 --> 00:01:18.433
+then Earlier versions. That new top
+row takes you back to the merged
+
+00:01:18.436 --> 00:01:20.497
+robot if you change your mind.

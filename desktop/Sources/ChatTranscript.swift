@@ -380,9 +380,24 @@ final class TranscriptScroll: NSScrollView {
         }
     }
 
+    @objc private func openShopFiles(_ sender:NSButton) {
+        guard rows.indices.contains(sender.tag),let receipt=rows[sender.tag].export,
+              let window,window.attachedSheet==nil else{return}
+        let sheet=NSPanel(contentRect:NSRect(x:0,y:0,width:min(1100,window.frame.width-16),
+                                           height:min(784,window.frame.height-64)),
+                          styleMask:[.titled,.resizable,.closable],backing:.buffered,defer:false)
+        sheet.title=receipt.label+" · Shop review"
+        sheet.isReleasedWhenClosed=false
+        sheet.contentView=NSHostingView(rootView:ShopFilesReview(receipt:receipt) { [weak sheet] in
+            if let sheet {sheet.sheetParent?.endSheet(sheet)}
+        })
+        window.beginSheet(sheet)
+    }
+
     private func addRowControl(_ index:Int,_ title:String,_ id:String,more:Bool = false) {
         let button = NSButton(title:title,target:self,action:more ? #selector(openRow(_:)) : #selector(exportFile(_:)))
         button.tag = index
+        if id == "chat-review-drawing" {button.action = #selector(openShopFiles(_:))}
         button.identifier = NSUserInterfaceItemIdentifier(id)
         button.setAccessibilityIdentifier(id)
         button.setAccessibilityLabel(title)
@@ -457,7 +472,10 @@ final class TranscriptScroll: NSScrollView {
                         width = narrow ? 62 : 104
                     } else { width = narrow ? 155 : 164 }
                 case "chat-save-export": width = narrow ? 88 : 97
-                case "chat-return-make": width = 122
+                case "chat-review-drawing": width = narrow ? 85 : 104
+                case "chat-return-make":
+                    button.title = narrow ? "Make" : "Open in Make"
+                    width = narrow ? 60 : 113
                 default: width = narrow ? 32 : 86
                 }
                 if narrow && fileX == textContainerOrigin.x { fileX = 5 }
@@ -616,7 +634,10 @@ final class TranscriptScroll: NSScrollView {
                 bar.minimumLineHeight = 34
                 storage.append(NSAttributedString(string:"\n",attributes:[.paragraphStyle:bar]))
                 addRowControl(i,"Save " + primary.ext.uppercased() + "…","chat-save-export")
-                if row.returnToMake {
+                if receipt.files.contains(where:{$0.ext=="pdf"}) {
+                    addRowControl(i,"View PDF","chat-review-drawing")
+                    if row.returnToMake {addRowControl(i,"Open in Make","chat-return-make",more:true)}
+                } else if row.returnToMake {
                     if let app = receipt.printerApp { addRowControl(i,app.name,app == .preform ? "chat-open-preform" : "chat-open-bambu") }
                     addRowControl(i,"Open in Make","chat-return-make",more:true)
                 } else {

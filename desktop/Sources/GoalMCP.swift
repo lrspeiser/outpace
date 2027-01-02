@@ -308,6 +308,15 @@ actor GoalMCP {
     return try JSONDecoder().decode(CandidateReview.self,from:JSONSerialization.data(withJSONObject:result))
   }
 
+  func repairWire(run:String,wire:String,point:Int,digest:String) throws -> String {
+    defer {close()}
+    try launch(["--mcp"])
+    let args: JSONObject=["run":run,"wire":wire,"trace_index":point,"report_sha256":digest]
+    let result=try call("reroute_wire",["request":args])
+    guard let next=result["run"] as? String else {throw ReviewError.invalid("No revised routing was returned.")}
+    return next
+  }
+
   func versions(_ request: JSONObject) throws -> JSONObject {
     defer { close() }
     try launch(["--mcp"])

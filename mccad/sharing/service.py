@@ -23,6 +23,14 @@ from .github import LOGIN, MAX_BYTES, REPOSITORY, Changed, GitHub, Offline
 INDEX = "outpace.json"
 
 
+def activity_time(header):
+    # Ignore malformed timestamps and devices with clocks too far in the future.
+    stamp = header.get("activity_at")
+    if type(stamp) in (int, float) and 0 < stamp <= time.time() + 300:
+        return stamp
+    return None
+
+
 class SharingRequest(Strict):
     action: Literal[
         "list",
@@ -59,6 +67,7 @@ class SharingRequest(Strict):
     enabled: bool | None = None
     auto_sync: bool = False
     library_create: bool = False
+    publish_only: bool = False
     include_attachments: bool = False
     confirm: bool = False
     transport: Literal["auto", "github", "wireguard"] = "auto"
@@ -74,6 +83,8 @@ class SharingRequest(Strict):
 
     @model_validator(mode="after")
     def validate_scope(self):
+        if self.publish_only and self.action != "sync":
+            raise ValueError("Publish-only mode requires a sync request")
         if (
             self.action
             in (
@@ -154,6 +165,7 @@ def listed():
                     "include",
                     "scope",
                     "updated",
+                    "activity_at",
                     "auto_sync",
                     "last_sync",
                     "compute_device",
@@ -372,6 +384,17 @@ class ProjectSync:
         }
         if self.codec is collaboration:
             body["scope"] = self.kind
+        # Carry a real edit across devices. Rewrapping the same snapshot or
+        # enrolling an old project must never make it look newly edited.
+        activity = None
+        if self.index:
+            previous = self.index["body"]
+            if previous["marker"] != marker:
+                activity = time.time()
+            else:
+                activity = activity_time(previous)
+        if activity is not None:
+            body["activity_at"] = activity
         if len(encrypted) > MAX_BYTES:
             if len(encrypted) > collaboration.MAX_WIRE:
                 raise ValueError("Shared project is too large")
@@ -389,6 +412,7 @@ class ProjectSync:
         self.cache(encrypted)
         self.save(
             last_sync=int(time.time()),
+            activity_at=activity,
             last_edit=int(time.time())
             if self.local.get("base") != marker
             else self.local.get("last_edit"),
@@ -566,6 +590,7 @@ class ProjectSync:
     def synced(self, **kwargs):
         self.save(
             last_sync=int(time.time()),
+            activity_at=activity_time(self.header),
             team_digest=c.sha(c.encode(self.team)),
             sequence=self.header["sequence"],
             epoch=self.team["epoch"],
@@ -584,6 +609,10 @@ class ProjectSync:
             raise ValueError("Join this project first")
         self.key()
         p = self.local.get("project")
+        # A parent upload may include an open variation. Never download, merge,
+        # or switch the editor to another revision during that background pass.
+        if req.publish_only and (not p or self.header["marker"] != self.local.get("base")):
+            return {"state": "deferred", "repo": self.git.repo}
         destination = None
         expected = None
         fork = None

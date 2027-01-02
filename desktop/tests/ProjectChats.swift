@@ -239,8 +239,9 @@ enum ProjectChatsCheck {
         let revised = ProjectNode.tree(entries,projects:family,activity:[board.id:500])
         precondition(revised.map(\.id) == [board.id,lamp.id,root.id,nested.id])
         precondition(revised.last?.dateLabel == "Date unavailable")
-        let pinned=ProjectNode.tree([lamp,board],projects:family,activity:[board.id:5000],order:[lamp.id:0,board.id:1])
-        precondition(pinned.map(\.id)==[lamp.id,board.id])
+        let promoted=ProjectNode.tree(entries,projects:family,activity:[board.id:500],edits:[nested.id:600])
+        precondition(promoted.map(\.id)==[root.id,nested.id,board.id,lamp.id])
+        precondition(promoted.first?.updated == 600)
         let today = ProjectNode.tree([lamp],projects:family,activity:[lamp.id:Date().timeIntervalSince1970])
         precondition(today[0].dateLabel.hasPrefix("Today"))
         let day=Date(timeIntervalSince1970:1_800_000_000)
@@ -255,6 +256,11 @@ enum ProjectChatsCheck {
         received.composerText = "Unsent"
         let receivedNode = ProjectNode.tree([lamp],projects:[CADChatProject(received)],activity:[lamp.id:9999])
         precondition(receivedNode.first?.updated == 300)
+        let edited=ProjectNode.tree([board,lamp],projects:[CADChatProject(received)],
+                                    activity:[lamp.id:9999,board.id:400],edits:[lamp.id:450])
+        precondition(edited.first?.entry.id == lamp.id && edited.first?.updated == 450)
+        let newerChat=ProjectNode.tree([lamp],projects:[CADChatProject(received)],edits:[lamp.id:200])
+        precondition(newerChat.first?.updated == 300)
         let stamp = "incoming-0123456789abcdef"
         let remote = LibraryEntry(id:"design/recent/"+stamp,kind:.design,title:"Review · Lamp",detail:"")
         let backup = LibraryEntry(id:"design/recent/outgoing-1123456789abcdef",kind:.design,title:"Review · Lamp",detail:"")

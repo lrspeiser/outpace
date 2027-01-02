@@ -28,6 +28,15 @@ import SwiftUI
         return result
     }
     @Published private(set) var syncedHeads = [CADProjectKey:String]()
+    @Published private(set) var projectEdits = [String:TimeInterval]()
+    @Published private(set) var activeUpdate = 0
+
+    // Wake the existing poller after a save. Coalesce a burst of changes and keep the
+    // active editor on its normal guarded path, separate from background downloads.
+    func savedWork() {
+        guard let id = account, Self.wholeLibrary(id) else { return }
+        next = min(next, Date().addingTimeInterval(1))
+    }
     @Published var problem = ""
     @Published var running = false
     @Published var saving = false
@@ -162,13 +171,13 @@ import SwiftUI
         guard !running, Date() >= next else { return }
         next = Date().addingTimeInterval(15)
         guard let id = Self.sessionID() else {
-            reviewCopies = [:]; syncedHeads = [:]
+            reviewCopies = [:]; syncedHeads = [:]; projectEdits = [:]
             label = "Connect GitHub"; problem = ""; account = nil; remote = []; return
         }
         let pending = Self.pendingReviews(AppPaths.workspace.appendingPathComponent("sharing"),account:id)
         if reviewCopies != pending { reviewCopies = pending }
         if account != id {
-            account = id; syncedHeads = [:]; remote = []; invitationCount = 0; nextDiscovery = .distantPast
+            account = id; syncedHeads = [:]; projectEdits = [:]; remote = []; invitationCount = 0; nextDiscovery = .distantPast
             errors.removeAll(); awaiting.removeAll(); label = "Checking GitHub…"
         }
         let defaults = UserDefaults.standard
@@ -188,18 +197,28 @@ import SwiftUI
         }
         running = true
         Task {
-            defer { running = false; saving = false }
+            defer {
+                running = false; saving = false
+                // Give the open editor a turn even after a slow library request.
+                next = max(next, Date().addingTimeInterval(1.5))
+            }
             do {
                 let list = try await ShareCommand.call(["action":"list"])
                 guard Self.sessionID() == id else { return }
                 let all = list["projects"] as? [JSONObject] ?? []
                 let saved = all.filter { $0["uid"] as? Int == id }
                 var heads = [CADProjectKey:String]()
+                var edits = [String:TimeInterval]()
                 for row in saved where row["state"] as? String == "synced" {
-                    guard let project = row["project"] as? String, let revision = row["revision"] as? String,
-                          let branch = row["branch"] as? String, !revision.isEmpty else { continue }
-                    heads[CADProjectKey(project:project,branch:branch)] = revision
+                    guard let project = row["project"] as? String,
+                          let branch = row["branch"] as? String else { continue }
+                    let key = CADProjectKey(project:project, branch:branch)
+                    if let stamp = row["activity_at"] as? Double, stamp > 0 {
+                        edits[LibraryEntry.design(key)] = stamp
+                    }
+                    if let revision = row["revision"] as? String, !revision.isEmpty { heads[key] = revision }
                 }
+                if projectEdits != edits { projectEdits = edits }
                 if syncedHeads != heads { syncedHeads = heads }
                 let names = Set(saved.compactMap { $0["repo"] as? String })
                 awaiting.formIntersection(names)
@@ -211,6 +230,13 @@ import SwiftUI
                     let result = try await ShareCommand.call(request)
                     guard Self.sessionID()==id else {return}
                     let changes = result["changes"] as? [JSONObject] ?? []
+                    if changes.contains(where: { $0["state"] as? String == "active_update" }) {
+                        activeUpdate += 1
+                    }
+                    if changes.contains(where: { ["published","received"].contains($0["state"] as? String ?? "") }) {
+                        // The list above predates this transfer. Refresh the head and activity promptly.
+                        savedWork()
+                    }
                     if changes.contains(where:{ ["received","conflict"].contains($0["state"] as? String ?? "") }) {
                         changed()
                     }

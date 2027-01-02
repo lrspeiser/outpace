@@ -1266,3 +1266,91 @@ def test_spooled_wire_compatibility_and_rejection(monkeypatch):
     for value, scope in [(blob[:-1], context), (blob, ["outpace-v1", 43])]:
         with pytest.raises(ValueError, match="authentication"):
             packed.decrypt(key, value, scope)
+
+
+def test_workspace_activity_follows_edit_across_devices_not_approval_or_download(working_pair):
+    switch, move, store = working_pair
+    move()
+    assert call("sync")["state"] == "received"
+    assert call("list")["projects"][0].get("activity_at") is None
+    path = switch(2)
+    crypto.save(path, {**json.loads(path.read_bytes()), "title": "Revised guide plate"})
+    start = time.time()
+    assert call("sync")["state"] == "published"
+    stamp = call("list")["projects"][0]["activity_at"]
+    assert start <= stamp <= time.time()
+    switch(1)
+    assert call("sync")["state"] == "received"
+    assert call("sync")["state"] == "current"
+    assert call("list")["projects"][0]["activity_at"] == stamp
+    store.users[3] = "carol"
+    switch(3)
+    device = call("join")["device"]
+    switch(1)
+    assert call("approve", device=device)["state"] == "approved"
+    assert call("list")["projects"][0]["activity_at"] == stamp
+    switch(3)
+    assert call("sync")["state"] == "received"
+    assert call("list")["projects"][0]["activity_at"] == stamp
+
+
+def test_background_upload_cannot_replace_open_work_on_remote_change(working_pair):
+    switch, move, _ = working_pair
+    move()
+    assert call("sync")["state"] == "received"
+    path = switch(2)
+    crypto.save(path, {**json.loads(path.read_bytes()), "title": "A new fixture"})
+    assert call("sync", publish_only=True)["state"] == "published"
+    other = switch(1)
+    original = other.read_bytes()
+    assert call("sync", publish_only=True)["state"] == "deferred"
+    assert other.read_bytes() == original
+    assert call("status")["remote_changes"]
+    assert call("sync")["state"] == "received"
+    assert json.loads(other.read_bytes())["title"] == "A new fixture"
+
+
+def test_two_automatic_libraries_exchange_new_project_and_next_save(working_pair, monkeypatch):
+    from types import SimpleNamespace
+
+    from mccad.sharing import library
+
+    switch, _, remote = working_pair
+    now = [time.time()]
+    monkeypatch.setattr(library, "time", SimpleNamespace(time=lambda: now[0]))
+    monkeypatch.setenv("MCCAD_STUDIO_DIR", str(switch(1).parents[3] / "empty-studio"))
+
+    def discover(req):
+        if req.action == "account":
+            return {"state": "signed_in", "id": 1}
+        index, version = remote.read(service.INDEX)
+        return {"projects": [{"repo": repo, "owner_id": 1, "pushed": version}] if index else []}
+
+    def select(device):
+        path = switch(device)
+        remote.uid = 1  # Two workspaces, one GitHub account, independent device keys.
+        return path
+
+    monkeypatch.setattr(network, "grotto_project", discover)
+    path = select(1)
+    crypto.save(path, {**json.loads(path.read_bytes()), "pending": []})
+    library.configure(1, True)
+    assert library.tick(1)[0]["state"] == "published"
+    copy = select(2)
+    library.configure(1, True)
+    assert library.tick(1)[0]["state"] == "pending"
+    select(1)
+    now[0] += 2
+    assert library.tick(1) == []
+    select(2)
+    assert library.tick(1)[0]["state"] == "received"
+    assert json.loads(copy.read_bytes())["messages"][0]["text"] == "Can we check the fit?"
+    select(1)
+    crypto.save(path, {**json.loads(path.read_bytes()), "title": "Print one bank"})
+    now[0] += 2
+    assert library.tick(1, active=project)[0]["state"] == "published"
+    select(2)
+    now[0] += 15
+    assert library.tick(1)[0]["state"] == "received"
+    assert json.loads(copy.read_bytes())["title"] == "Print one bank"
+    assert call("list")["projects"][0]["activity_at"] > 0

@@ -109,7 +109,7 @@ struct ProjectNode: Identifiable {
     }
 
     static func tree(_ entries:[LibraryEntry], projects:[CADChatProject], activity:[String:TimeInterval] = [:],
-                     order:[String:Int] = [:]) -> [Self] {
+                     edits:[String:TimeInterval] = [:]) -> [Self] {
         let visible=Set(entries.map(\.id))
         var parent=[String:String](), kinds=[String:DesignLink.Kind]()
         for project in projects {
@@ -127,6 +127,10 @@ struct ProjectNode: Identifiable {
             if project.received && project.updated > 0 { dates[id] = project.updated }
             else { dates[id] = max(dates[id] ?? 0, project.updated) }
         }
+        // These are authored edits from the project index, never download or polling times.
+        for (id,stamp) in edits where stamp.isFinite && stamp > 0 {
+            dates[id] = max(dates[id] ?? 0, stamp)
+        }
         for entry in entries {
             var id = entry.id, visited = Set<String>()
             let date = dates[id] ?? 0
@@ -136,10 +140,6 @@ struct ProjectNode: Identifiable {
             }
         }
         let ordered = entries.sorted {
-            // Keep click targets steady as simultaneous replies update the dates.
-            // A newly created project can still enter at the top.
-            let left = order[$0.id] ?? -1, right = order[$1.id] ?? -1
-            if left != right { return left < right }
             let a = dates[$0.id] ?? 0, b = dates[$1.id] ?? 0
             return a == b ? $0.id < $1.id : a > b
         }
@@ -168,6 +168,7 @@ struct WorkspaceRail: View {
     @State private var expandedCopies = Set<String>()
     let activity:[WorkflowActivityRow]
     var cadDates: [String:TimeInterval] = [:]
+    var projectEdits: [String:TimeInterval] = [:]
     var previews: [String:ProjectPreview] = [:]
     let environment:Bool
     let hasComponents:Bool
@@ -208,7 +209,6 @@ struct WorkspaceRail: View {
             .onAppear { DispatchQueue.main.async {nameFocused=true} }
     }
     @State private var revealed=Set<String>()
-    @State private var jobOrder=[String:Int]()
 
     private var current:CADChatState { workspace.page == .assembly ? stepChat : chat }
 
@@ -410,8 +410,7 @@ struct WorkspaceRail: View {
     }
 
     var body: some View {
-        let working=chat.hasWork || stepChat.hasWork
-        let nodes=ProjectNode.tree(snapshot.files,projects:chat.projects,activity:cadDates,order:jobOrder)
+        let nodes=ProjectNode.tree(snapshot.files,projects:chat.projects,activity:cadDates,edits:projectEdits)
         let groups=ProjectNode.Groups(nodes)
         let saved=Dictionary(chat.projects.map {(LibraryEntry.design($0.id),$0.threads)} +
             stepChat.projects.map {(LibraryEntry.board($0.id),$0.threads)},uniquingKeysWith:{a,_ in a})
@@ -434,9 +433,6 @@ struct WorkspaceRail: View {
                         }
                     }
                 }.padding(.vertical,5)
-            }
-            .onChange(of:working ? nodes.map(\.id) : [],initial:true) { _,ids in
-                jobOrder=Dictionary(uniqueKeysWithValues:ids.enumerated().map { ($1,$0) })
             }
             .onChange(of:chat.subsystemWork[chat.history.key]?.id) { _,batch in
                 if batch != nil {

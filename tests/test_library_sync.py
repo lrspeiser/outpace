@@ -378,6 +378,8 @@ def test_push_detected_without_metadata_change_and_newest_first(home, monkeypatc
             "scope": "workspace",
             "auto_sync": True,
             "branch": "main",
+            "base": "original",
+            "include": False,
         }
         for i in range(4)
     ]
@@ -393,6 +395,7 @@ def test_push_detected_without_metadata_change_and_newest_first(home, monkeypatc
     ]
     git = object.__new__(GitHub)
     monkeypatch.setattr(git, "api", lambda *args: items)
+    monkeypatch.setattr(collaboration, "current", lambda *args: (None, "original"))
     monkeypatch.setattr(library, "bindings", lambda: rows)
     monkeypatch.setattr(
         network,
@@ -413,4 +416,227 @@ def test_push_detected_without_metadata_change_and_newest_first(home, monkeypatc
     for step in (120, 15, 15):
         now[0] += step
         assert library.tick(7) == []
-    assert calls == [rows[i]["repo"] for i in (0, 1, 3, 2)]
+    # Newest push goes first, even when an unrelated background sweep falls due.
+    assert calls == [rows[i]["repo"] for i in (0, 3, 1, 2)]
+
+
+@pytest.fixture
+def large_library(home, monkeypatch):
+    from types import SimpleNamespace
+
+    now = [1000]
+    rows = [
+        {
+            "uid": 7,
+            "project": f"p{i}",
+            "repo": f"me/outpace-{i:016x}",
+            "state": "synced",
+            "scope": "workspace",
+            "auto_sync": True,
+            "branch": "main",
+            "include": False,
+            "base": "old",
+        }
+        for i in range(40)
+    ]
+    monkeypatch.setattr(library, "time", SimpleNamespace(time=lambda: now[0]))
+    monkeypatch.setattr(library, "bindings", lambda: rows)
+    monkeypatch.setattr(
+        network, "grotto_project", lambda req: {"state": "signed_in", "id": 7, "projects": []}
+    )
+    monkeypatch.setattr(collaboration, "current", lambda *args: (None, "old"))
+    save(library.preferences(7), {"enabled": True})
+    return now, rows
+
+
+def test_new_requests_skip_approval_and_download_backlog(large_library, monkeypatch):
+    now, rows = large_library
+    for row in rows:
+        row.update(device="here", owner_device="here")
+    rows.extend(
+        {
+            "uid": 7,
+            "repo": f"me/outpace-{i:016x}",
+            "state": "pending",
+            "auto_sync": True,
+            "updated": 1,
+        }
+        for i in range(40, 80)
+    )
+    calls = []
+
+    def share(req):
+        calls.append((req.action, req.repo, req.device))
+        if req.action == "status":
+            return {
+                "approved": req.repo == rows[-1]["repo"],
+                "administrator": req.repo == rows[39]["repo"],
+                "requests": [
+                    {"github_id": n, "device": d * 64} for n, d in [(9, "a"), (7, "b"), (7, "c")]
+                ],
+            }
+        return {"state": "current"}
+
+    monkeypatch.setattr(library, "project_share", share)
+    assert library.tick(7) == []
+    calls.clear()
+    now[0] += 1
+    rows[39]["last_edit"] = rows[-1]["updated"] = now[0]
+    assert library.tick(7) == []
+    assert calls == [
+        ("status", rows[-1]["repo"], None),
+        ("sync", rows[-1]["repo"], None),
+        ("status", rows[39]["repo"], None),
+        ("approve", rows[39]["repo"], "b" * 64),
+        ("approve", rows[39]["repo"], "c" * 64),
+    ]
+    calls.clear()
+    now[0] += 1
+    assert library.tick(7) == [] and not calls
+    rows[39]["last_edit"] = now[0]
+    library.tick(7)
+    assert calls[0] == ("status", rows[39]["repo"], None)
+
+
+def test_new_child_promotes_parent_after_editor_is_idle(large_library, monkeypatch):
+    now, rows = large_library
+    calls = []
+
+    def share(req):
+        calls.append(req.repo)
+        return {"state": "current"}
+
+    monkeypatch.setattr(library, "project_share", share)
+    assert library.tick(7) == []
+    for key, parent in (("child", "p39"), ("grandchild", "child")):
+        save(
+            library.conversation_folder() / key / "main.json",
+            {"project": key, "messages": [], "designLink": {"branch": "main", "project": parent}},
+        )
+    monkeypatch.setattr(
+        collaboration, "current", lambda p, *args: (None, "edited" if p == "p39" else "old")
+    )
+    now[0] += 1
+    assert library.tick(7, busy=["grandchild"]) == []
+    assert calls == [rows[0]["repo"]]
+    now[0] += 1
+    assert library.tick(7) == []
+    assert calls == [rows[0]["repo"], rows[-1]["repo"]]
+
+
+def test_fast_discovery_preserves_backlog_and_prioritizes_new_work(large_library, monkeypatch):
+    now, _rows = large_library
+    calls, polls = [], []
+
+    def account(req):
+        if req.action == "account":
+            return {"state": "signed_in", "id": 7}
+        polls.append(req.recent)
+        ids = [999, 998] if req.recent else [100, 101, 102]
+        return {
+            "projects": [
+                {"repo": f"me/outpace-{i:016x}", "pushed": str(i), "owner_id": 8 if i == 999 else 7}
+                for i in ids
+            ]
+        }
+
+    def share(req):
+        calls.append((req.action, req.project or req.repo))
+        return {"state": "current"}
+
+    monkeypatch.setattr(network, "grotto_project", account)
+    monkeypatch.setattr(library, "project_share", share)
+    for key in ("old", "new", "latest"):
+        save(
+            library.conversation_folder() / key / "main.json",
+            {"project": key, "messages": [{"role": "user", "text": "Test"}]},
+        )
+        assert library.tick(7) == []
+        now[0] += 15
+    assert polls == [False, True, True]
+    assert [key for action, key in calls if action == "join"] == [
+        f"me/outpace-{i:016x}" for i in (102, 998, 101)
+    ]
+    assert [key for action, key in calls if action == "create"] == ["old", "new", "latest"]
+
+
+def test_recent_discovery_is_one_page_sorted_by_push(monkeypatch):
+    from mccad.sharing.github import GitHub
+
+    git = object.__new__(GitHub)
+    calls = []
+    monkeypatch.setattr(git, "api", lambda path: calls.append(path) or [{}] * 100)
+    assert git.shared(recent=True) == []
+    assert len(calls) == 1 and "sort=pushed" in calls[0]
+
+
+def test_open_child_allows_upload_only_and_defers_conflicting_download(large_library, monkeypatch):
+    now, rows = large_library
+    calls = []
+
+    def share(req):
+        calls.append((req.repo, req.publish_only))
+        return {"state": "deferred" if req.publish_only else "current"}
+
+    monkeypatch.setattr(library, "project_share", share)
+    assert library.tick(7) == []
+    save(
+        library.conversation_folder() / "child" / "main.json",
+        {"project": "child", "designLink": {"branch": "main", "project": "p39"}},
+    )
+    monkeypatch.setattr(
+        collaboration, "current", lambda p, *args: (None, "edited" if p == "p39" else "old")
+    )
+    now[0] += 1
+    assert library.tick(7, active="child") == []
+    assert calls[-1] == (rows[-1]["repo"], True)
+    now[0] += 1
+    assert library.tick(7, active="child") == []
+    assert len(calls) == 2
+    now[0] += 1
+    assert library.tick(7) == []
+    assert calls[-1] == (rows[-1]["repo"], False)
+
+
+def test_remote_push_wakes_active_editor_without_overwriting_it(large_library, monkeypatch):
+    now, rows = large_library
+    calls = []
+
+    def account(req):
+        if req.action == "account":
+            return {"state": "signed_in", "id": 7}
+        return {"projects": [{"repo": rows[-1]["repo"], "owner_id": 7, "pushed": str(now[0])}]}
+
+    monkeypatch.setattr(network, "grotto_project", account)
+    monkeypatch.setattr(
+        library, "project_share", lambda req: calls.append(req.repo) or {"state": "current"}
+    )
+    assert library.tick(7, active="p39") == []
+    now[0] += 15
+    assert library.tick(7, active="p39") == [{"project": "p39", "state": "active_update"}]
+    assert calls == [rows[0]["repo"]]
+
+
+def test_recent_edits_retry_after_offline_without_blocking_others(large_library, monkeypatch):
+    now, rows = large_library
+    calls = []
+
+    def share(req):
+        calls.append(req.repo)
+        if req.repo == rows[-1]["repo"] and calls.count(req.repo) == 1:
+            return {"state": "offline"}
+        return {"state": "current"}
+
+    monkeypatch.setattr(library, "project_share", share)
+    monkeypatch.setattr(
+        collaboration, "current", lambda p, *args: (None, "edit" if p in ("p38", "p39") else "old")
+    )
+    assert library.tick(7) == []
+    for name in ("p39", "p38"):
+        now[0] += 1
+        save(library.conversation_folder() / name / "main.json", {"project": name})
+        result = library.tick(7)
+        assert [r["state"] for r in result] == (["offline"] if name == "p39" else [])
+    now[0] += 29
+    assert library.tick(7) == []
+    assert calls == [rows[i]["repo"] for i in (0, 39, 38, 39)]

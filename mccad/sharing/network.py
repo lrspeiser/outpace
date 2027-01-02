@@ -32,6 +32,7 @@ class GrottoRequest(Strict):
     repo: str | None = Field(default=None, pattern=f"^{REPOSITORY}$")
     confirm: bool = False
     use_existing: bool = False
+    recent: bool = False
     enabled: bool | None = None
     recipe: Recipe | None = None
 
@@ -169,6 +170,8 @@ def grotto_project(request: GrottoRequest) -> dict[str, object]:
             git = GitHub()
             user = git.identity()
             if request.action == "shared":
+                if request.recent:
+                    return {"projects": git.shared(recent=True)}
                 return {
                     "login": user["login"],
                     "invitations": git.invitations(),

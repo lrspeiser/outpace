@@ -567,6 +567,20 @@ struct ReviewWindow: View {
             nextSharedCheck = .distantPast
         }
         .onChange(of: chat.history.revision) { _,_ in nextSharedCheck = .distantPast }
+        .onChange(of: githubProjects.activeUpdate) { _,_ in nextSharedCheck = .distantPast }
+        .onChange(of: workspace.placementChat.projects) { _,_ in githubProjects.savedWork() }
+        .onChange(of: chat.projects) { before, after in
+            let old = Dictionary(before.map { ($0.id,$0) }, uniquingKeysWith: { a,_ in a })
+            guard after.contains(where: {
+                guard let prior = old[$0.id] else { return true }
+                return $0.revision != prior.revision || $0.updated != prior.updated || $0.title != prior.title
+            }) else { return }
+            githubProjects.savedWork()
+            nextSharedCheck = .distantPast
+        }
+        .onChange(of: chat.hasWork) { _, working in
+            if !working { githubProjects.savedWork(); nextSharedCheck = .distantPast }
+        }
         .onChange(of: chat.history.awaitingSharedCAD(in: chat.topic)) { _, run in
             if run != nil { nextSharedCheck = .distantPast }
         }
@@ -1795,7 +1809,8 @@ struct ReviewWindow: View {
             }
         }
         for board in workspace.recent {
-            dates[LibraryEntry.board(workspace.placementKey(board.id))] = board.updated
+            let synced = githubProjects.projectEdits[LibraryEntry.design(CADProjectKey(project:board.id))] ?? 0
+            dates[LibraryEntry.board(workspace.placementKey(board.id))] = max(board.updated, synced)
         }
         for project in workspace.placementChat.projects {
             let key = LibraryEntry.board(project.id)
@@ -2251,7 +2266,7 @@ struct ReviewWindow: View {
                         openSyncReview=true
                         workspace.showSharing = true
                     },
-                    activity:workspace.page == .assembly ? workspace.placementUpdates(workspace.assemblyID ?? "") : conversationActivity, cadDates:cadDates,previews:railPreviews,
+                    activity:workspace.page == .assembly ? workspace.placementUpdates(workspace.assemblyID ?? "") : conversationActivity, cadDates:cadDates,projectEdits:githubProjects.projectEdits,previews:railPreviews,
                     environment:hasElements,hasComponents:listRun != nil || (workspace.page == .assembly && hasAssemblyChat),
                     hasOptions:chatWorkspace && workflow.key == chat.history.key && workflow.document.review != nil,
                     canChange:canSwitchProject,canBrowse:canBrowseProjects,open:openThread,remove:{requestFiles("delete",$0)},

@@ -224,11 +224,14 @@ class GitHub:
             {"body": ENROLL + json.dumps(device, separators=(",", ":"))},
         )
 
-    def shared(self):
+    def shared(self, *, recent=False):
+        # A small pushed-first poll catches content writes without listing the entire
+        # account on every tick. Keep the periodic full scan for older projects.
         rows = []
-        for page in range(1, 11):
+        sort = "pushed" if recent else "updated"
+        for page in range(1, 2 if recent else 11):
             items = self.api(
-                f"/user/repos?affiliation=collaborator,owner&visibility=private&sort=updated&per_page=100&page={page}"
+                f"/user/repos?affiliation=collaborator,owner&visibility=private&sort={sort}&per_page=100&page={page}"
             )
             rows.extend(
                 {

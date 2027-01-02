@@ -47,8 +47,8 @@
         </div>
         <p class="requirements"><a href="https://github.com/lrspeiser/outpace/releases/tag/mac-v0.19.142">Preview 0.19.142</a> · Apple silicon · macOS 14 or later</p>
         <div class="windows-preview" id="windows-download">
-          <a class="button" href="https://github.com/lrspeiser/outpace/releases/download/windows-v0.19.116-preview.18/Outpace-Setup-x64.exe"><svg aria-hidden="true"><use href="#download"/></svg>Download for Windows</a>
-          <p class="requirements"><a href="https://github.com/lrspeiser/outpace/releases/tag/windows-v0.19.116-preview.18">Windows 11 preview 18</a> · x64 · Unsigned installer · <a href="https://github.com/lrspeiser/outpace/releases/download/windows-v0.19.116-preview.18/Outpace-Setup-x64.sha256">SHA-256</a><br>Requires WebView2 and a connected AI client such as Codex.</p>
+          <a class="button" href="https://github.com/lrspeiser/outpace/releases/download/windows-v0.19.116-preview.19/Outpace-Setup-x64.exe"><svg aria-hidden="true"><use href="#download"/></svg>Download for Windows</a>
+          <p class="requirements"><a href="https://github.com/lrspeiser/outpace/releases/tag/windows-v0.19.116-preview.19">Windows 11 preview 19</a> · x64 · Unsigned installer · <a href="https://github.com/lrspeiser/outpace/releases/download/windows-v0.19.116-preview.19/Outpace-Setup-x64.sha256">SHA-256</a><br>Requires WebView2. <a href="#connect">Choose a subscription or an API key</a>.</p>
         </div>
       </div>
       <figure class="showcase">
@@ -620,17 +620,33 @@
         <div>
           <p class="eyebrow">Get started</p>
           <h2 id="setup-heading">Your first design.</h2>
-          <p class="lead">Use your own ChatGPT, Claude or Gemini account. On Windows, install your preferred AI client before connecting.</p>
+          <p class="lead">Use your ChatGPT subscription or an OpenAI project key. Claude and Gemini are also available through their coding clients.</p>
           <a class="button" href="https://github.com/lrspeiser/outpace/releases/download/mac-v0.19.142/Outpace.zip"><svg aria-hidden="true"><use href="#download"/></svg>Download for Mac</a>
           <p class="requirements">Apple notarized · 168 MiB · <a href="https://github.com/lrspeiser/outpace/releases/download/mac-v0.19.142/Outpace.zip.sha256">SHA-256</a></p>
           <div class="windows-preview">
-          <a class="button" href="https://github.com/lrspeiser/outpace/releases/download/windows-v0.19.116-preview.18/Outpace-Setup-x64.exe"><svg aria-hidden="true"><use href="#download"/></svg>Download for Windows</a>
-          <p class="requirements"><a href="https://github.com/lrspeiser/outpace/releases/tag/windows-v0.19.116-preview.18">Windows 11 preview 18</a> · x64 · Unsigned installer · <a href="https://github.com/lrspeiser/outpace/releases/download/windows-v0.19.116-preview.18/Outpace-Setup-x64.sha256">SHA-256</a><br>Requires WebView2 and a connected AI client such as Codex.</p>
+          <a class="button" href="https://github.com/lrspeiser/outpace/releases/download/windows-v0.19.116-preview.19/Outpace-Setup-x64.exe"><svg aria-hidden="true"><use href="#download"/></svg>Download for Windows</a>
+          <p class="requirements"><a href="https://github.com/lrspeiser/outpace/releases/tag/windows-v0.19.116-preview.19">Windows 11 preview 19</a> · x64 · Unsigned installer · <a href="https://github.com/lrspeiser/outpace/releases/download/windows-v0.19.116-preview.19/Outpace-Setup-x64.sha256">SHA-256</a><br>Requires WebView2. <a href="#connect">Choose a subscription or an API key</a>.</p>
           </div>
         </div>
         <ol class="onboarding">
           <li><h3>Open Outpace</h3><p>On Windows 11, run the installer and open Outpace from Start. On an Apple silicon Mac with macOS 14 or later, unzip the download and drag Outpace to Applications.</p></li>
-          <li><h3>Connect your account</h3><p><a data-film="agents" href="/assets/rebuilt-agents.mp4">Watch agent setup</a> or follow the prompts. Start with ChatGPT via Codex, or choose Claude Code or Gemini via Antigravity. You need access to the client you choose. Click <strong>Install</strong> if offered, sign in through your browser, then click <strong>Check connection and start</strong>. <a href="https://github.com/lrspeiser/outpace/blob/main/docs/connect-agent.md#start-inside-outpace">Setup guide ↗</a></p></li>
+          <li id="connect">
+            <h3>Choose how to connect</h3>
+            <p>In Outpace, select ChatGPT and choose one option. <a href="/assets/setup-windows.png">See the Windows sign-in screen</a>.</p>
+            <details name="billing">
+              <summary>Use my ChatGPT subscription</summary>
+              <p>Sign in with ChatGPT through Codex. If you’re already signed in, select <strong>Check connection</strong> on Windows or <strong>Check connection and start</strong> on Mac. Usage counts toward your plan.</p>
+              <p>See the subscription screen on <a href="/assets/setup-windows-plan.png">Windows</a> or <a href="/assets/setup-mac-plan.png">Mac</a>.</p>
+            </details>
+            <details name="billing">
+              <summary>Use an API key provided by my team</summary>
+              <p>On Windows, select the team key option. On Mac, expand <strong>Use an OpenAI API key</strong>. Paste your team or personal key only in the app, choose a model and select <strong>Activate API billing</strong>.</p>
+              <p>OpenAI bills the project that owns the key separately from ChatGPT. You can use a key without installing Codex.</p>
+              <p>See the API key screen on <a href="/assets/setup-windows-key.png">Windows</a> or <a href="/assets/setup-mac-key.png">Mac</a>.</p>
+            </details>
+            <p>Already connected? Open <strong>AI connection → Switch account</strong> on Windows or <strong>Chat settings → Connect or change account…</strong> on Mac.</p>
+            <p><a data-film="agents" href="/assets/rebuilt-agents.mp4">Watch agent setup</a> · <a href="https://github.com/lrspeiser/outpace/blob/main/docs/connect-agent.md#start-inside-outpace">Setup guide ↗</a></p>
+          </li>
           <li><h3>Click + New and attach the game manual</h3>
             <div class="prompt">
               <p>We&#x27;re building a robot for REBUILT. Read the game manual and show us how to score, what the field looks like and which rules matter most. Can we collect balls and still fit under the trench? Show us a sketch with the page numbers.</p>
@@ -650,7 +666,7 @@
       <div>
         <details>
           <summary>What changes with my AI provider or plan?</summary>
-          <p>All three providers support in-app chat, markup, CAD and Make. ChatGPT is preselected and supports steering a task while it runs. Claude and Gemini queue follow-ups. Web research depends on account access.</p>
+          <p>All three providers support in-app chat, markup, CAD and Make. ChatGPT through Codex supports steering an active Agent task. With a direct OpenAI key, wait until the current request finishes. Claude and Gemini queue follow-ups. Web research depends on account access.</p>
           <p><strong>Auto · Best for CAD</strong> uses the most reasoning for building and checking. <strong>Optimize for plan</strong> saves effort on simpler tasks. Provider limits and charges apply. Neither setting caps spending. <a href="https://github.com/lrspeiser/outpace/blob/main/docs/connect-agent.md#choose-the-effort-for-a-design">Compare settings ↗</a></p>
         </details>
         <details>

@@ -56,6 +56,7 @@ final class ReviewScene {
     private var showingWireframe = false
     private var scaleBounds: Bounds?
     private var previous: String?
+    private var beforeSpotlight: [String:(SCNGeometry,CGFloat,Int)] = [:]
     private var total = Bounds()
 
     var names: [String] { indexed.keys.sorted() }
@@ -587,7 +588,7 @@ final class ReviewScene {
     }
 
     func visibleHit(_ hit: SCNHitTestResult) -> Bool {
-        section?.contains(hit.worldCoordinates) ?? true
+        hit.node.opacity > 0 && (section?.contains(hit.worldCoordinates) ?? true)
     }
 
     func update(active: String?, cadOffset: SIMD3<Float>, highlighted: Set<String>,
@@ -757,6 +758,74 @@ final class ReviewScene {
         frameIllustration(focus:[selected],aspect:aspect,eye:simd_normalize(SIMD3<Float>(0.86,0.46,0.33)),margin:1.55)
     }
 
+    func removeSpotlight() {
+        for (key, prior) in beforeSpotlight {
+            guard let node=indexed[key] else { continue }
+            node.geometry=prior.0
+            node.opacity=prior.1
+            node.renderingOrder=prior.2
+        }
+        beforeSpotlight.removeAll()
+    }
+
+    // Temporary inspection only. Clone geometry so repeated instances can be
+    // distinguished without changing the source mesh or the selection for edits.
+    func spotlight(_ keys:Set<String>, frame:Bool, isolated:Bool=false) {
+        removeSpotlight()
+        guard !keys.isEmpty,keys.isSubset(of:Set(names)) else { return }
+        for (key,node) in indexed where !node.isHidden {
+            guard let original=node.geometry else {continue}
+            beforeSpotlight[key]=(original,node.opacity,node.renderingOrder)
+            guard keys.contains(key) else {
+                if isolated { node.opacity=0 }
+                else {
+                    node.opacity=0.065
+                    node.renderingOrder = -1
+                }
+                continue
+            }
+            guard let g=original.copy() as? SCNGeometry else {continue}
+            let ink=SCNMaterial()
+            ink.diffuse.contents=NSColor(srgbRed:0.08, green:0.92, blue:0.77, alpha:1)
+            ink.emission.contents=NSColor(srgbRed:0.01, green:0.17, blue:0.13, alpha:1)
+            // Keep the highlighted faces in the last transparency pass, above
+            // even many overlapping ghosted surfaces on a dense assembly.
+            ink.readsFromDepthBuffer=false
+            ink.writesToDepthBuffer=false
+            ink.transparency=0.94
+            ink.isDoubleSided=true
+            g.materials=[ink]
+            node.geometry=g
+            node.renderingOrder=4
+        }
+        if frame {
+            camera.camera?.usesOrthographicProjection=true
+            let size=drawingView?.bounds.size ?? CGSize(width:650,height:530)
+            let ratio=Float(max(size.width,1)/max(size.height,1))
+            frameIllustration(focus:keys,aspect:ratio,eye:subjectEye(keys),margin:1.28)
+        }
+    }
+
+    private func subjectEye(_ keys:Set<String>) -> SIMD3<Float> {
+        // Look across the broad face of thin stock rather than down its edge.
+        var eye=SIMD3<Float>(0.76,0.63,1)
+        if let key=keys.sorted().first,let b=bounds[key] {
+            let size=b.hi-b.lo
+            let axis=size.x<size.y ? (size.x<size.z ? 0:2) : (size.y<size.z ? 1:2)
+            if size[axis]<size.max()*0.25 { eye[axis]=1.38 }
+        }
+        return simd_normalize(eye)
+    }
+
+    func changedParts(since prior:ReviewScene) -> Set<String> {
+        var changed=Set<String>()
+        for (key,b) in bounds {
+            guard let old=prior.bounds[key] else {changed.insert(key); continue}
+            if simd_distance(b.lo,old.lo)>0.000001 || simd_distance(b.hi,old.hi)>0.000001 { changed.insert(key) }
+        }
+        return changed
+    }
+
     func focusVersion(_ keys:Set<String>) {
         setAssemblyColors(nil,muted:true)
         let selected=Set(names).intersection(keys)
@@ -772,18 +841,19 @@ final class ReviewScene {
                         node.geometry=geometry
                         node.renderingOrder=10
                     }
-                } else { node.opacity=0.18 }
+                } else { node.opacity=0.09 }
             }
         }
         scene.background.contents=NSColor(srgbRed:0.09,green:0.145,blue:0.17,alpha:1)
         // A diagonal camera can hide symmetric edits behind each other. Fit the
         // selected group but keep surrounding geometry in view as a scale reference.
-        let eye=simd_normalize(SIMD3<Float>(0.42,0.62,1))
+        camera.camera?.usesOrthographicProjection=true
+        let eye=subjectEye(selected)
         frameIllustration(focus:[],aspect:720.0/420.0,eye:eye)
         if !selected.isEmpty,let whole=camera.camera?.orthographicScale {
-            frameIllustration(focus:selected,aspect:720.0/420.0,eye:eye,margin:1.28)
+            frameIllustration(focus:selected,aspect:720.0/420.0,eye:eye,margin:1.04)
             if let zoom=camera.camera?.orthographicScale {
-                camera.camera?.orthographicScale=max(whole*0.38,min(zoom,whole*1.18))
+                camera.camera?.orthographicScale=max(whole*0.16,min(zoom,whole*1.18))
             }
         }
     }

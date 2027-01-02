@@ -36,6 +36,7 @@ AGENT_TOOLS = {
     "show_interactive_view": "Drawing an interactive illustration",
     "propose_equipment": "Preparing equipment for your review",
     "save_material_review": "Showing part requirements in Make",
+    "focus_cad_parts": "Focusing on the parts in CAD",
     "plan_manufacturing": "Showing parts in Make",
     "manufacturing_parts": "Finding parts in the visible version",
     "manufacturing_review": "Checking geometry and manufacturing tradeoffs",
@@ -306,6 +307,8 @@ def publish_result(tool, value, call_id, emit):
         emit("equipment_proposal", machines=value["machines"])
     elif tool == "save_material_review":
         emit("material_review", run=value["run"], count=value["count"])
+    elif tool == "focus_cad_parts":
+        emit("cad_subject", run=value["run"], occurrences=value["occurrences"])
     elif tool == "plan_manufacturing":
         emit("make_plan", plan=value)
     elif tool == "manufacturing_export":

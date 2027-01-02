@@ -270,6 +270,7 @@ struct ReviewWindow: View {
     @StateObject private var timeline = ProjectTimelineState()
     @State private var reviewingHistory = false
     @State private var pausedAtStage: String?
+    @State private var keepTopicDuringTurn: String?
     @State private var assemblyStep: GuideStepView?
     private var showsAssemblyBook: Bool {
         workspace.panel == .assembly && workspace.guideOpen && !workspace.details && !workspace.drawingMode
@@ -503,7 +504,12 @@ struct ReviewWindow: View {
             comparing = false
             showSituation = false
             reviewingHistory = false
-            state.openRun(view.id, iteration: view.iteration)
+            state.openRun(view.id, iteration: view.iteration,followChanges:chat.topic==chat.turnTopic)
+            if state.subject != nil, chat.turnTopic==chat.topic, workspace.panel == .parts,
+               !parts.showBed, !workspace.details, workspace.canvasPage == .topic,
+               keepTopicDuringTurn == nil || keepTopicDuringTurn != chat.history.turn {
+                workspace.canvasPage = .model
+            }
             if (workspace.panel == .options || workspace.panel == .environment) &&
                chat.history.mode == .guided && chat.draft.isEmpty && chat.turnTopic == chat.topic {
                 workspace.navigate(state.active?.isFlowLayout == true ? .options : .design)
@@ -674,6 +680,19 @@ struct ReviewWindow: View {
             chat.syncDecision(decision)
         }
         .onChange(of: chat.presentation?.id) { _, _ in followChatPreview() }
+        .onReceive(chat.subjectRequests) { request in
+            guard chatWorkspace,workspace.page == .design, chat.turnTopic==chat.topic,
+                  pausedAtStage==nil,!reviewingHistory,!workspace.inspectingSTEP,
+                  !workspace.drawingMode,!workspace.visibleIllustration,workspace.visibleResult==nil,
+                  state.active?.projectID==chat.history.project,state.active?.branch==chat.history.key.branch,
+                  workspace.canvasPage == .model || separatePage(checkSession)==nil ||
+                    (workspace.panel == .parts && !parts.showBed && !workspace.details && workspace.canvasPage == .topic &&
+                     (keepTopicDuringTurn == nil || keepTopicDuringTurn != chat.history.turn)) else {return}
+            state.followSubject(request)
+            if state.subject != nil, state.active?.id == request.run, workspace.panel == .parts {
+                workspace.canvasPage = .model
+            }
+        }
         .onOpenURL { url in
             guard url.isFileURL else { return }
             routeCAD(url)
@@ -1121,7 +1140,10 @@ struct ReviewWindow: View {
         return VStack(spacing:0) {
             if shared && (chat.topic != "design" || detail != nil || separate != nil) {
                 let version=chatVersions.firstIndex(where:{$0.id==state.active?.id}).map {" · V" + String($0+1)} ?? ""
-                CanvasTabs(model:"Shared CAD" + version,topic:separate,detail:detail,current:page) { workspace.canvasPage=$0 }
+                CanvasTabs(model:"Shared CAD" + version,topic:separate,detail:detail,current:page) { next in
+                    keepTopicDuringTurn = next == .topic && chat.running ? chat.history.turn : nil
+                    workspace.canvasPage=next
+                }
             } else if !shared && separate != nil && detail != nil {
                 CanvasTabs(model:nil,topic:separate,detail:detail,current:page) { workspace.canvasPage=$0 }
             }
@@ -3787,6 +3809,11 @@ struct ReviewWindow: View {
                             Spacer()
                         }.controlSize(.small).padding(10)
                     }
+                }
+                if let subject=state.subject {
+                    CADSubjectBar(subject:subject,isolated:state.subjectIsolated,
+                                  toggleContext:state.toggleSubjectContext,dismiss:state.dismissSubject)
+                        .padding(.top,62)
                 }
                 if let item=state.active,let receipt=item.mountReceipt,state.part == nil,
                    workspace.page == .design,!workspace.drawingMode,state.motion == nil,

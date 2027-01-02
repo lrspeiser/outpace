@@ -186,6 +186,27 @@ def test_agent_scope_and_receipt(assembly, tmp_path):
     assert {"read_make_parts", "save_make_guide"} <= {
         t.name for t in asyncio.run(server.list_tools())
     }
+    focus = call("focus_cad_parts", run=run, occurrences=["right"])
+    assert focus == {"run": run, "occurrences": ["right"]}
+    for keys in ([], ["right", "right"], ["missing"], [f"ID_{i}" for i in range(33)]):
+        with pytest.raises(Exception, match="distinct CAD|exact modeled"):
+            call("focus_cad_parts", run=run, occurrences=keys)
+    with pytest.raises(Exception, match="CAD changed"):
+        call("focus_cad_parts", run="old", occurrences=["right"])
+    frames = []
+    item_event(
+        "item/completed",
+        {
+            "type": "mcpToolCall",
+            "tool": "focus_cad_parts",
+            "server": "mccad",
+            "status": "completed",
+            "id": "subject",
+            "result": {"structuredContent": focus},
+        },
+        lambda name, **payload: frames.append((name, payload)),
+    )
+    assert ("cad_subject", focus) in frames
     plan = call("plan_manufacturing", process="print", occurrences=["left", "right"])
     assert plan["run"] == run and len(plan["parts"]) == 1
     assert sorted(plan["parts"][0]["copies"]) == ["left", "right"]

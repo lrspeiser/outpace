@@ -20,6 +20,8 @@ struct SceneContents {
     }
 
     var product = Set<String>()
+    var partTypes = [String:String]()
+    var parentFrames = [String:String]()
     var supplierNames = [String:String]()
 
     func title(_ key:String) -> String {
@@ -68,7 +70,7 @@ struct SceneContents {
     static func decode(_ data:Data, names:Set<String>) -> Self {
         struct Source:Decodable {
             struct Frame:Decodable { let parent: String? }
-            struct Occurrence:Decodable { let role, frame: String? }
+            struct Occurrence:Decodable { let role, frame, part: String? }
             struct Graph:Decodable {
                 let occurrences: [String:Occurrence]
                 let frames: [String:Frame]?
@@ -84,6 +86,8 @@ struct SceneContents {
             let role = part.role ?? "product"
             if role == "product" {
                 result.product.insert(key)
+                result.partTypes[key] = part.part
+                result.parentFrames[key] = part.frame
                 // Moving subframes stay with their parent subsystem, even when nested.
                 var root = part.frame
                 var visited = Set<String>()

@@ -673,6 +673,7 @@ final class CADChatState: ObservableObject {
     @Published private(set) var projects: [CADChatProject]
     private(set) var presentation: CADChatPresentation? { get { session.presentation } set { session.presentation = newValue } }
     let previewRequests = PassthroughSubject<CADChatPresentation,Never>()
+    let subjectRequests = PassthroughSubject<CADSubjectRequest,Never>()
     let stageJump = PassthroughSubject<String?,Never>()
 
     @discardableResult
@@ -1532,6 +1533,9 @@ final class CADChatState: ObservableObject {
         if pinSketch, let newSketch { history.setSketchPin(newSketch, in:origin) }
         messages.append(CADChatMessage(role: "user", text: text, sketch: newSketch, intake:advance?.rawValue, cadRun:viewing, topic:origin))
         history.messages = messages
+        if let viewing, newSketch == nil {
+            subjectRequests.send(CADSubjectRequest(run:viewing,text:text))
+        }
         if clearDraft { draft = "" }
         persist()
     }
@@ -1994,10 +1998,16 @@ final class CADChatState: ObservableObject {
                     materialReview:true,cadRun:run,topic:"make",postedFrom:turnTopic == "make" ? nil : turnTopic))
                 persist()
             }
+        case "cad_subject":
+            if let run=message["run"] as? String,run==turnRun,
+               let keys=message["occurrences"] as? [String] {
+                subjectRequests.send(CADSubjectRequest(run:run,keys:Set(keys)))
+            }
         case "make_plan":
             if let value = message["plan"], let data = try? JSONSerialization.data(withJSONObject:value),
                let plan = try? JSONDecoder().decode(MakePlan.self, from:data), plan.run == turnRun,
                !plan.parts.isEmpty, !plan.parts.contains(where:{$0.copies.isEmpty}) {
+                subjectRequests.send(CADSubjectRequest(run:plan.run,keys:Set(plan.copies)))
                 history.messages.append(CADChatMessage(role:"assistant",text:plan.summary,makePlan:plan,
                     cadRun:plan.run,topic:"make",postedFrom:turnTopic == "make" ? nil : turnTopic))
                 persist()
@@ -2012,6 +2022,9 @@ final class CADChatState: ObservableObject {
             if let value = message["receipt"], let data = try? JSONSerialization.data(withJSONObject:value),
                let receipt = try? JSONDecoder().decode(ManufacturingReceipt.self, from:data),
                receipt.run == turnRun, !receipt.files.isEmpty {
+                if let key=receipt.part,key.hasPrefix("part:") {
+                    subjectRequests.send(CADSubjectRequest(run:receipt.run,part:String(key.dropFirst(5))))
+                }
                 if !history.messages.contains(where:{$0.manufacturing?.folder == receipt.folder}) {
                     history.messages.append(.export(receipt,from:turnTopic))
                     persist()

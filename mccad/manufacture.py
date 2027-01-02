@@ -429,6 +429,28 @@ def register(server, context, path):
         }
 
     @server.tool()
+    def focus_cad_parts(run: str, occurrences: list[str]) -> dict[str, object]:
+        """Request a temporary close-up of existing product parts in the active 3D view.
+        Use the exact run and occurrence IDs from manufacturing_parts. No edit or export.
+        The user may be looking at another view or have disabled following.
+        """
+        request = current()
+        if run != request.run:
+            raise ValueError("CAD changed. Read manufacturing_parts again before focusing.")
+        if not 1 <= len(occurrences) <= 32 or len(set(occurrences)) != len(occurrences):
+            raise ValueError("Focus on 1 to 32 distinct CAD occurrences.")
+        data = snapshot(request, read_printer=False)
+        names = {
+            key
+            for row in data["items"]
+            if row["id"].startswith("part:")
+            for key in row["occurrences"]
+        }
+        if not set(occurrences) <= names:
+            raise ValueError("Use exact modeled occurrences from manufacturing_parts.")
+        return {"run": request.run, "occurrences": occurrences}
+
+    @server.tool()
     def plan_manufacturing(process: Process, occurrences: list[str]) -> dict[str, object]:
         """Show one visual Make selection in chat. Use exact occurrence IDs from manufacturing_parts, including each requested copy. No export, slicing, printer connection or order."""
         request = current()

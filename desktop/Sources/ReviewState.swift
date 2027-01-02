@@ -42,7 +42,23 @@ final class ReviewState: ObservableObject {
     private var beforeGroupFocus: Set<String>?
     @Published private(set) var contents = SceneContents()
     @Published private(set) var proximity: ProximityPreview?
+    @Published private(set) var subject: CADSubject?
+    private var beforeSubject: ReviewCameraPose?
+    @Published private(set) var subjectIsolated=false
+    private var subjectDismissed=false
+    func toggleSubjectContext() {
+        guard let subject,let model else {return}
+        subjectIsolated.toggle()
+        model.spotlight(subject.keys,frame:false,isolated:subjectIsolated)
+        model.drawingView?.needsDisplay=true
+    }
+    func dismissSubject() {
+        subjectDismissed=true
+        clearSubject()
+        resetCamera()
+    }
     @Published private(set) var model: ReviewScene? {
+        willSet { clearSubject(restore:false); subjectDismissed=false }
         didSet {
             proximity = nil
             beforeGroupFocus = nil
@@ -327,13 +343,15 @@ final class ReviewState: ObservableObject {
         }
     }
 
-    func openRun(_ run: String, iteration: CADIteration? = nil, historical: Bool = false) {
+    func openRun(_ run: String, iteration: CADIteration? = nil, historical: Bool = false, followChanges:Bool=false) {
         refresh(followResults: false)
         guard let item = options.first(where: { $0.id == run }) else { return }
         // A checkpoint can grow from a detail into a whole assembly. Fit the new
         // bounds in the same preset unless the user has moved the camera.
         let continuing = active?.projectID == item.projectID && reviewingChatOption
         let pose = continuing && manualCamera ? model?.pose : nil
+        let prior = followChanges && active?.projectID == item.projectID &&
+            active?.branch == item.branch && active?.id != item.id ? model : nil
         let previousPreset = preset
         let previousProjection = projection
         guard choose(item, accents: Set(iteration?.highlights ?? [])) else { return }
@@ -344,6 +362,14 @@ final class ReviewState: ObservableObject {
             preset = previousPreset
             projection = previousProjection
             resetCamera()
+        }
+        if followChanges,let model {
+            let marks=Set(iteration?.highlights ?? [])
+            let changed=prior.map{model.changedParts(since:$0)} ?? []
+            let keys=(marks.isEmpty ? changed : marks).intersection(contents.product)
+            if !keys.isEmpty {
+                followSubject(CADSubjectRequest(run:run,keys:keys))
+            }
         }
         if !hasDetail && iteration?.phase == "wireframe" && display != .wireframe { setDisplay(.wireframe) }
         if let changes = iteration?.changes, let errors=model?.poseDiscrepancies(changes), !errors.isEmpty {
@@ -513,7 +539,40 @@ final class ReviewState: ObservableObject {
         redraw()
     }
 
+    func followSubject(_ request:CADSubjectRequest) {
+        guard followAgent,active?.id==request.run,canArrange,let model,
+              part==nil,proximity==nil,operation==nil,active?.hasCableReview != true,
+              structuralField==nil,!thermalDisplayed,display == .solid else {return}
+        if request.text != nil {subjectDismissed=false}
+        guard !subjectDismissed else {return}
+        guard let target=contents.subject(request),target.keys.isDisjoint(with:hidden),
+              target.keys.isDisjoint(with:evidence.solidInterferences) else {
+            clearSubject()
+            return
+        }
+        guard target != subject else { return }
+        clearSubject()
+        if !manualCamera { beforeSubject=model.pose }
+        subject=target
+        model.spotlight(target.keys,frame:!manualCamera)
+        cameraReset += 1
+        publishContext()
+    }
+
+    func clearSubject(restore:Bool=true) {
+        guard subject != nil else {return}
+        model?.removeSpotlight()
+        subject=nil
+        subjectIsolated=false
+        if restore,let prior=beforeSubject,!manualCamera {
+            model?.applyCamera(prior)
+            cameraReset += 1
+        }
+        beforeSubject=nil
+    }
+
     func select(_ key: String?) {
+        clearSubject(restore:false)
         if let key, model?.names.contains(key) != true { return }
         if part != key { clearCADEdges() }
         pickedEdge = nil
@@ -673,6 +732,7 @@ final class ReviewState: ObservableObject {
     }
 
     func showMembers(_ members:Set<String>, visible:Bool) {
+        clearSubject()
         guard canArrange, proximity == nil else { return }
         if !members.isDisjoint(with:contents.external) { beforeGroupFocus = nil }
         if visible { hidden.subtract(members) } else { hidden.formUnion(members) }
@@ -681,6 +741,7 @@ final class ReviewState: ObservableObject {
     }
 
     func focusProduct(_ group:SceneContents.Group?) {
+        clearSubject()
         guard canArrange, proximity == nil, let model else { return }
         let members = group?.members ?? contents.product
         guard members.isSubset(of:contents.product), let box = model.combinedBounds(members) else { return }
@@ -758,6 +819,7 @@ final class ReviewState: ObservableObject {
     }
 
     func inspectPair(_ pair:[String]) {
+        clearSubject()
         guard let model,let frame=model.boundsForPair(pair) else { highlight(pair); return }
         hidden=Set(model.names).subtracting(pair)
         requested=Set(pair)
@@ -774,6 +836,7 @@ final class ReviewState: ObservableObject {
     }
 
     func resetCamera() {
+        clearSubject()
         guard let model else { return }
         var frame = model.framingBounds
         if let baseline = comparison?.baseline {
@@ -799,6 +862,7 @@ final class ReviewState: ObservableObject {
     }
 
     func setAssemblyColors(_ value: AssemblyColors) {
+        clearSubject()
         assemblyColors = value
         applyAssemblyColors()
         redraw()
@@ -834,6 +898,7 @@ final class ReviewState: ObservableObject {
     }
 
     func setDisplay(_ value: ModelDisplay) {
+        clearSubject()
         display = value
         model?.setDisplay(value, section: section)
         comparison?.baseline.setDisplay(value, section: section)
@@ -848,6 +913,7 @@ final class ReviewState: ObservableObject {
     }
 
     func closeComparison() {
+        clearSubject()
         requested = []
         comparison = nil
         applyAssemblyColors()

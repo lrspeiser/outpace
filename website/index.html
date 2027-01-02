@@ -232,13 +232,14 @@
               </video>
               <div class="chapters" role="group" aria-label="Merge two subsystems chapters">
                 <button data-seek="0" data-tip="Start each variation from the same design. Give the work a name.">0:00 Give each team a variation</button>
-                <button data-seek="11.674" data-tip="Ask for one change and state what to keep." data-prompt="I&#x27;m working on the hopper. Give the balls a little more protection by making the tray sides taller. Keep the rest of the robot as it is and show me the updated CAD.">0:12 Hopper team</button>
+                <button data-seek="11.674" data-tip="Send the request in a variation. In Shared CAD, Tray Side × 2 identifies both walls." data-prompt="I&#x27;m working on the hopper. Give the balls a little more protection by making the tray sides taller. Keep the rest of the robot as it is and show me the updated CAD.">0:12 Hopper team</button>
                 <button data-seek="21.362" data-tip="Give the intake its own scope." data-prompt="I&#x27;m working on the intake. Make the front ramp a bit wider so we catch balls coming in off center. Leave the rest of the robot alone. Show me the new CAD and check that it fits.">0:21 Intake team</button>
                 <button data-seek="30.691" data-tip="Compare against the current main version.">0:31 Compare the first change</button>
                 <button data-seek="40.379" data-tip="Review open checks before merging into the working preview.">0:40 Review before merging</button>
                 <button data-seek="51.559" data-tip="Resolve the title, then check the combined design.">0:52 Resolve the shared title</button>
                 <button data-seek="62.769" data-tip="Choose Merge as working preview after checking the result.">1:03 Read the combined check</button>
-                <button data-seek="75.179" data-tip="Recheck the loaded robot after merging. The STEP below contains both edits.">1:15 Inspect both edits</button>
+                <button data-seek="75.179" data-tip="Versions keeps both teams’ work available after merging.">1:15 Keep both variations</button>
+                <button data-seek="77.606" data-tip="Look for the two walls, the ramp and its guides. Repeat the loaded clearance and pickup tests on this version." data-prompt="After the merge, where are the taller tray sides and the wider intake ramp with its guides? Show those pieces together on the robot so we can check both teams&#x27; work. Keep the CAD as it is.">1:18 Inspect both edits</button>
               </div>
               <div class="resources">
                 <a href="/assets/REBUILT-merged.step">Download the merged robot ↗</a>
@@ -254,7 +255,8 @@
                 <p><strong>0:40</strong> The first check found no solid overlaps. We’ll take the hopper as a working preview. That leaves the real question, whether it keeps balls in, open for testing.</p>
                 <p><strong>0:52</strong> Now compare the intake. Both teams changed the title. Keep the current name. The independent changes to the tray and ramp stay together. Check the combination again.</p>
                 <p><strong>1:03</strong> Here are the three views. Current robot, intake changes, and the result. The combined check found no solid overlaps. We can merge this one as a working preview too.</p>
-                <p><strong>1:15</strong> Both variations are still in Versions. Back on main, we have taller tray walls and guides on a wider ramp. Next, repeat the loaded clearance and pickup tests.</p>
+                <p><strong>1:15</strong> Both variations are still in Versions.</p>
+                <p><strong>1:18</strong> Back on main, we have taller tray walls and guides on a wider ramp. Next, repeat the loaded clearance and pickup tests.</p>
               </details>
               <a class="next-lesson" data-film="bom" href="/assets/rebuilt-bom.mp4">Next · Build the parts list →</a>
             </article>
@@ -499,18 +501,20 @@
             </article>
             <article data-player="drawings" hidden>
               <div class="lesson-topic">Lesson 13 / 13 · Shop drawings</div>
-              <h3 class="question">What should we send the shop for the hopper sides?</h3>
-              <video controls playsinline preload="none" poster="/assets/rebuilt-drawings.jpg" aria-label="What should we send the shop for the hopper sides?" src="/assets/rebuilt-drawings.mp4">
+              <h3 class="question">Which two walls should the shop cut?</h3>
+              <video controls playsinline preload="none" poster="/assets/rebuilt-drawings.jpg" aria-label="Which two walls should the shop cut?" src="/assets/rebuilt-drawings.mp4">
                 <track kind="captions" src="/assets/rebuilt-drawings.vtt" srclang="en" label="English">
                 <a href="/assets/rebuilt-drawings.mp4">Watch Shop drawings</a>
               </video>
               <div class="chapters" role="group" aria-label="Shop drawings chapters">
-                <button data-seek="0" data-tip="Check the version and part in the robot before requesting files.">0:00 Choose the part</button>
-                <button data-seek="9.468" data-tip="Use Make on the current preview. This leaves the shared design alone." data-prompt="Can you use Make to give the shop a dimensioned PDF and a full-size DXF of our tall hopper side? Show me which part it is, and check the outline against our current CAD preview.">0:09 Ask for both files</button>
-                <button data-seek="18.443" data-tip="The preview shows a 6 mm panel. Check the highlighted location and overall dimensions.">0:18 Check which side</button>
-                <button data-seek="28.682" data-tip="Open Generated files in the sidebar. Select View PDF on the tray side.">0:29 Find the files again</button>
-                <button data-seek="37.605" data-tip="Read the dimensions on page one and the notes on page two. Material, tolerances and finish are still open.">0:38 Inspect the drawing</button>
-                <button data-seek="47.904" data-tip="The DXF has one closed profile per part. Verify scale in the receiving CAD or CAM program.">0:48 Save the right file</button>
+                <button data-seek="0" data-tip="Use the version with the taller hopper. Ask to see the part as well as the files." data-prompt="Can you use Make to give the shop a dimensioned PDF and a full-size DXF of our tall hopper side? Show me which part it is, and check the outline against our current CAD preview.">0:00 Ask for the two walls</button>
+                <button data-seek="11.256" data-tip="The tray holds the balls. Its floor, supports and walls belong to one assembly.">0:11 Find the hopper</button>
+                <button data-seek="19.505" data-tip="Check that both sides are selected and the floor is excluded.">0:20 Match both walls</button>
+                <button data-seek="29.953" data-tip="Compare the isolated CAD to the dimensions in the sketch.">0:30 Check the outline</button>
+                <button data-seek="41.761" data-tip="Use Show context to check placement and Whole model to finish.">0:42 Return to the robot</button>
+                <button data-seek="51.305" data-tip="The file stays in Generated files, even after you leave this chat.">0:51 Find the files again</button>
+                <button data-seek="61.394" data-tip="Check the drawing notes before you send anything.">1:01 Inspect the drawing</button>
+                <button data-seek="70.983" data-tip="A drawing and a flat outline still need a shop review.">1:11 Save the right file</button>
               </div>
               <div class="resources">
                 <a href="/assets/REBUILT-tray-side.pdf">Review the drawing (PDF) ↗</a>
@@ -520,12 +524,14 @@
               </div>
               <details class="transcript">
                 <summary>Read the narration</summary>
-                <p><strong>0:00</strong> The hopper team raised these walls to keep loose balls inside. We need two matching side panels. Start on the version with the taller sides.</p>
-                <p><strong>0:09</strong> Ask for a drawing you can read, and a full size outline the shop can open. Ask Outpace to check both against this preview.</p>
-                <p><strong>0:18</strong> There’s our panel in teal. It’s a hundred and sixty seven millimeters long and a hundred and fifty nine high. The thin edge shows the thickness.</p>
-                <p><strong>0:29</strong> Expand the project, then choose Generated files. The tray side is saved here, so you can come back without searching through the chat.</p>
-                <p><strong>0:38</strong> Click View PDF. The first page shows the same piece from four angles. On the second page, check how many you need and what’s still undecided.</p>
-                <p><strong>0:48</strong> Save the PDF for review and the D X F for the outline. Confirm units and material with your shop before anyone cuts stock.</p>
+                <p><strong>0:00</strong> The robot loses balls over the sides of its hopper. We made the walls taller. Now we need to cut two panels. Ask Outpace for a drawing and a full size outline.</p>
+                <p><strong>0:11</strong> First, find the tray behind the rollers. Outpace fades the rest of the robot. All seven pieces of the hopper are in teal.</p>
+                <p><strong>0:20</strong> Here are just the walls. Look at the two bright panels and the space between them. Tray Side, times two, means the same part fits on the left and the right.</p>
+                <p><strong>0:30</strong> Click Isolate to hide everything else. Compare those two panels with the sketch beside them. Each one is a hundred and sixty seven millimeters long and a hundred and fifty nine high.</p>
+                <p><strong>0:42</strong> Choose Show context to see where the panels sit. Then click Whole model to go back to the robot. These controls only change the view.</p>
+                <p><strong>0:51</strong> Expand the project and click Generated files. In Make, the highlighted thumbnail shows which part the files came from. Check that we need two copies.</p>
+                <p><strong>1:01</strong> Click View PDF. Check the outline and the thin edge in the drawing. On the next page, look for the quantity and any decisions the shop still needs.</p>
+                <p><strong>1:11</strong> Save the PDF for review and the D X F for the cutting outline. Agree on units and material with the shop before cutting either wall.</p>
               </details>
             </article>
           </div>
@@ -580,7 +586,7 @@
             </a>
             <a href="/assets/rebuilt-drawings.mp4" data-film="drawings">
               <img src="/assets/rebuilt-drawings.jpg" alt="" width="128" height="88" loading="lazy">
-              <span><b>13 · Shop drawings</b><span class="example">Inspect the PDF and get the full-size DXF</span><small>0:57 · Narrated · CC</small></span>
+              <span><b>13 · Shop drawings</b><span class="example">Find both hopper walls in CAD and check the PDF and DXF</span><small>1:21 · Narrated · CC</small></span>
             </a>
           </nav>
         </div>

@@ -425,7 +425,7 @@ function apiSetup(buttons, saved, expanded) {
   const panel = el(buttons, 'details', null, 'apiSetup');
   el(panel, 'summary', saved ? 'Replace key or change model' : 'Use an OpenAI API key');
   panel.open = expanded;
-  el(panel, 'p', 'OpenAI bills this project separately from ChatGPT. Allow Models read and Responses write. Windows protects your key on this PC.');
+  el(panel, 'p', 'Connect directly without installing Codex. OpenAI bills this project separately from ChatGPT. Allow Models read and Responses write. Windows protects your key on this PC.');
   const links = row(panel);
   btn(links, 'Get an API key ↗', () => rpc('clientHelp', { provider: 'apiKey' }));
   btn(links, 'Limits ↗', () => rpc('clientHelp', { provider: 'apiLimits' }));
@@ -495,13 +495,15 @@ async function connect(provider, action, reason, credentials) {
     if (result.connected) {
       connection = result;
       $('quality').hidden = !!result.api;
+      const gpt = $('provider').querySelector('option[value="codex"]');
+      if (gpt) gpt.textContent = result.api ? 'OpenAI API · Metered' : 'ChatGPT · Codex';
       $('provider').value = provider;
       $('account').textContent = result.status;
       $('account').title = result.detail || result.status;
       document.body.classList.remove('locked');
       if (doc) {
         messages();
-        status('Connected · ' + name);
+        status(result.api ? result.status : 'Connected · ' + name);
         $('prompt').focus();
       } else await home(true);
       return true;
@@ -509,7 +511,9 @@ async function connect(provider, action, reason, credentials) {
   }
   $('welcome').textContent =
     result?.issue === 'login' ? 'Sign in to continue' : 'Connect to Outpace';
-  notice.textContent = result?.status || 'Choose the account you want to use for design work.';
+  notice.textContent = provider === 'codex' && result?.issue === 'missing'
+    ? 'Use an OpenAI API key below or install Codex to use your ChatGPT subscription.'
+    : result?.status || 'Choose the account you want to use for design work.';
   const check = () => connect(provider, 'account'),
     login = () => connect(provider, 'signIn');
   const saved = provider === 'codex' && (result?.api || result?.issue === 'key') ? result : null;
@@ -526,8 +530,8 @@ async function connect(provider, action, reason, credentials) {
   if (result?.issue === 'missing')
     btn(buttons, 'Get ' + name, () => rpc('clientHelp', { provider }));
   btn(buttons, 'Updates', () => updatePanel());
-  if (provider === 'codex' && result?.issue !== 'missing') {
-    apiSetup(buttons, saved, action === 'activateKey');
+  if (provider === 'codex') {
+    apiSetup(buttons, saved, action === 'activateKey' || result?.issue === 'missing');
     $('privacy').textContent = 'Your Codex login stays unchanged. API billing runs one model at a time. Re-enter your key to change models.';
   }
   buttons.firstChild.focus();

@@ -215,7 +215,7 @@ def main():
     parser.add_argument("folder", type=Path)
     parser.add_argument("--runtime", action="store_true")
     parser.add_argument("--exe", type=Path)
-    parser.add_argument("--version", default="0.19.116-preview.16")
+    parser.add_argument("--version", default="0.19.116-preview.17")
     args = parser.parse_args()
     import re
 

@@ -4,7 +4,8 @@
 
 | Provider | How the conversation runs |
 | --- | --- |
-| ChatGPT | The [Codex CLI](https://developers.openai.com/codex/cli/) uses ChatGPT sign-in or an explicitly activated [OpenAI project key](connect-agent.md#use-your-own-api-key). Agent mode supports project sessions and steering a running turn. |
+| ChatGPT | The [Codex CLI](https://developers.openai.com/codex/cli/) uses ChatGPT sign-in. Agent mode supports project sessions and steering a running turn. |
+| OpenAI API | An explicitly activated [project key](connect-agent.md#use-your-own-api-key) connects directly to the Responses API. CAD tools run locally. No Codex installation is required. |
 | Claude | The unmodified [Claude Code CLI](https://code.claude.com/docs/en/headless) runs one turn with project-specific Outpace MCP tools. See Anthropic’s [integration terms](https://code.claude.com/docs/en/legal-and-compliance). |
 | Gemini | The [Antigravity CLI](https://antigravity.google/docs/cli/headless/) runs the request using its configured model. Select Gemini in that client. See Google’s [runtime terms](https://antigravity.google/terms/). |
 

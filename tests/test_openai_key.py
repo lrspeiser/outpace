@@ -63,24 +63,24 @@ def test_metered_route(store, model, monkeypatch):
     routed = model_quality.desktop_selection(req)
     assert not routed.personal_context and not routed.parallel_design
     assert routed.model == keys.MODELS[model]
-    flags = codex_chat.cli_arguments(
-        keys.directory(),
-        req.turn,
-        "Outpace",
-        keys.directory(),
-        model=routed.model,
-        quality=routed.quality,
-    )
-    assert routed.model in flags and 'model_reasoning_effort="high"' in flags
-    assert store not in str(flags)
-    _, env = asyncio.run(codex_chat.signed_in_cli())
-    assert env["CODEX_API_KEY"] == store and "OPENAI_BASE_URL" not in env
-    assert str(keys.directory()) in env["CODEX_HOME"]
-    assert store not in env["CODEX_HOME"]
-    assert env["CODEX_HOME"] != keys.environment({}, store + "a")["CODEX_HOME"]
+    from mccad import desktop_chat
+
+    async def direct(request, command, args, emit, **kwargs):
+        assert request == routed
+        assert command == sys.executable
+        assert args == ["-m", "mccad.chat_tools", req.turn]
+        return "direct"
+
+    monkeypatch.setattr(desktop_chat, "chat_turn", direct)
+    monkeypatch.setattr(codex_chat, "codex_binary", lambda: pytest.fail("Codex invoked"))
+    path = keys.directory() / "a" / req.turn
+    path.mkdir(parents=True)
+    assert asyncio.run(codex_chat.codex_turn(routed, path, None, None)) == "direct"
     receipt = asyncio.run(desktop_connection.verify("codex"))
     assert receipt["api"] and store not in str(receipt)
     keys.remove()
+    with pytest.raises(ValueError, match="settings changed"):
+        asyncio.run(codex_chat.codex_turn(routed, path, None, None))
     assert keys.load() is None and not keys.active()
     assert model_quality.desktop_selection(req).quality == "best"
 
@@ -103,7 +103,7 @@ def test_failed_replacement_preserves_existing_key(store, monkeypatch, status):
 
 
 def test_mac_setup_stdio(store, monkeypatch, capsys):
-    monkeypatch.setattr(provider_setup, "find", lambda name: "codex")
+    monkeypatch.setattr(provider_setup, "find", lambda name: None)
     monkeypatch.setattr(sys, "argv", ["setup", "activateKey", "codex"])
     packet = json.dumps({"key": store, "model": "luna"}).encode()
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=io.BytesIO(packet)))
@@ -123,7 +123,7 @@ def test_windows_first_run(store, monkeypatch):
         return [SimpleNamespace(name="outpace_connect")]
 
     monkeypatch.setattr(server, "list_tools", tools)
-    monkeypatch.setattr(windows_ui, "client", lambda _: "codex")
+    monkeypatch.setattr(windows_ui, "client", lambda _: None)
     app = windows_ui.DesktopSession()
 
     def check(action, **data):
@@ -141,24 +141,148 @@ def test_windows_first_run(store, monkeypatch):
     assert app.provider is None
 
 
-def test_agent_refuses_wrong_auth_and_redacts(store):
-    class Server:
-        async def call(self, method, **params):
-            if method == "account/login/start":
-                assert params == {"type": "apiKey", "apiKey": store}
-                return {}
-            return {"account": {"type": "chatgpt"}}
-
-    with pytest.raises(keys.KeyProblem) as e:
-        asyncio.run(keys.login(Server(), store))
-    assert store not in str(e.value)
-    assert store not in str(keys.failure("invalid_api_key " + store))
-
-
 def test_corrupt_credential_fails_closed(store):
     keys.activate(store, "sol")
     (keys.directory() / "credential").write_text("{}")
     with pytest.raises(keys.KeyProblem):
-        asyncio.run(codex_chat.signed_in_cli())
+        asyncio.run(desktop_connection.verify("codex"))
     keys.remove()
     assert not keys.active()
+
+
+def dispatch(store, monkeypatch, handler):
+    from mccad import openai_direct
+
+    keys.activate(store, "astra")
+    req = model_quality.desktop_selection(
+        Prompt(
+            action="prompt",
+            provider="codex",
+            text="Read this design",
+            turn=uuid4().hex,
+            context={"project": "a-design"},
+        )
+    )
+    events = []
+    orig = httpx.AsyncClient
+
+    def client(**options):
+        assert not options["trust_env"] and not options["follow_redirects"]
+        return orig(transport=httpx.MockTransport(handler), **options)
+
+    monkeypatch.setattr(httpx, "AsyncClient", client)
+
+    class Session:
+        async def list_tools(self):
+            return SimpleNamespace(
+                tools=[
+                    SimpleNamespace(name=n, description=n, inputSchema={"type": "object"})
+                    for n in ("revision_read", "arbitrary_shell")
+                ]
+            )
+
+        async def call_tool(self, name, args):
+            assert name == "revision_read" and not args
+            return SimpleNamespace(
+                isError=False, structuredContent={"revision": "saved"}, content=[]
+            )
+
+    asyncio.run(
+        openai_direct.direct_turn(req, Session(), lambda kind, **data: events.append((kind, data)))
+    )
+    assert store not in str(events)
+    return events
+
+
+def test_direct_tool_loop(store, monkeypatch):
+    seen = []
+
+    def handler(request):
+        assert str(request.url) == "https://api.openai.com/v1/responses"
+        assert request.headers["Authorization"] == "Bearer " + store
+        body = json.loads(request.content)
+        assert store not in str(body)
+        assert body["store"] is False and body["model"] == keys.MODELS["astra"]
+        assert [t["name"] for t in body["tools"]] == ["revision_read"]
+        seen.append(body)
+        if len(seen) == 1:
+            output = [
+                {"type": "reasoning", "encrypted_content": "opaque"},
+                {
+                    "type": "function_call",
+                    "name": "revision_read",
+                    "call_id": "abc",
+                    "arguments": "{}",
+                },
+            ]
+        else:
+            assert body["input"][-3]["encrypted_content"] == "opaque"
+            answer = body["input"][-1]
+            assert (
+                answer["call_id"] == "abc" and json.loads(answer["output"])["revision"] == "saved"
+            )
+            output = []
+        data = {
+            "type": "response.completed",
+            "response": {"output": output, "usage": {"input_tokens": 11, "output_tokens": 3}},
+        }
+        return httpx.Response(200, text="data: " + json.dumps(data) + "\n\n")
+
+    events = dispatch(store, monkeypatch, handler)
+    usage = [d["counts"] for kind, d in events if kind == "model_usage"]
+    assert len(seen) == 2 and [d["input"] for d in usage] == [11, 22] and usage[-1]["output"] == 6
+
+
+@pytest.mark.parametrize(
+    "status,code,match",
+    [
+        (401, "invalid_api_key", "key"),
+        (403, "permission_denied", "permission"),
+        (429, "api_key_spend_limit_exceeded", "spend limit"),
+        (429, "rate_limit_exceeded", "rate limit"),
+        (500, "other", "HTTP 500"),
+        (200, "response.incomplete", "size limit"),
+        (200, "unexpected", "ended early"),
+    ],
+)
+def test_direct_error_redaction(store, monkeypatch, status, code, match):
+    def handler(request):
+        if status == 200:
+            return httpx.Response(status, text="data: " + json.dumps({"type": code}) + "\n\n")
+        return httpx.Response(status, json={"error": {"code": code, "message": store}})
+
+    with pytest.raises(ValueError, match=match) as exc:
+        dispatch(store, monkeypatch, handler)
+    assert store not in str(exc.value)
+
+
+def test_catalog_is_limited_to_project_profile(store):
+    from mccad import openai_direct as direct
+
+    request = Prompt(
+        action="prompt",
+        provider="codex",
+        text="Check the fit",
+        turn=uuid4().hex,
+        context={"project": "a-design"},
+    )
+    names = (set(direct.LABELS) - {"assembly_verify"}) | {"arbitrary_shell"}
+    tools = direct.ToolSet(
+        request, [SimpleNamespace(name=n, description=n, inputSchema={}) for n in sorted(names)]
+    )
+
+    def load(names):
+        call = {
+            "name": "load_cad_tools",
+            "arguments": json.dumps({"names": names}),
+            "call_id": "test",
+        }
+        return json.loads(asyncio.run(tools.execute(None, call, None))["output"])
+
+    assert "change_preview" not in tools.active
+    assert "error" in load(["change_preview", "arbitrary_shell"])
+    assert "error" in load(["assembly_verify"])
+    assert "change_preview" not in tools.active
+    assert load(["change_preview"]) == {"enabled": ["change_preview"]}
+    assert "change_preview" in tools.active
+    assert "arbitrary_shell" not in str(tools.definitions())

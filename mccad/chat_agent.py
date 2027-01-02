@@ -769,8 +769,9 @@ def _instructions(request):
     )
 
 
-async def call_tool(session, name, arguments, emit, images=None):
-    labels = LABELS | PLACEMENT_LABELS | DISCOVERY_LABELS
+async def call_tool(session, name, arguments, emit, images=None, *, labels=None, call_id=None):
+    if labels is None:
+        labels = LABELS | PLACEMENT_LABELS | DISCOVERY_LABELS
     if name not in labels or not isinstance(arguments, dict):
         return {"error": "This chat exposes only the scoped CAD tools."}
     emit("status", text=labels[name])
@@ -798,7 +799,12 @@ async def call_tool(session, name, arguments, emit, images=None):
                     for part in answer.content
                     if part.type == "image" and part.mimeType in ("image/png", "image/jpeg")
                 )
-        report_tool(name, result, emit)
+        if call_id is not None:
+            from .codex_session import publish_result
+
+            publish_result(name, result, call_id, emit)
+        else:
+            report_tool(name, result, emit)
     return result
 
 

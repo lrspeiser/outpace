@@ -1556,17 +1556,18 @@ class DesktopSession:
         self.provider = None
         if name not in PROVIDERS:
             raise ValueError("Choose a supported client.")
-        title = PROVIDERS[name]
-        if not client(name):
+        from . import openai_key
+
+        direct = name == "codex" and openai_key.active()
+        title = "OpenAI API" if direct else PROVIDERS[name]
+        if not direct and not client(name):
             return {
                 "issue": "missing",
                 "status": "Install "
                 + {"codex": "Codex", "claude": "Claude Code", "gemini": "the Antigravity CLI"}[name]
                 + " for Windows, then try again.",
             }
-        from . import openai_key
-
-        if login and name == "codex" and openai_key.active():
+        if login and direct:
             return {"issue": "key", "status": "Remove the saved API key to use ChatGPT sign-in."}
         if login:
             try:
@@ -1646,8 +1647,6 @@ class DesktopSession:
                 if action == "removeKey":
                     openai_key.remove()
                     return {"status": "API key removed from this PC. Choose an account to continue."}
-                if not client("codex"):
-                    return {"issue": "missing", "status": "Install Codex for Windows first."}
                 openai_key.activate(args.pop("key", None), args.get("model"))
             except openai_key.KeyProblem as error:
                 return {"issue": "key" if openai_key.active() else "invalid", "status": str(error)}

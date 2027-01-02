@@ -42,13 +42,14 @@ async def outpace_connect(code: str, ctx: Context) -> dict[str, object]:
         raise ValueError("Use the client selected in Outpace or change your selection there.")
     if choice == "native" or (local and choice == "codex"):
         # Same credential check used by real in-app turns. No inference or key transfer.
-        checked = await signed_in_cli()
-        if checked and (key := checked[1].get("CODEX_API_KEY")):
-            import asyncio
+        from . import openai_key
 
-            from .openai_key import settings, validate
+        if openai_key.active():
+            from .desktop_connection import verify
 
-            await asyncio.to_thread(validate, key, settings()["model"])
+            await verify("codex")
+        else:
+            await signed_in_cli()
     elif local:
         from .client_chat import verify_client
 

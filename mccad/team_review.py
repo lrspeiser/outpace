@@ -98,12 +98,12 @@ async def propose(request, executable, packet):
         action="prompt",
         provider=request.provider,
         model=request.model,
-        quality=request.quality,
+        quality=None,
         text=packet["goal"],
         turn=turn,
         context=ctx,
         research=False,
-    ).model_copy(update={"text": text})
+    ).model_copy(update={"text": text, "quality": request.quality})
     save(path, "review-role.json", {"round": packet["round"]})
     save(path, "context.json", ctx.model_dump())
 

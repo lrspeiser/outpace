@@ -10,6 +10,7 @@ import sys
 import time
 from contextlib import suppress
 from decimal import Decimal
+from pathlib import Path
 from typing import Annotated, Literal
 
 import httpx
@@ -262,7 +263,7 @@ class TracedSession(ClientSession):
             )
 
 
-async def chat_turn(request: Prompt | EditPreview, command, args, respond=emit):
+async def chat_turn(request: Prompt | EditPreview, command, args, respond=emit, *, workflow=None):
     env = {"MCCAD_OUT": os.getenv("MCCAD_OUT", "out")}
     if os.name == "nt":
         env.update(PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
@@ -271,6 +272,11 @@ async def chat_turn(request: Prompt | EditPreview, command, args, respond=emit):
                 env[key] = os.environ[key]
     if request.context.placement and "MCCAD_STUDIO_DIR" in os.environ:
         env["MCCAD_STUDIO_DIR"] = os.environ["MCCAD_STUDIO_DIR"]
+    for name in ("OUTPACE_COMPONENT_CACHE", "MCCAD_WCP_DIR", "MCCAD_KICAD_CLI"):
+        if os.environ.get(name):
+            env[name] = os.environ[name]
+    if args[:2] == ["-m", "mccad.chat_tools"]:
+        env["PYTHONPATH"] = str(Path(__file__).resolve().parent.parent)
     params = StdioServerParameters(command=command, args=args, env=env)
     async with stdio_client(params) as (reader, writer), TracedSession(reader, writer) as session:
         session.report_event = respond
@@ -293,6 +299,10 @@ async def chat_turn(request: Prompt | EditPreview, command, args, respond=emit):
             await dimension_turn(request, session)
         elif isinstance(request, FeaturePreview):
             await preview_edit(request, session, request.label)
+        elif request.provider == "codex" and (request.quality or "").startswith("api_"):
+            from .openai_direct import direct_turn
+
+            await direct_turn(request, session, respond, workflow)
         elif request.provider == "chatgpt":
             await chatgpt_turn(request, session, respond)
         else:

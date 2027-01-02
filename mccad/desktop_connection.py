@@ -39,16 +39,15 @@ async def verify(provider):
         return {"status": ("Claude" if provider == "claude" else "Gemini") + " connected"}
     if provider != "codex":
         raise ValueError("Unknown client")
+    from . import openai_key
     from .codex_session import Server
 
-    binary, env = await signed_in_cli()
-    if key := env.get("CODEX_API_KEY"):
-        from .openai_key import settings, validate
-
-        model = settings()["model"]
-        await asyncio.to_thread(validate, key, model)
+    if key := openai_key.load():
+        model = openai_key.settings()["model"]
+        await asyncio.to_thread(openai_key.validate, key, model)
         return {"status": f"OpenAI API · {model.title()} High · Metered", "api": True, "model": model,
                 "detail": "OpenAI bills your project key separately from ChatGPT."}
+    binary, env = await signed_in_cli()
     with tempfile.TemporaryDirectory() as cwd:
         child = await asyncio.create_subprocess_exec(
             binary,

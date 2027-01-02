@@ -30,7 +30,7 @@ enum ChatDestination: String, CaseIterable {
     }
     var billingHint: String {
         switch self {
-        case .codex: return "Use a project key with Models read and Responses write permissions. OpenAI bills API usage separately from ChatGPT."
+        case .codex: return "Connect directly to OpenAI without installing Codex. Allow Models read and Responses write. API usage is billed separately from ChatGPT."
         case .claude: return "For metered billing, sign in to Claude Console through Claude Code, then return and refresh. Usage is billed to that account."
         case .gemini: return "For metered billing, configure Antigravity with a Google Cloud project. A Gemini API key alone does not sign you in. For key-only use, follow Google’s CLI instructions and connect externally below."
         }
@@ -336,7 +336,7 @@ struct FirstRunScreen: View {
                     ForEach(ChatDestination.allCases, id:\.self) { choice in choiceButton(choice) }
                 }
                 if setup.state == "keyReady" && setup.destination == .codex {
-                    Text("API billing is active. Remove your key to return to ChatGPT sign-in.").foregroundStyle(.secondary)
+                    Text("Direct API billing is active. Follow-ups wait for the current task. Remove your key to return to ChatGPT sign-in.").foregroundStyle(.secondary)
                 } else { features }
                 VStack(alignment:.leading,spacing:12) {
                     steps
@@ -459,10 +459,10 @@ struct FirstRunScreen: View {
                             apiKey = ""
                             setup.run("activateKey",input:payload)
                         }.buttonStyle(.borderedProminent).tint(accent)
-                            .disabled(!setup.installed || apiKey.isEmpty || apiKey.utf8.count > 512)
+                            .disabled(apiKey.isEmpty || apiKey.utf8.count > 512)
                             .accessibilityIdentifier("activate-openai-key")
                     }
-                    Text("Checks model access without a prompt. Stores the key in Mac Keychain for Outpace Codex chats on this Mac. Re-enter your key to change models.")
+                    Text("Checks model access without a prompt. Stores the key in Mac Keychain for direct OpenAI chats on this Mac. Re-enter your key to change models.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                     Link("Compare model prices ↗",destination:URL(string:"https://developers.openai.com/api/docs/pricing")!)
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
@@ -478,9 +478,11 @@ struct FirstRunScreen: View {
             ? (setup.state == "keyReady" ? "Verify API model access. Usage is metered." : "Check your ChatGPT sign-in. No message is sent.")
             : "Send one short test using your account. No design is shared."
         return VStack(alignment:.leading,spacing:13) {
-            row(1,done:setup.installed,choice.detail,
+            if choice == .codex { keySetup }
+            if setup.state != "keyReady" {
+            row(1,done:setup.installed,choice == .codex ? "Codex for ChatGPT subscriptions" : choice.detail,
                 setup.installed ? "Installed on this Mac." : setup.job == "install" ? "Downloading and verifying the official client…" :
-                    setup.job == "status" ? "Looking for the client on this Mac…" : "Outpace will download and verify the official client.") {
+                    setup.job == "status" ? "Looking for the client on this Mac…" : choice == .codex ? "Only needed to sign in with your ChatGPT plan." : "Outpace will download and verify the official client.") {
                 if setup.job == "install" || setup.job == "status" { ProgressView().controlSize(.small) }
                 else if !setup.installed {
                     Button("Install " + choice.detail) { setup.run("install") }
@@ -491,7 +493,6 @@ struct FirstRunScreen: View {
                 }
             }
             Divider()
-            if setup.state != "keyReady" {
                 row(2,done:setup.ready,setup.ready ? "Signed in to " + choice.detail : choice.signInTitle,
                 setup.ready ? "Using the account in " + choice.detail + "." :
                     login ? "Finish sign-in in your browser, then return here." :
@@ -504,9 +505,8 @@ struct FirstRunScreen: View {
                 }
             }
             }
-            if choice == .codex { keySetup }
             Divider()
-            row(3,done:false,"Verify Outpace chat",verify) {
+            row(setup.state == "keyReady" ? 1 : 3,done:false,"Verify Outpace chat",verify) {
                 if setup.checking { ProgressView().controlSize(.small) }
                 Button(setup.checking ? "Checking…" : resuming ? "Check connection and sign in" : "Check connection and start") {
                     advanced = false

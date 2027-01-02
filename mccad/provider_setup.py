@@ -217,13 +217,13 @@ def account(provider, binary):
 
 
 def inspect_client(provider, install_missing=False):
-    binary = install(CLIENTS[provider]) if install_missing else find(provider)
-    if not binary:
-        return {"state": "missing"}
     from . import openai_key
 
     if provider == "codex" and openai_key.active():
-        return {"state": "keyReady", "path": str(binary)}
+        return {"state": "keyReady"}
+    binary = install(CLIENTS[provider]) if install_missing else find(provider)
+    if not binary:
+        return {"state": "missing"}
     try:
         state = account(provider, binary)[0]
     except (OSError, subprocess.SubprocessError, ValueError):
@@ -238,8 +238,6 @@ def main():
 
         try:
             if action == "activateKey":
-                if not find(provider):
-                    raise openai_key.KeyProblem("Install Codex first, then retry.")
                 packet = json.loads(sys.stdin.buffer.read(2048))
                 openai_key.activate(packet.get("key"), packet.get("model"))
                 print(json.dumps({"state": "keyReady"}))

@@ -156,6 +156,7 @@ def desktop_selection(request):
             return request.model_copy(update={
                 "quality": quality, "model": selection("codex", quality).model,
                 "parallel_design": False, "quick_subject": None, "personal_context": False,
+                "live_input": False, "agent_link": None,
             })
     request = configured(request)
     if (

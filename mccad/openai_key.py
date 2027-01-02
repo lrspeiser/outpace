@@ -1,8 +1,7 @@
-"""Explicit, device-only OpenAI API billing for desktop Codex sessions."""
+"""Explicit, device-only OpenAI API billing for direct Responses sessions."""
 
 import base64
 import ctypes as ct
-import hashlib
 import json
 import os
 import re
@@ -169,37 +168,3 @@ def load():
         raise KeyProblem(
             "Couldn’t open your saved API key. Reconnect or remove it in AI setup."
         ) from None
-
-
-def environment(env, key):
-    # Separate thread store for each key, away from the user's ChatGPT login,
-    # custom endpoints, hooks and MCP services. Never change the parent process.
-    binding = hashlib.sha256(("Outpace API v1|" + key).encode()).hexdigest()
-    home = directory() / binding
-    home.mkdir(mode=0o700, exist_ok=True, parents=True)
-    return {
-        **{k: v for k, v in env.items() if not k.startswith(("CODEX_", "OPENAI_"))},
-        "CODEX_HOME": str(home),
-        "CODEX_API_KEY": key,
-    }
-
-
-async def login(server, key):
-    # The app-server must have ephemeral credential storage before this call.
-    try:
-        await server.call("account/login/start", type="apiKey", apiKey=key)
-        account = await server.call("account/read", refreshToken=False)
-        if (account.get("account") or {}).get("type") == "apiKey":
-            return
-    except (ValueError, OSError, RuntimeError):
-        pass
-    raise KeyProblem("Codex could not use API billing. Update Codex and reconnect your key.")
-
-
-def failure(message):
-    text = str(message).lower()
-    if any(x in text for x in ("quota", "429", "limit", "billing")):
-        return KeyProblem("OpenAI API limit reached. Check the key’s billing and usage limits.")
-    if any(x in text for x in ("401", "403", "invalid_api_key", "unauthorized")):
-        return KeyProblem("OpenAI denied access. Check your key and model permissions in AI setup.")
-    return KeyProblem("OpenAI API request failed. Check your key, connection and API billing.")

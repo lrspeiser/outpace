@@ -166,9 +166,11 @@ async def native(question, emit):
         return
     # The entire helper, including account discovery, has a bounded lifetime.
     async with asyncio.timeout(4.65):
-        binary, env = await signed_in_cli()
-        if "CODEX_API_KEY" in env:
+        from . import openai_key
+
+        if openai_key.active():
             return
+        binary, env = await signed_in_cli()
         with tempfile.TemporaryDirectory(prefix="outpace-suggestion-") as scratch:
             await first_answer(question, scratch, binary, env, emit)
 

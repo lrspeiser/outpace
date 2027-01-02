@@ -16,7 +16,7 @@ On an Apple silicon Mac, start with your own provider account. You can finish th
 | Choice | Sign in with | What the check does |
 | --- | --- | --- |
 | ChatGPT via Codex | ChatGPT workspace with Codex access | Checks local ChatGPT login without sending a model message |
-| OpenAI API via Codex | Project key and API billing | Checks the selected model against the project's model list without sending a prompt |
+| OpenAI API (direct) | Project key and API billing | Checks the selected model against the project's model list without sending a prompt |
 | Claude via Claude Code | Claude account with Claude Code access | Sends a short readiness message without any design data |
 | Gemini via Antigravity CLI | Google account with access to Antigravity | Sends the same readiness message without any design data |
 
@@ -137,11 +137,11 @@ agy mcp add outpace -- '/Applications/Outpace.app/Contents/MacOS/McCAD' --mcp
 
 ### OpenAI on Mac and Windows
 
-1. Open **ChatGPT → Use an OpenAI API key** in Outpace setup. Existing users can open **Connect agent…** on Mac or **AI connection → Switch account** on Windows. Install the official [Codex client](https://developers.openai.com/codex/cli/) if prompted. You can leave your existing ChatGPT login in place.
+1. Open **ChatGPT → Use an OpenAI API key** in Outpace setup. Existing users can open **Connect agent…** on Mac or **AI connection → Switch account** on Windows. API requests go directly to OpenAI. Codex is only needed for ChatGPT subscription sign-in. You can leave your existing login in place.
 2. Select **Get an API key**. Sign in to the [OpenAI API platform](https://platform.openai.com/api-keys), choose the correct project and create a secret key. Restricted keys need permission to list models and create Responses. Make sure the project has API billing enabled. ChatGPT subscription usage is separate.
 3. Set a [monthly hard spending limit](https://developers.openai.com/api/docs/guides/spend-limits) on the key and, for a team, the project. An alert alone allows spending to continue. Enforcement can lag. For a team, invite members to the project so each member can create their own key. Keep personal keys private.
 4. Paste the key in the masked field. Choose Astra 6.3, Sol 6.2, Terra 6.1 or Luna 6. The API route uses High reasoning for the selected model. Check [model prices](https://developers.openai.com/api/docs/pricing) and select **Activate API billing**. Outpace checks model access. Your first real request can still fail if billing, spending limits or write permissions prevent it.
-5. Check the API label in chat before sending. The key applies to Outpace Codex chats on that computer. Parallel design, speculative Luna replies and personal Codex connections stay off. Existing project files and messages remain available. View [API usage](https://platform.openai.com/usage) to track spending.
+5. Check the API label in chat before sending. The key applies to OpenAI chats on that computer. The Responses API receives recent messages, relevant project context, references and scoped tool results. Outpace requests no stored responses. CAD tools run locally. Follow-ups wait for the current request. Subscription thread steering, parallel design, speculative Luna replies and personal Codex connections stay off. Existing project files and messages remain available. View [API usage](https://platform.openai.com/usage) to track spending.
 
 The key stays in Mac Keychain or Windows current-user protected storage and is excluded from project sync. Set up each computer separately. To change models, re-enter the key and choose another model. To return to ChatGPT, use **Remove key** in connection settings and check your ChatGPT sign-in. Removing a key from Outpace or signing out removes the local copy. Revoke the key in the OpenAI dashboard to stop its use on all devices.
 

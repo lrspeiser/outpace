@@ -9,6 +9,10 @@ from .chatgpt_account import RESOURCE, AccountStore, active_account, bearer, req
 
 
 def inference_error(code, status=None):
+    if code == "interrupted":
+        return ValueError("The ChatGPT connection ended before the turn was complete.")
+    if code == "incomplete":
+        return ValueError("ChatGPT returned an incomplete response.")
     if code == "subscription_sharing_usage_limit_exceeded" or status == 429:
         return ValueError("ChatGPT plan usage limit reached. Review usage in ChatGPT Settings.")
     if code == "subscription_sharing_usage_unavailable":
@@ -19,7 +23,7 @@ def inference_error(code, status=None):
     return ValueError(f"The ChatGPT plan could not complete this turn{detail}.")
 
 
-async def response(client, headers, payload, emit):
+async def response(client, headers, payload, emit, *, error=inference_error, usage=None):
     async with client.stream(
         "POST", f"{RESOURCE}/responses", headers=headers, json=payload
     ) as stream:
@@ -29,7 +33,7 @@ async def response(client, headers, payload, emit):
                 code = data.get("error", {}).get("code")
             except (ValueError, AttributeError):
                 code = None
-            raise inference_error(code, stream.status_code)
+            raise error(code, stream.status_code)
         lines = []
         async for line in stream.aiter_lines():
             if line.startswith("data:"):
@@ -44,13 +48,15 @@ async def response(client, headers, payload, emit):
             if kind == "response.output_text.delta" and isinstance(event.get("delta"), str):
                 emit("delta", text=event["delta"])
             elif kind == "response.completed":
+                if usage is not None:
+                    usage(event["response"].get("usage") or {})
                 return event["response"]["output"]
             elif kind in {"response.failed", "error"}:
                 failure = event.get("response", {}).get("error") or event
-                raise inference_error(failure.get("code"))
+                raise error(failure.get("code"))
             elif kind == "response.incomplete":
-                raise ValueError("ChatGPT returned an incomplete response.")
-    raise ValueError("The ChatGPT connection ended before the turn was complete.")
+                raise error("incomplete")
+    raise error("interrupted")
 
 
 async def turn(client, account, request, session, emit):

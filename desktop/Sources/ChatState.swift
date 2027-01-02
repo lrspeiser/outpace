@@ -1479,8 +1479,8 @@ final class CADChatState: ObservableObject {
         if agent {
             packet["agent_mode"]=true
             packet["research"] = !sourceReview && UserDefaults.standard.object(forKey:"outpaceResearch") as? Bool != false
-            packet["live_input"] = provider == .codex && goalTask == nil && !answering && newSketch == nil
             let subscription = provider == .codex && ChatDestination.apiModel == nil
+            packet["live_input"] = subscription && goalTask == nil && !answering && newSketch == nil
             packet["parallel_design"] = !sourceReview && subscription && quality != .economy && quality != .includedMax && history.permitsTeam
             if subscription, !sourceReview, newSketch == nil, !answering, goalTask == nil, !discover,
                quality != .economy, quality != .includedMax, quality != .fast, quality != .client || model.isEmpty || model == "gpt-6.3-astra",

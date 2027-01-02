@@ -1729,6 +1729,8 @@ class DesktopSession:
         if action == "updates":
             return handle(args, notify)
         if action == "startup":
+            from . import openai_key
+
             self.provider = None
             try:
                 choice = json.loads(self.preference.read_bytes())
@@ -1739,7 +1741,9 @@ class DesktopSession:
             name = choice.get("client")
             return {
                 "provider": name if name in PROVIDERS else "codex",
-                "automatic": not choice.get("signed_out", False),
+                # First use must offer the billing choice even if Codex is already signed in.
+                "automatic": name in PROVIDERS and not choice.get("signed_out", False),
+                "hasKey": openai_key.active(),
             }
         if action in ("activateKey", "removeKey"):
             from . import openai_key

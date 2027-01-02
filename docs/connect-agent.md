@@ -137,7 +137,7 @@ agy mcp add outpace -- '/Applications/Outpace.app/Contents/MacOS/McCAD' --mcp
 
 ### OpenAI on Mac and Windows
 
-1. Open **ChatGPT → Use an OpenAI API key** in Outpace setup. Existing users can open **Connect agent…** on Mac or **AI connection → Switch account** on Windows. API requests go directly to OpenAI. Codex is only needed for ChatGPT subscription sign-in. You can leave your existing login in place.
+1. In Outpace, select **ChatGPT**. On Windows, choose **Use an API key provided by my team**. A personal project key also works. On Mac, expand **Use an OpenAI API key**. To return here later, open **AI connection → Switch account** on Windows or **Chat settings → Connect or change account…** on Mac.
 2. Select **Get an API key**. Sign in to the [OpenAI API platform](https://platform.openai.com/api-keys), choose the correct project and create a secret key. Restricted keys need permission to list models and create Responses. Make sure the project has API billing enabled. ChatGPT subscription usage is separate.
 3. Set a [monthly hard spending limit](https://developers.openai.com/api/docs/guides/spend-limits) on the key and, for a team, the project. An alert alone allows spending to continue. Enforcement can lag. For a team, invite members to the project so each member can create their own key. Keep personal keys private.
 4. Paste the key in the masked field. Choose Astra 6.3, Sol 6.2, Terra 6.1 or Luna 6. The API route uses High reasoning for the selected model. Check [model prices](https://developers.openai.com/api/docs/pricing) and select **Activate API billing**. Outpace checks model access. Your first real request can still fail if billing, spending limits or write permissions prevent it.

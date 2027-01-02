@@ -497,14 +497,30 @@ function finish() {
     $(id).disabled = false;
   stopping = false;
 }
-function apiSetup(buttons, saved, expanded) {
-  const panel = el(buttons, 'details', null, 'apiSetup');
-  el(panel, 'summary', saved ? 'Replace key or change model' : 'Use an OpenAI API key');
+let hasProjectKey = false;
+
+function billingChoice(parent, label, description, expanded) {
+  const panel = el(parent, 'details', null, 'billingChoice');
+  panel.name = 'billing';
+  const title = el(panel, 'summary');
+  el(title, 'b', label);
+  el(title, 'small', description);
   panel.open = expanded;
+  return panel;
+}
+
+function apiSetup(buttons, saved, expanded) {
+  const panel = billingChoice(
+    buttons,
+    saved ? 'Replace key or change model' : 'Use an API key provided by my team',
+    'Connect directly with a team or personal OpenAI key.',
+    expanded,
+  );
+  panel.classList.add('apiSetup');
   el(
     panel,
     'p',
-    'Connect directly without installing Codex. OpenAI bills this project separately from ChatGPT. Allow Models read and Responses write. Windows protects your key on this PC.',
+    'OpenAI bills the project that owns the key separately from ChatGPT. Windows protects your key on this PC. The key needs Models read and Responses write.',
   );
   const links = row(panel);
   btn(links, 'Get an API key ↗', () => rpc('clientHelp', { provider: 'apiKey' }));
@@ -581,6 +597,8 @@ async function connect(provider, action, reason, credentials) {
     btn(buttons, 'Cancel', cancel);
     try {
       result = await rpc(action, { provider, ...credentials });
+      if (action === 'removeKey' && !result.issue) hasProjectKey = false;
+      if (result.api || result.issue === 'key') hasProjectKey = true;
       credentials = null;
     } catch (e) {
       result = { status: e.stopped ? 'Check cancelled.' : e.message };
@@ -613,32 +631,56 @@ async function connect(provider, action, reason, credentials) {
       : result?.status || 'Choose the account you want to use for design work.';
   const check = () => connect(provider, 'account'),
     login = () => connect(provider, 'signIn');
-  const saved = provider === 'codex' && (result?.api || result?.issue === 'key') ? result : null;
+  const codex = provider === 'codex';
+  const saved = codex && (hasProjectKey || result?.api || result?.issue === 'key');
+  if (codex && !result?.status)
+    notice.textContent = saved
+      ? 'Manage the OpenAI API key on this PC.'
+      : 'Choose how to connect. You only need one option.';
   if (saved) {
     btn(buttons, 'Check saved key', check, 'accent');
     btn(buttons, 'Remove key', () => connect('codex', 'removeKey'));
-  } else if (result?.issue === 'login') {
-    btn(buttons, 'Sign in with ' + name, login, 'accent');
-    btn(buttons, 'Check again', check);
   } else {
-    btn(buttons, result?.issue ? 'Try again' : 'Check connection', check, 'accent');
-    if (result?.issue !== 'missing') btn(buttons, 'Sign in with ' + name, login);
+    const plan = codex
+      ? billingChoice(
+          buttons,
+          'Use my ChatGPT subscription',
+          'Sign in through Codex and use your plan’s allowance.',
+          !!result && action !== 'activateKey' && result.issue !== 'invalid',
+        )
+      : null;
+    const controls = plan ? row(plan) : buttons;
+    if (result?.issue === 'login') {
+      btn(controls, 'Sign in with ' + name, login, 'accent');
+      btn(controls, 'Check again', check);
+    } else {
+      btn(
+        controls,
+        result?.issue && result.issue !== 'invalid' ? 'Try again' : 'Check connection',
+        check,
+        'accent',
+      );
+      if (result?.issue !== 'missing') btn(controls, 'Sign in with ' + name, login);
+    }
+    if (result?.issue === 'missing')
+      btn(controls, codex ? 'Get Codex' : 'Get ' + name, () => rpc('clientHelp', { provider }));
   }
-  if (result?.issue === 'missing')
-    btn(buttons, 'Get ' + name, () => rpc('clientHelp', { provider }));
+  if (codex) {
+    apiSetup(buttons, saved ? result || {} : null, action === 'activateKey');
+    $('privacy').textContent = saved
+      ? 'Remove the saved key to switch back to your ChatGPT subscription. Your Codex login stays unchanged.'
+      : 'Checking your connection does not send a chat message. You can change accounts later in AI connection.';
+  }
   btn(buttons, 'Updates', () => updatePanel());
-  if (provider === 'codex') {
-    apiSetup(buttons, saved, action === 'activateKey' || result?.issue === 'missing');
-    $('privacy').textContent =
-      'Your Codex login stays unchanged. API billing runs one model at a time. Re-enter your key to change models.';
-  }
-  buttons.firstChild.focus();
+  if (action === 'activateKey') buttons.querySelector('input').focus();
+  else buttons.querySelector('summary, button').focus();
   return false;
 }
 async function start() {
   lock();
   try {
     const pref = await rpc('startup');
+    hasProjectKey = !!pref.hasKey;
     return await connect(
       pref.provider,
       pref.automatic && pref.provider === 'codex' ? 'account' : null,
@@ -4033,6 +4075,25 @@ async function smoke() {
     if (!checks.beforeLogin) throw Error('Updates hidden before sign-in');
     $('modal').close();
     await start();
+    if (locked() && $('client').value === 'codex' && !hasProjectKey) {
+      const plans = $('connectActions').querySelectorAll('details.billingChoice');
+      if (plans.length !== 2 || plans[0].open || plans[1].open)
+        throw Error('Missing first-run choice');
+      const input = plans[1].querySelector('input');
+      plans[1].querySelector('summary').click();
+      await wait(100);
+      if (input.type !== 'password' || document.activeElement !== input)
+        throw Error('Key entry not ready');
+      input.value = 'test-only';
+      input.dispatchEvent(new Event('input'));
+      if (plans[1].querySelector('.accent').disabled) throw Error('Activation disabled');
+      plans[0].querySelector('summary').click();
+      await wait(100);
+      if (plans[1].open || input.value || !plans[1].querySelector('.accent').disabled)
+        throw Error('Key retained');
+      checks.billingChoice = true;
+      await plans[0].querySelector('.accent').onclick();
+    }
     checks.connected = connection?.provider;
     if (locked()) throw Error($('notice').textContent);
     checks.clients = library.clients;

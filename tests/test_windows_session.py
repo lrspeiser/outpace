@@ -36,6 +36,19 @@ def test_stale_session(session, monkeypatch):
     assert not session.provider
 
 
+def test_first_run_offers_billing_choice_before_using_installed_codex(session, monkeypatch):
+    monkeypatch.setattr("mccad.openai_key.active", lambda: False)
+    assert session.dispatch({"action": "startup"}) == {
+        "provider": "codex",
+        "automatic": False,
+        "hasKey": False,
+    }
+    monkeypatch.setattr("mccad.openai_key.active", lambda: True)
+    state = session.dispatch({"action": "startup"})
+    assert state["hasKey"] and not state["automatic"]
+    assert not session.provider
+
+
 def test_recheck(session, monkeypatch):
     from types import SimpleNamespace
 

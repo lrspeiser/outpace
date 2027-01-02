@@ -426,7 +426,7 @@ iframe {
   background: radial-gradient(ellipse at 50% 30%, #19303c, transparent 70%);
 }
 #connection > div {
-  width: min(470px, 100%);
+  width: min(512px, 100%);
   background: #16232e;
   box-shadow: 0 20px 60px #0004;
   padding: 38px;
@@ -897,26 +897,53 @@ iframe {
   color: #ffc5b6;
 }
 
-.apiSetup {
+#connectActions .billingChoice {
   flex: 1 0 100%;
-  border-top: 1px solid #344955;
-  padding-top: 14px;
-  margin-top: 8px;
+  margin: 2px 0;
+  min-width: 0;
+  border: 1px solid #3d5666;
+  padding: 0 16px;
+  background: #1b2d39;
+  border-radius: 10px;
 }
-.apiSetup summary {
+.billingChoice summary {
   cursor: pointer;
-  color: #71e0cd;
-  font-weight: 600;
+  list-style: none;
+  padding: 15px 26px 15px 0;
+  position: relative;
 }
+.billingChoice summary::after {
+  content: '+';
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  right: 1px;
+  font-size: 22px;
+  color: var(--accent);
+}
+.billingChoice[open] summary::after { content: '−'; }
+.billingChoice summary b { font-size: 16px; }
+.billingChoice summary small { display: block; margin: 3px 0 0; font-size: 13px; }
+#connectActions .billingChoice:is([open], :hover, :focus-within) { border-color: var(--accent); }
+#connectActions .billingChoice[open] { padding-bottom: 16px; }
+.billingChoice .row { flex-wrap: wrap; }
+#connectActions > button:last-child { flex: 0 1 auto; margin-left: auto; }
 .apiSetup input {
   display: block;
   width: 100%;
   margin: 12px 0;
   box-sizing: border-box;
 }
-.apiSetup small {
+.apiSetup > small {
   display: block;
   margin-top: 10px;
+}
+
+@media (max-height: 960px) {
+  #connection > div { padding: 24px 30px; }
+  #connection h1 { margin-top: 14px; }
+  .apiSetup p { margin-top: 0; }
+  #connectActions { margin-bottom: 10px; }
 }
 
 #stages:not(:empty) {

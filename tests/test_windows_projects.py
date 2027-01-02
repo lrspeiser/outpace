@@ -73,3 +73,29 @@ def test_cached_step_picture_never_launches_conversion_and_checks_bytes(tmp_path
     assert ui.cached_step_picture(state)["assembly"]["offsets"] == {"part": [1, 2, 3]}
     binary.write_bytes(b"oops")
     assert ui.cached_step_picture(state) == {}
+
+
+def test_catalog_keeps_revision_parents_separate_from_design_links(tmp_path, monkeypatch):
+    """A second CAD revision can sync before its corresponding chat."""
+    monkeypatch.setenv("MCCAD_OUT", str(tmp_path))
+    revision = "a" * 64
+    head = {"project": "stand", "revision": "b" * 64, "parent": revision}
+    monkeypatch.setattr("mccad.project_history.projects", lambda _: {"projects": [head]})
+    ui.remember({"project": "shelf", "designLink": {"project": "stand"}, "messages": []})
+    rows = ui.handle({"action": "init"})["projects"]
+    by_id = {row["project"]: row for row in rows}
+    assert set(by_id) == {"stand", "shelf"}
+    assert by_id["stand"]["parent"] == revision
+    assert rows.index(by_id["shelf"]) == rows.index(by_id["stand"]) + 1
+    assert by_id["shelf"]["depth"] == 1
+    assert "depth" not in by_id["stand"]
+
+
+def test_catalog_does_not_hide_projects_with_invalid_links(tmp_path, monkeypatch):
+    monkeypatch.setenv("MCCAD_OUT", str(tmp_path))
+    ui.remember({"project": "legacy", "designLink": "stand", "messages": []})
+    ui.remember({"project": "incomplete", "designLink": {"project": []}, "messages": []})
+
+    rows = ui.handle({"action": "init"})["projects"]
+    assert {row["project"] for row in rows} == {"legacy", "incomplete"}
+    assert all("depth" not in row for row in rows)

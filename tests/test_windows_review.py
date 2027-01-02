@@ -19,7 +19,7 @@ def test_recent_families(monkeypatch, tmp_path):
     names = {
         ("base", "main"): {"title": "base", "updated": 1},
         ("cab", "main"): {"title": "cab", "updated": 70},
-        ("arm", "main"): {"title": "arm", "updated": 2, "parent": {"project": "base"}},
+        ("arm", "main"): {"title": "arm", "updated": 2, "designLink": {"project": "base"}},
     }
     rows = review.recent_projects(names)
     assert [row["title"] for row in rows] == ["base", "arm", "cab"]

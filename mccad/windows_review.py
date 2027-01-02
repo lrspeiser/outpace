@@ -91,8 +91,15 @@ def recent_projects(names):
     dates = {key: row.get("updated") or 0 for key, row in names.items()}
     children = {}
     for key, row in names.items():
-        link = row.pop("parent", None) or {}
-        parent = (link.get("project"), link.get("branch", "main"))
+        # Ledger-only entries use "parent" for the previous revision SHA.
+        # Only a chat's designLink identifies another project in this tree.
+        link = row.pop("designLink", None)
+        if not isinstance(link, dict):
+            continue
+        project, branch = link.get("project"), link.get("branch", "main")
+        if not isinstance(project, str) or not isinstance(branch, str):
+            continue
+        parent = (project, branch)
         if parent in names and key != parent:
             children.setdefault(parent, []).append(key)
     roots = set(names)

@@ -286,7 +286,7 @@ def catalog():
                 recover_legacy(row)
                 names[row["project"], path.stem] = {
                     "branch": path.stem,
-                    "parent": row.get("designLink"),
+                    "designLink": row.get("designLink"),
                     "savedRequest": bool(row.get("codexDrafts")),
                     "threads": project_threads(row),
                     "board": bool(row.get("board")),

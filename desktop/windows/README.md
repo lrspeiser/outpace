@@ -14,7 +14,7 @@ Select a thumbnail in **Projects** to expand its chats. Select a project name to
 
 You can work in another project while a chat generates CAD. The project list shows which chats are working or ready. Use **Stop** on a project row to stop only that project. Escape stops the current operation when the project list is closed. The engine saves completed previews while the model works. Inspect the saved results before sending another message. Disconnect in AI connection forgets Outpace’s preference. It leaves the Windows provider signed in.
 
-* Programs live under <code>%LOCALAPPDATA%\Programs\Outpace\App-0.19.116-preview.19</code>. Each version uses a separate application directory. Start a new window from the Start menu after installation. Close older windows after saving drafts. Close the same version before reinstalling it.
+* Programs live under <code>%LOCALAPPDATA%\Programs\Outpace\App-0.19.116-preview.20</code>. Each version uses a separate application directory. Start a new window from the Start menu after installation. Close older windows after saving drafts. Close the same version before reinstalling it.
 * Project data lives under <code>%LOCALAPPDATA%\Outpace\Workspace</code>. Use Save a copy for the current applied native revision and Files for the displayed artifacts. Native files contain design history. Back up the workspace separately for chats and attachments.
 * The bundled Outpace-MCP.cmd launches the desktop MCP server on stdio with the same workspace. Give this access only to a trusted local client. The Tools tab is an advanced direct interface to the server. Read each tool's description and check the arguments before execution.
 * Uninstall through Windows Settings. User workspaces and test results remain outside the program directory.
@@ -54,7 +54,7 @@ The Python, GitHub CLI and WebView2 downloads, Three.js, portable MuJoCo source 
 These commands use temporary workspaces. Run each individually in Windows PowerShell. Check the exit code and the final PASS lines. The window test writes a JSON report, viewport PNG and exported files in the folder identified by last-test.txt.
 
 ~~~powershell
-Set-Location "$env:LOCALAPPDATA\Programs\Outpace\App-0.19.116-preview.19"
+Set-Location "$env:LOCALAPPDATA\Programs\Outpace\App-0.19.116-preview.20"
 $env:MCCAD_DESKTOP = '1'
 & .\Python\python.exe -B -X utf8 -m mccad.desktop_check
 & .\Python\python.exe -B -X utf8 desktop\windows\check.py
@@ -118,12 +118,12 @@ Compare the output with desktop/windows/update.pub. Preview 10 was the first tes
 3. On the publisher Mac, sign the final installer bytes with the separate update key.
 
    ~~~sh
-   python desktop/windows/sign_update.py --kms-profile "$PROFILE" --installer "$BUILD/Outpace-Setup-x64.exe" --version 0.19.116-preview.19
+   python desktop/windows/sign_update.py --kms-profile "$PROFILE" --installer "$BUILD/Outpace-Setup-x64.exe" --version 0.19.116-preview.20
    ~~~
 
    Use the exact packaged version. The publisher verifies the KMS public key against desktop/windows/update.pub, signs the manifest with the resolved key ARN and verifies the result locally before writing output. An AWS error stops signing. Use a clean release directory to avoid mixing manifests from earlier builds. Windows clients need no AWS credentials.
 
    The release signer requires an explicit --kms-profile. For local tests only, --initialize requires both a separate --key and a separate --pin. Keep all private keys outside the checkout.
-4. Upload the final installer and its matching .sha256 and .update.json files together under the corresponding GitHub release tag (for example, windows-v0.19.116-preview.19). Verify the published bytes. The client checks the signed product, version, size and SHA-256, then rechecks the file before silent installation. Stable builds skip previews.
+4. Upload the final installer and its matching .sha256 and .update.json files together under the corresponding GitHub release tag (for example, windows-v0.19.116-preview.20). Verify the published bytes. The client checks the signed product, version, size and SHA-256, then rechecks the file before silent installation. Stable builds skip previews.
 
 For isolated QA use an independent --key and --pin. Exercise discovery and staging against a test feed, confirm the production pin rejects its manifest, corrupt a staged installer and verify rejection. Restore the exact signed bytes, apply from the preceding version and check the registered version, Start menu target, existing projects and pending file cleanup.
